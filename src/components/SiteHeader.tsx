@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Menu, X, ShoppingBag } from "lucide-react";
 import { nav, site } from "@/lib/site";
+import { CartButton } from "@/components/CartDrawer";
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
@@ -9,7 +10,13 @@ export function SiteHeader() {
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
       <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <Link to="/" className="flex items-center gap-3" aria-label={`${site.name} home`}>
-          <img src={site.logo.replace("rs=w:1400", "rs=w:120")} alt="" width={44} height={44} className="size-11 rounded-full object-cover" />
+          <img
+            src={site.logo.replace("rs=w:1400", "rs=w:120")}
+            alt=""
+            width={44}
+            height={44}
+            className="size-11 rounded-full object-cover"
+          />
           <span className="font-display text-2xl font-bold uppercase tracking-wide">
             Beyond <span className="text-copper">Physical</span> Fitness
           </span>
@@ -34,6 +41,7 @@ export function SiteHeader() {
           <Link to="/shop" className="hidden btn-copper sm:inline-flex">
             <ShoppingBag className="size-4" aria-hidden="true" /> Shop
           </Link>
+          <CartButton />
           <button
             type="button"
             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border lg:hidden"

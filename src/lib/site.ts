@@ -1,8 +1,61 @@
 const IMG = "https://img1.wsimg.com/isteam/ip/29020586-335f-44e1-834a-ec220d0bf812";
 export const img = (file: string, w = 1200) => `${IMG}/${file}/:/rs=w:${w}`;
 
-/** Set this to your Ecwid store ID to activate the shop page. */
-export const ECWID_STORE_ID = "";
+export type ProductVariant = {
+  /** Shown in the size/option selector, e.g. "M". */
+  label: string;
+  /** Stripe Price ID for this variant. */
+  priceId: string;
+  soldOut?: boolean;
+};
+
+export type Product = {
+  /** URL-safe slug, unique per product. */
+  id: string;
+  name: string;
+  description: string;
+  /** Image URL or a path under /public. Falls back to a branded placeholder when omitted. */
+  image?: string;
+  /** Display price in cents. Stripe is the source of truth at checkout. */
+  price: number;
+  /** Stripe Price ID for products without variants. */
+  priceId?: string;
+  variants?: ProductVariant[];
+  soldOut?: boolean;
+};
+
+/** Store catalog. Replace the placeholder Stripe Price IDs with real ones from the Stripe Dashboard. */
+export const products: Product[] = [
+  {
+    id: "bpf-tee",
+    name: "BPF Training Tee",
+    description: "Soft, breathable performance tee with the Beyond Physical Fitness logo.",
+    price: 2500,
+    variants: [
+      { label: "S", priceId: "price_PLACEHOLDER_TEE_S" },
+      { label: "M", priceId: "price_PLACEHOLDER_TEE_M" },
+      { label: "L", priceId: "price_PLACEHOLDER_TEE_L" },
+      { label: "XL", priceId: "price_PLACEHOLDER_TEE_XL", soldOut: true },
+    ],
+  },
+  {
+    id: "bpf-shaker",
+    name: "BPF Shaker Bottle",
+    description: "24 oz leak-proof shaker for protein and pre-workout on the go.",
+    price: 1500,
+    priceId: "price_PLACEHOLDER_SHAKER",
+  },
+  {
+    id: "resistance-bands",
+    name: "Resistance Band Set",
+    description: "Five-level band set for warm-ups, mobility and at-home strength work.",
+    price: 3000,
+    priceId: "price_PLACEHOLDER_BANDS",
+  },
+];
+
+/** Most of any single item a customer can put in the cart. */
+export const MAX_QTY_PER_LINE = 10;
 
 export const site = {
   name: "Beyond Physical Fitness",
@@ -17,8 +70,10 @@ export const site = {
   aboutHero: img("c9f84ef0c211c96129762915f32da4fa.jpg", 1400),
   natasha: img("af8838354d88df0e18d84b18243aef8e.jpg", 900),
   q: img("4216c8b85a61f7998d2872e24c834c7e.jpg", 900),
-  waiver: "https://img1.wsimg.com/blobby/go/29020586-335f-44e1-834a-ec220d0bf812/downloads/Liability%20Waiver.pdf?ver=1795476996252",
-  intake: "https://img1.wsimg.com/blobby/go/29020586-335f-44e1-834a-ec220d0bf812/downloads/e69b459d-65f9-4380-a4f6-90782a467383/BPF%20PT%20Intake%20Form.pdf?ver=1795476996252",
+  waiver:
+    "https://img1.wsimg.com/blobby/go/29020586-335f-44e1-834a-ec220d0bf812/downloads/Liability%20Waiver.pdf?ver=1795476996252",
+  intake:
+    "https://img1.wsimg.com/blobby/go/29020586-335f-44e1-834a-ec220d0bf812/downloads/e69b459d-65f9-4380-a4f6-90782a467383/BPF%20PT%20Intake%20Form.pdf?ver=1795476996252",
   social: [
     { label: "Facebook", href: "https://www.facebook.com/beyondphysicalfitness" },
     { label: "Instagram", href: "https://www.instagram.com/beyondphysicalfitness" },

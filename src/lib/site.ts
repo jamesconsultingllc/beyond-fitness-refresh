@@ -4,6 +4,13 @@ export const img = (file: string, w = 1200) => `${IMG}/${file}/:/rs=w:${w}`;
 // The store catalog (products, sizes, prices, photos, stock) lives in Stripe: see
 // src/lib/catalog-core.ts and docs/stripe-setup.md. Seed data: scripts/stripe-setup.sh.
 
+/**
+ * The only hosts search engines may index. Every other host (dev, branch Previews, workers.dev,
+ * localhost) is served with X-Robots-Tag: noindex (src/lib/robots.ts). Update when the
+ * production domain changes.
+ */
+export const indexableHosts = ["beyondphysicalfitness.com", "www.beyondphysicalfitness.com"];
+
 /** Most of any single item a customer can put in the cart. */
 export const MAX_QTY_PER_LINE = 10;
 

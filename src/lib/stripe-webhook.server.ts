@@ -1,6 +1,15 @@
 /** Server-only Stripe webhook handler, mounted at POST /api/stripe/webhook. */
 import Stripe from "stripe";
-import { getStripe, readSecret } from "./stripe.server";
+import {
+  STOCK_DEDUCTED_KEY,
+  planStockChanges,
+  priceUpdateParams,
+  stockAlertEmail,
+  type OrderLine,
+  type StockPrice,
+} from "./inventory";
+import { inventoryConfig } from "./site";
+import { getStripe, readBinding, readSecret } from "./stripe.server";
 import {
   FULFILLMENT_KEY,
   shouldUpdateStatus,
@@ -10,14 +19,61 @@ import {
 
 type PaymentIntents = Pick<Stripe["paymentIntents"], "retrieve" | "update">;
 
+/** What stock deduction needs; null when stock isn't tracked by this app. */
+export type InventoryDeps = {
+  listLineItems: (sessionId: string) => Promise<OrderLine[]>;
+  retrievePrice: (priceId: string) => Promise<StockPrice>;
+  updatePrice: (priceId: string, params: Stripe.PriceUpdateParams) => Promise<unknown>;
+  /** Sends a stock alert; null when email isn't configured (alerts are then only logged). */
+  sendAlert: ((message: { subject: string; text: string }) => Promise<void>) | null;
+};
+
 export type WebhookDeps = {
   webhookSecret: () => string | undefined;
   paymentIntents: () => PaymentIntents;
+  inventory: () => InventoryDeps | null;
 };
+
+/** Cloudflare `send_email` binding (structured send API). */
+type EmailBinding = {
+  send: (message: {
+    from: string;
+    to: string | string[];
+    subject: string;
+    text: string;
+  }) => Promise<unknown>;
+};
+
+function defaultSendAlert(): InventoryDeps["sendAlert"] {
+  const binding = readBinding<EmailBinding>("STOCK_ALERT_EMAIL");
+  const to = readSecret("STOCK_ALERT_TO")
+    ?.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!binding || !to?.length) return null;
+  return async ({ subject, text }) => {
+    await binding.send({ from: inventoryConfig.alertFrom, to, subject, text });
+  };
+}
 
 const defaultDeps: WebhookDeps = {
   webhookSecret: () => readSecret("STRIPE_WEBHOOK_SECRET"),
   paymentIntents: () => getStripe().paymentIntents,
+  inventory: () => {
+    if (inventoryConfig.tracking !== "app") return null;
+    const stripe = getStripe();
+    return {
+      listLineItems: async (sessionId) => {
+        const items = await stripe.checkout.sessions.listLineItems(sessionId, { limit: 100 });
+        return items.data
+          .filter((li) => li.price)
+          .map((li) => ({ priceId: li.price!.id, quantity: li.quantity ?? 1 }));
+      },
+      retrievePrice: (priceId) => stripe.prices.retrieve(priceId),
+      updatePrice: (priceId, params) => stripe.prices.update(priceId, params),
+      sendAlert: defaultSendAlert(),
+    };
+  },
 };
 
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
@@ -28,10 +84,41 @@ const json = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" },
   });
 
-/** Records the fulfillment status on the order's PaymentIntent (idempotent). */
+/** Deducts the order's quantities from each stock-tracked Price; returns the alert to send. */
+async function deductStock(sessionId: string, inventory: InventoryDeps) {
+  const lines = await inventory.listLineItems(sessionId);
+  const ids = [...new Set(lines.map((l) => l.priceId))];
+  const prices = new Map(
+    await Promise.all(ids.map(async (id) => [id, await inventory.retrievePrice(id)] as const)),
+  );
+  const changes = planStockChanges(lines, prices);
+  for (const change of changes) {
+    await inventory.updatePrice(change.priceId, priceUpdateParams(change));
+  }
+  console.log(
+    JSON.stringify({
+      msg: "stock deducted",
+      session: sessionId,
+      changes: changes.map(({ priceId, before, after, archive }) => ({
+        priceId,
+        before,
+        after,
+        archive,
+      })),
+    }),
+  );
+  return stockAlertEmail(changes);
+}
+
+/**
+ * Records the order's fulfillment status on its PaymentIntent and, once it is paid, deducts
+ * its stock. Idempotent: the PaymentIntent's `stock_deducted` flag stops retries and
+ * repeated events from deducting twice.
+ */
 async function recordFulfillment(
   { status, session }: WebhookAction,
   paymentIntents: PaymentIntents,
+  inventory: InventoryDeps | null,
 ) {
   const piId =
     typeof session.payment_intent === "string"
@@ -50,14 +137,38 @@ async function recordFulfillment(
     }),
   );
 
-  // Fully discounted orders have no PaymentIntent; the log line and the Dashboard session are the record.
+  // Fully discounted orders have no PaymentIntent to record on (and nothing to make a stock
+  // deduction idempotent); the log line and the Dashboard session are the record.
   if (!piId) return;
 
   const pi = await paymentIntents.retrieve(piId);
-  if (!shouldUpdateStatus(pi.metadata?.[FULFILLMENT_KEY], status)) return;
+  const current = pi.metadata ?? {};
+  const updateStatus = shouldUpdateStatus(current[FULFILLMENT_KEY], status);
+  const deduct =
+    inventory !== null && status === "ready_to_ship" && current[STOCK_DEDUCTED_KEY] !== "true";
+  if (!updateStatus && !deduct) return;
+
+  const alert = deduct ? await deductStock(session.id, inventory) : null;
+
   await paymentIntents.update(piId, {
-    metadata: { [FULFILLMENT_KEY]: status, checkout_session: session.id },
+    metadata: {
+      ...(updateStatus ? { [FULFILLMENT_KEY]: status, checkout_session: session.id } : {}),
+      ...(deduct ? { [STOCK_DEDUCTED_KEY]: "true" } : {}),
+    },
   });
+
+  if (alert && inventory) {
+    if (!inventory.sendAlert) {
+      console.warn(JSON.stringify({ msg: "stock alert (email not configured)", ...alert }));
+      return;
+    }
+    try {
+      await inventory.sendAlert(alert);
+    } catch (error) {
+      // Stock is already deducted and flagged; a failed alert must not trigger a retry.
+      console.error("stock alert email failed", error);
+    }
+  }
 }
 
 export async function handleStripeWebhook(
@@ -92,7 +203,7 @@ export async function handleStripeWebhook(
   if (!action) return json({ received: true, ignored: event.type });
 
   try {
-    await recordFulfillment(action, deps.paymentIntents());
+    await recordFulfillment(action, deps.paymentIntents(), deps.inventory());
   } catch (error) {
     // Non-2xx makes Stripe retry with backoff (up to 3 days in live mode).
     console.error(`stripe webhook ${event.id} (${event.type}) failed`, error);

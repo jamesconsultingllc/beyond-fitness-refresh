@@ -17,6 +17,12 @@ export function readSecret(name: string): string | undefined {
   return fromProcess || undefined;
 }
 
+/** A Worker binding (e.g. the send_email binding) from the request env, if configured. */
+export function readBinding<T>(name: string): T | undefined {
+  const value = globalThis.__env__?.[name];
+  return value && typeof value === "object" ? (value as T) : undefined;
+}
+
 let client: Stripe | undefined;
 let clientKey: string | undefined;
 

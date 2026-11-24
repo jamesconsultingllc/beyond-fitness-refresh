@@ -70,6 +70,22 @@ export const checkoutConfig = {
   sessionTtlMinutes: 30,
 };
 
+/**
+ * Stock tracking. Stock lives on each Stripe Price's metadata (Stockly's keys:
+ * st_remaining_stock_quantity / st_total_stock_quantity); Prices without it are unlimited.
+ */
+export const inventoryConfig = {
+  /**
+   * Who deducts stock after a paid order: "app" = our Stripe webhook, "stockly" = the Stockly
+   * app (our webhook then leaves stock alone). Never both, or stock is deducted twice.
+   */
+  tracking: "app" as "app" | "stockly",
+  /** Email an alert when an item's remaining stock drops to this or below. */
+  lowStockThreshold: 3,
+  /** Sender for stock alerts; must be on a Cloudflare Email Routing (sub)domain. */
+  alertFrom: "alerts@shop.beyondphysicalfitness.com",
+};
+
 export const site = {
   name: "Beyond Physical Fitness",
   phone: "214-455-7851",

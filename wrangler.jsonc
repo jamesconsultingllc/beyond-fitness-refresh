@@ -5,6 +5,13 @@
   // can only ever touch dev. The production Worker's build commands must pass
   // `--name beyond-fitness-refresh` explicitly.
   "name": "beyond-fitness-refresh-dev",
-  // Required by `wrangler preview` (Workers Previews); settings can stay empty.
-  "previews": {},
+  // Stock alert emails (Cloudflare Email Service). Sends only to verified destination
+  // addresses, from inventoryConfig.alertFrom in src/lib/site.ts. Recipients come from the
+  // STOCK_ALERT_TO variable/secret (comma-separated), set per Worker/Preview, not in git.
+  "send_email": [{ "name": "STOCK_ALERT_EMAIL" }],
+  // Workers Previews (`wrangler preview`). Previews don't inherit top-level bindings, so
+  // anything the code reads from env must be repeated here.
+  "previews": {
+    "send_email": [{ "name": "STOCK_ALERT_EMAIL" }],
+  },
 }

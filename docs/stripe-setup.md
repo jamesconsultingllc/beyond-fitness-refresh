@@ -58,12 +58,14 @@ side from scratch (by a person or an agent).
 | ----------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `STRIPE_SECRET_KEY`     | Cloudflare Worker secret (never `VITE_*`, never in git) | Restricted key `rk_test_…` (recommended) or `sk_test_…`                |
 | `STRIPE_WEBHOOK_SECRET` | Cloudflare Worker secret                                | `whsec_…` signing secret of the webhook endpoint for that Worker's URL |
+| `STOCK_ALERT_TO`        | Cloudflare Worker variable or secret (kept out of git)  | Comma-separated verified email address(es) for stock alerts            |
 
 The Worker reads them from the request env (`globalThis.__env__`, set by Nitro) or
 `process.env` for local `vite dev`.
 
 Restricted key permissions (Dashboard → Developers → API keys → Create restricted key):
-**Checkout Sessions: Write**, **Prices: Read**, **Products: Read**, **PaymentIntents: Write**
+**Checkout Sessions: Write**, **Prices: Write** (stock deduction), **Products: Read**,
+**PaymentIntents: Write**
 (webhook fulfillment tags). Everything else: None.
 
 ```sh
@@ -164,16 +166,65 @@ Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPIN
 
 ## Manual steps (not scriptable)
 
-1. **Stockly – Inventory and Sales Control** (Stripe App Marketplace): installed in the
-   sandbox (install `appinst_test_61VolQ2rlHeD0swg340LYESPKnWBqBhQ`, app ID
-   `com.asrrcrm.invoice-payment-links`). Set stock per Price in the app; it writes Price
-   metadata `st_remaining_stock_quantity` / `st_total_stock_quantity`. Check after setting
-   stock on tee sizes that their `variant` metadata survives (the app doesn't depend on it).
-   Confirm a paid test checkout decrements stock and that reaching 0 archives the Price.
+1. **Stock alert email** (Cloudflare, one-time; see [Stock tracking](#stock-tracking-and-alerts)).
 2. **Worker secrets**: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, see
    [Secrets](#secrets) and [Webhook endpoint](#webhook-endpoint).
 3. **Production Worker deploy command** (before anything merges to `main`):
    `npx wrangler deploy --name beyond-fitness-refresh`.
+
+## Stock tracking and alerts
+
+Stock lives on each Stripe Price's metadata, using the keys the Stockly app uses
+(`st_remaining_stock_quantity` / `st_total_stock_quantity`). A Price without them is
+unlimited. `inventoryConfig` in `src/lib/site.ts` holds the settings.
+
+- **At checkout** `startCheckout` rejects sold-out items and quantities above what's left.
+- **After payment** the webhook (`ready_to_ship`) deducts each line's quantity
+  (`src/lib/inventory.ts`), archives a Price that reaches 0 (checkout then reports it sold
+  out), flags the PaymentIntent `stock_deducted: true` so retries never deduct twice, and
+  emails an alert when an item drops to `lowStockThreshold` (3) or sells out. Unpaid and
+  failed payments never deduct. If a stock update fails the webhook returns 500 and Stripe
+  retries; a failed alert email is only logged.
+- **Restock / set stock**: `scripts/stock.sh` (Stripe CLI; `LIVE=1` for live mode):
+
+  ```sh
+  bash scripts/stock.sh list                      # stock for every price
+  bash scripts/stock.sh set bpf-shaker 15         # 15 left (total raised if needed); re-activates
+  bash scripts/stock.sh set bpf-tee-m 8 20        # 8 left of 20
+  bash scripts/stock.sh untrack bpf-tee-m         # unlimited again
+  ```
+
+  Editing the metadata in the Dashboard also works but doesn't re-activate an archived
+  price; the script does.
+
+- **Stockly**: tested in the sandbox, it recorded the sale but never deducted stock, so the
+  app does it (`inventoryConfig.tracking: "app"`). Its screens still show the same numbers.
+  If Stockly is ever confirmed to deduct in live mode, set `tracking: "stockly"` so stock
+  isn't deducted twice. Limits of this approach: two orders finishing in the same instant
+  can both read the same count; refunds don't restock automatically (use the script).
+
+### Alert email setup (Cloudflare Email Service, free)
+
+Alerts go through the Worker's `STOCK_ALERT_EMAIL` `send_email` binding (declared in
+`wrangler.jsonc` for the Worker and for Previews), from `inventoryConfig.alertFrom`
+(`alerts@shop.beyondphysicalfitness.com`), to the addresses in `STOCK_ALERT_TO`. Sending to
+**verified destination addresses** is free on every plan.
+
+The apex `beyondphysicalfitness.com` has Microsoft 365 MX records. **Don't** onboard the apex
+to Email Routing: that replaces its MX and breaks that mailbox. Use the `shop` subdomain:
+
+1. Cloudflare → **Compute → Email Service → Email Routing** → `beyondphysicalfitness.com` →
+   **Settings** → **Subdomains** → add `shop`. (If Cloudflare insists on onboarding the apex
+   first, stop and check: that would replace the M365 MX.)
+2. **Email Routing → Destination Addresses** → add the alert recipient → they click the
+   verification link. Testing: `rudy@jamesconsulting.biz`; production: Natasha.
+3. Set `STOCK_ALERT_TO` on the Worker or Preview (a plain variable is fine; it isn't secret,
+   it just stays out of git), e.g. Preview → Settings → Runtime variables and secrets, or
+   `npx wrangler preview secret put STOCK_ALERT_TO --worker-name beyond-fitness-refresh-dev
+--name feature/storefront-ui`.
+
+Without the binding or `STOCK_ALERT_TO`, stock still deducts and the alert is only logged
+(`"msg":"stock alert (email not configured)"`).
 
 ## Verifying
 
@@ -213,7 +264,11 @@ On the dev preview (after the secret is set):
 5. Try a bogus `/checkout/success?session_id=cs_test_nope` → generic "Thanks for your order!".
 6. Async payment test: pay with a delayed method (for example US bank account test details)
    → the success page shows the "processing" state.
-7. Webhook: after step 2, Dashboard → Webhooks → the endpoint shows a `200` for
+7. Stock: `bash scripts/stock.sh set bpf-shaker 5`, buy 3 shakers → `stock.sh list` shows
+   `2 left`, the PaymentIntent has `stock_deducted: true`, and a "Low stock: BPF Shaker
+   Bottle" email arrives. Buy the last 2 → price `ARCHIVED`, "Sold out" email, and checkout
+   now says it's sold out. Restock with `stock.sh set bpf-shaker 5`.
+8. Webhook: after step 2, Dashboard → Webhooks → the endpoint shows a `200` for
    `checkout.session.completed`, and the payment's PaymentIntent has metadata
    `fulfillment_status: ready_to_ship`. Quick CLI check:
    `stripe payment_intents retrieve <pi_…>` (look under `metadata`). Worker logs (Cloudflare →

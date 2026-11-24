@@ -1,61 +1,8 @@
 const IMG = "https://img1.wsimg.com/isteam/ip/29020586-335f-44e1-834a-ec220d0bf812";
 export const img = (file: string, w = 1200) => `${IMG}/${file}/:/rs=w:${w}`;
 
-export type ProductVariant = {
-  /** Shown in the size/option selector, e.g. "M". */
-  label: string;
-  /** Stripe Price ID for this variant. */
-  priceId: string;
-  soldOut?: boolean;
-};
-
-export type Product = {
-  /** URL-safe slug, unique per product. */
-  id: string;
-  name: string;
-  description: string;
-  /** Image URL or a path under /public. Falls back to a branded placeholder when omitted. */
-  image?: string;
-  /** Display price in cents. Stripe is the source of truth at checkout. */
-  price: number;
-  /** Stripe Price ID for products without variants. */
-  priceId?: string;
-  variants?: ProductVariant[];
-  soldOut?: boolean;
-};
-
-/**
- * Store catalog. Price IDs are Stripe test-mode (sandbox) prices; swap in live IDs before launch.
- * The server only accepts Price IDs listed here, and Stripe decides the amount charged.
- */
-export const products: Product[] = [
-  {
-    id: "bpf-tee",
-    name: "BPF Training Tee",
-    description: "Soft, breathable performance tee with the Beyond Physical Fitness logo.",
-    price: 2500,
-    variants: [
-      { label: "S", priceId: "price_0UfNHTLYESPKnWBq5DC5YZUV" },
-      { label: "M", priceId: "price_0UfNHULYESPKnWBqFT0ijkTI" },
-      { label: "L", priceId: "price_0UfNHVLYESPKnWBqQ3hXDHwt" },
-      { label: "XL", priceId: "price_0UfNHWLYESPKnWBqSJZ2vN0A", soldOut: true },
-    ],
-  },
-  {
-    id: "bpf-shaker",
-    name: "BPF Shaker Bottle",
-    description: "24 oz leak-proof shaker for protein and pre-workout on the go.",
-    price: 1500,
-    priceId: "price_0UfNHXLYESPKnWBqgtbaPvQ5",
-  },
-  {
-    id: "resistance-bands",
-    name: "Resistance Band Set",
-    description: "Five-level band set for warm-ups, mobility and at-home strength work.",
-    price: 3000,
-    priceId: "price_0UfNHYLYESPKnWBqbG8lhhul",
-  },
-];
+// The store catalog (products, sizes, prices, photos, stock) lives in Stripe: see
+// src/lib/catalog-core.ts and docs/stripe-setup.md. Seed data: scripts/stripe-setup.sh.
 
 /** Most of any single item a customer can put in the cart. */
 export const MAX_QTY_PER_LINE = 10;

@@ -5,7 +5,8 @@
  */
 import { z } from "zod";
 import type Stripe from "stripe";
-import { MAX_QTY_PER_LINE, products, type Product } from "./site";
+import type { Product } from "./catalog-core";
+import { MAX_QTY_PER_LINE } from "./site";
 
 export type CheckoutLine = { priceId: string; quantity: number };
 
@@ -45,8 +46,8 @@ export class CheckoutError extends Error {
 
 type CatalogEntry = { name: string; variant: string | null; soldOut: boolean };
 
-/** Price ID → product name / variant label, built from the site catalog. */
-export function indexCatalog(catalog: readonly Product[] = products) {
+/** Price ID → product name / variant label, built from the catalog. */
+export function indexCatalog(catalog: readonly Product[]) {
   const index = new Map<string, CatalogEntry>();
   for (const p of catalog) {
     if (p.priceId) index.set(p.priceId, { name: p.name, variant: null, soldOut: !!p.soldOut });
@@ -58,7 +59,7 @@ export function indexCatalog(catalog: readonly Product[] = products) {
 }
 
 /** "BPF Training Tee (M)" / "BPF Shaker Bottle" — falls back to a neutral label. */
-export function itemLabel(priceId: string, index = indexCatalog()) {
+export function itemLabel(priceId: string, index: ReturnType<typeof indexCatalog>) {
   const e = index.get(priceId);
   if (!e) return "An item in your cart";
   return e.variant ? `${e.name} (${e.variant})` : e.name;
@@ -86,10 +87,7 @@ const linesSchema = z.array(lineSchema).min(1).max(MAX_LINES);
  * accepted (allowlist); duplicate IDs are merged and must stay within MAX_QTY_PER_LINE.
  * Throws CheckoutError with a customer-safe message.
  */
-export function parseCheckoutLines(
-  input: unknown,
-  catalog: readonly Product[] = products,
-): CheckoutLine[] {
+export function parseCheckoutLines(input: unknown, catalog: readonly Product[]): CheckoutLine[] {
   const parsed = linesSchema.safeParse(input);
   if (!parsed.success) {
     throw new CheckoutError(
@@ -115,10 +113,6 @@ export function parseCheckoutLines(
       `You can order up to ${MAX_QTY_PER_LINE} of ${itemLabel(tooMany.priceId, index)}.`,
     );
   }
-
-  const soldOut = lines.filter((l) => index.get(l.priceId)!.soldOut);
-  if (soldOut.length)
-    throw new CheckoutError(soldOutMessage(soldOut.map((l) => itemLabel(l.priceId, index))));
 
   return lines;
 }
@@ -154,7 +148,7 @@ export function remainingStock(price: Pick<Stripe.Price, "metadata"> | null): nu
 export function assertAvailable(
   lines: CheckoutLine[],
   prices: (Stripe.Price | null)[],
-  index = indexCatalog(),
+  index: ReturnType<typeof indexCatalog>,
 ) {
   const soldOut: string[] = [];
   const short: string[] = [];
@@ -224,7 +218,7 @@ function idOf(ref: string | { id: string } | null | undefined) {
 export function mapSessionToSummary(
   session: Stripe.Checkout.Session,
   lineItems: Stripe.LineItem[],
-  catalog: readonly Product[] = products,
+  catalog: readonly Product[],
 ): OrderSummary {
   const index = indexCatalog(catalog);
   const shipping = session.collected_information?.shipping_details ?? null;

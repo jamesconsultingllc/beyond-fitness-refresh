@@ -1,5 +1,7 @@
 /** Server-only Stripe webhook handler, mounted at POST /api/stripe/webhook. */
 import Stripe from "stripe";
+import { indexCatalog } from "./checkout-core";
+import type { Product } from "./catalog-core";
 import {
   STOCK_DEDUCTED_KEY,
   planStockChanges,
@@ -21,6 +23,8 @@ type PaymentIntents = Pick<Stripe["paymentIntents"], "retrieve" | "update">;
 
 /** What stock deduction needs; null when stock isn't tracked by this app. */
 export type InventoryDeps = {
+  /** Shop catalog, for readable item names in alerts. */
+  loadCatalog: () => Promise<Product[]>;
   listLineItems: (sessionId: string) => Promise<OrderLine[]>;
   retrievePrice: (priceId: string) => Promise<StockPrice>;
   updatePrice: (priceId: string, params: Stripe.PriceUpdateParams) => Promise<unknown>;
@@ -63,6 +67,10 @@ const defaultDeps: WebhookDeps = {
     if (inventoryConfig.tracking !== "app") return null;
     const stripe = getStripe();
     return {
+      loadCatalog: async () => {
+        const { getCatalog } = await import("./catalog.server");
+        return getCatalog();
+      },
       listLineItems: async (sessionId) => {
         const items = await stripe.checkout.sessions.listLineItems(sessionId, { limit: 100 });
         return items.data
@@ -91,7 +99,8 @@ async function deductStock(sessionId: string, inventory: InventoryDeps) {
   const prices = new Map(
     await Promise.all(ids.map(async (id) => [id, await inventory.retrievePrice(id)] as const)),
   );
-  const changes = planStockChanges(lines, prices);
+  const catalog = await inventory.loadCatalog().catch(() => []);
+  const changes = planStockChanges(lines, prices, { index: indexCatalog(catalog) });
   for (const change of changes) {
     await inventory.updatePrice(change.priceId, priceUpdateParams(change));
   }

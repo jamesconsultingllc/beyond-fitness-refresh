@@ -8,7 +8,7 @@ import {
   setLineQuantity,
   type CartLine,
 } from "@/lib/cart";
-import type { Product } from "@/lib/site";
+import type { Product } from "@/lib/catalog-core";
 
 const catalog: Product[] = [
   {
@@ -17,8 +17,9 @@ const catalog: Product[] = [
     description: "",
     price: 2500,
     variants: [
-      { label: "M", priceId: "p_m" },
-      { label: "L", priceId: "p_l", soldOut: true },
+      { label: "M", priceId: "p_m", price: 2500 },
+      { label: "L", priceId: "p_l", price: 2500, soldOut: true },
+      { label: "XXL", priceId: "p_xxl", price: 2800 },
     ],
   },
   { id: "shaker", name: "Shaker", description: "", price: 1500, priceId: "p_shaker" },
@@ -63,5 +64,19 @@ describe("cart", () => {
     const raw = [tee(3), { productId: "gone", priceId: "x", quantity: 1 }, { nope: true }, "junk"];
     expect(sanitizeLines(raw, catalog)).toEqual([tee(3)]);
     expect(sanitizeLines("not an array", catalog)).toEqual([]);
+  });
+});
+
+describe("cart with variant prices", () => {
+  it("prices each line by its variant", () => {
+    const lines: CartLine[] = [
+      { productId: "tee", priceId: "p_xxl", variantLabel: "XXL", quantity: 2 },
+      tee(1),
+    ];
+    expect(cartSubtotal(lines, catalog)).toBe(2 * 2800 + 2500);
+  });
+
+  it("keeps stored lines until the catalog has loaded", () => {
+    expect(sanitizeLines([{ productId: "gone", priceId: "p_x", quantity: 1 }])).toHaveLength(1);
   });
 });

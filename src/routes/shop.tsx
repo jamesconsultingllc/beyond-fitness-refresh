@@ -7,9 +7,12 @@ import { ProductImage } from "@/components/ProductImage";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { useCart } from "@/lib/cart";
 import { formatMoney } from "@/lib/checkout";
-import { products, site, type Product } from "@/lib/site";
+import { catalogQuery, useCatalog, type Product } from "@/lib/catalog";
+import { site } from "@/lib/site";
 
 export const Route = createFileRoute("/shop")({
+  // Server-render with the catalog; a Stripe failure shows the error state below, not a crash.
+  loader: ({ context }) => context.queryClient.prefetchQuery(catalogQuery),
   head: () => ({
     meta: [
       { title: "Shop | Beyond Physical Fitness" },
@@ -38,13 +41,7 @@ function Shop() {
         <h2 id="products-heading" className="sr-only">
           Products
         </h2>
-        <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-          {products.map((p) => (
-            <li key={p.id}>
-              <ProductCard product={p} />
-            </li>
-          ))}
-        </ul>
+        <Products />
       </section>
       <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6" aria-labelledby="nutrition-heading">
         <div className="flex flex-col items-start justify-between gap-6 rounded-xl border border-border bg-accent p-8 md:flex-row md:items-center">
@@ -68,6 +65,45 @@ function Shop() {
         </div>
       </section>
     </>
+  );
+}
+
+function Products() {
+  const { data, isPending, isError, refetch } = useCatalog();
+  if (isPending) {
+    return (
+      <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+        {[0, 1, 2].map((i) => (
+          <li key={i} className="aspect-[3/4] animate-pulse rounded-xl bg-accent" />
+        ))}
+      </ul>
+    );
+  }
+  if (isError) {
+    return (
+      <div className="rounded-xl border border-border p-8 text-center">
+        <p className="text-lg">The shop couldn't load right now.</p>
+        <button type="button" onClick={() => refetch()} className="btn-copper mt-4">
+          Try again
+        </button>
+      </div>
+    );
+  }
+  if (!data.length) {
+    return (
+      <p className="rounded-xl border border-border p-8 text-center text-lg text-muted-foreground">
+        New gear is coming soon. Check back shortly!
+      </p>
+    );
+  }
+  return (
+    <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+      {data.map((p) => (
+        <li key={p.id}>
+          <ProductCard product={p} />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -106,7 +142,9 @@ function ProductCard({ product }: { product: Product }) {
       <div className="flex flex-1 flex-col gap-4 p-6">
         <div>
           <h3 className="text-2xl font-bold uppercase">{product.name}</h3>
-          <p className="mt-1 text-lg font-semibold text-copper">{formatMoney(product.price)}</p>
+          <p className="mt-1 text-lg font-semibold text-copper">
+            {formatMoney(variant?.price ?? product.price)}
+          </p>
           <p className="mt-2 text-muted-foreground">{product.description}</p>
         </div>
         <div className="mt-auto flex flex-col gap-4">

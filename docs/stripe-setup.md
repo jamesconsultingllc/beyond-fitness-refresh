@@ -5,12 +5,16 @@ side from scratch (by a person or an agent).
 
 ## How it works
 
-- **Catalog**: `src/lib/site.ts` → `products` lists each item and its Stripe **Price ID**s.
-  Display prices there are cosmetic; Stripe decides what is charged.
+- **Catalog (Stripe is the back end)**: the shop reads products from Stripe at runtime
+  (`src/lib/catalog.server.ts`, cached ~60 s per Worker isolate; see
+  [Managing products](#managing-products)). A Product is listed when it's active and has
+  metadata `shop: "true"`; its one-time USD Prices are the options (sizes from Price metadata
+  `variant` or the nickname). Nothing about products lives in the repo any more.
 - **Checkout**: the cart calls `startCheckout(lines)` (`src/lib/checkout.ts`), a TanStack Start
   server function that runs only in the Cloudflare Worker (`src/lib/checkout.server.ts`):
   1. Validates the lines (`parseCheckoutLines` in `src/lib/checkout-core.ts`): 1–20 lines,
-     quantity 1–10, Price ID must be in the `site.ts` catalog (allowlist), not `soldOut`.
+     quantity 1–10, Price ID must belong to a product listed in the shop (allowlist built
+     from Stripe, never from the browser).
   2. Retrieves each Price (with its Product) fresh from Stripe and checks availability
      (`assertAvailable`): an inactive Price/Product or Stockly stock of 0 → "Sorry,
      _Item (Size)_ is sold out"; a quantity above Stockly's remaining stock → "Sorry, only 4 of
@@ -139,9 +143,10 @@ bash scripts/stripe-setup.sh      # test mode (default)
 LIVE=1 bash scripts/stripe-setup.sh   # live mode, at launch only
 ```
 
-It prints the IDs to paste into `src/lib/site.ts` (`products[].priceId` / `variants[].priceId`
-and `checkoutConfig.shippingRateIds`). To change the catalog, edit the `PRODUCTS`, `PRICES`
-and `SHIPPING_RATES` arrays at the top of the script **and** `site.ts`, then re-run.
+It seeds the three starter products (and marks existing ones `shop=true`, `sort=n`). After
+that, products are managed in Stripe (see [Managing products](#managing-products)); the
+script's `PRODUCTS` / `PRICES` arrays are only for seeding a new account. The only ID still
+pasted into `src/lib/site.ts` is `checkoutConfig.shippingRateIds`.
 
 What it creates (current sandbox values, James Consulting LLC sandbox `acct_1mMuLYESPKnWBqAwY7CO`):
 
@@ -171,6 +176,30 @@ Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPIN
    [Secrets](#secrets) and [Webhook endpoint](#webhook-endpoint).
 3. **Production Worker deploy command** (before anything merges to `main`):
    `npx wrangler deploy --name beyond-fitness-refresh`.
+
+## Managing products
+
+Until the admin portal exists, products are managed in the **Stripe Dashboard** (or the
+Stripe mobile app). Changes show in the shop within about a minute.
+
+**Add a product**
+
+1. Product catalog → **Add product**: name, description, image (uploaded images are hosted by
+   Stripe). Tax code: e.g. "Clothing" for apparel, "General – Tangible Goods" otherwise.
+2. Price: **One-off**, USD, the amount, **Exclusive** of tax.
+   - Sizes: add one price per size and set each price's **metadata** `variant` = `S`, `M`, …
+     (or its _Price description / nickname_). Sizes sort S → XL automatically; metadata
+     `sort` = `1`, `2`, … overrides the order.
+3. On the **product**, add metadata `shop` = `true`. Without it the product stays hidden.
+   Optional metadata `sort` = `1`, `2`, … orders products in the shop (lowest first).
+4. Optional stock: `bash scripts/stock.sh set <lookup_key> <n>`, or price metadata
+   `st_remaining_stock_quantity` (see [Stock tracking](#stock-tracking-and-alerts)).
+   `stock.sh` finds prices by lookup key, so give new prices one (Price → Lookup key).
+
+**Change** a name, description or photo: edit the product. **Change a price**: Stripe prices
+can't be edited, so add a new price (same `variant` metadata) and archive the old one.
+**Hide** a product: remove `shop=true` or archive the product. **Retire** a size: archive its
+price. A price archived because it sold out (stock 0) stays listed as "sold out".
 
 ## Stock tracking and alerts
 
@@ -251,6 +280,10 @@ stripe checkout sessions expire <cs_test_…>   # clean up
 
 On the dev preview (after the secret is set):
 
+0. Catalog from Stripe: in the Dashboard, change the shaker's description, wait a minute and
+   reload `/shop`: the new text shows. Remove the bands' `shop` metadata: they disappear
+   (restore it after). Set `bash scripts/stock.sh set bpf-tee-xl 0` then archive that price:
+   XL shows "sold out".
 1. Add a tee (M) ×2 and a shaker to the cart → Checkout → you land on `checkout.stripe.com`
    showing $65.00, Standard shipping $8.00 and, once a Texas address is entered, TX sales tax.
 2. Pay with `4242 4242 4242 4242`, any future date, any CVC, a TX address (e.g. Duncanville TX
@@ -282,8 +315,8 @@ WORKER_NAME=beyond-fitness-refresh LIVE=1 bash scripts/stripe-setup.sh`).
 - Decide how Natasha hears about new orders: Stripe's own Dashboard email notifications
   (Settings → Personal → Communication preferences → Successful payments) work with no code;
   a custom email would be added in `recordFulfillment`.
-- Live-mode objects on the business's own Stripe account (`LIVE=1` run), live Price/Shipping
-  IDs in `site.ts`, live `STRIPE_SECRET_KEY` on the production Worker, and a real Texas tax
+- Live-mode objects on the business's own Stripe account (`LIVE=1` run, or create products in
+  the live Dashboard with `shop=true`), the live shipping rate ID in `site.ts`, live `STRIPE_SECRET_KEY` on the production Worker, and a real Texas tax
   registration.
 - Level 2 (only if needed): Cloudflare D1 stock table with reserve-on-session-create and
   release on `checkout.session.expired`, replacing Stockly.

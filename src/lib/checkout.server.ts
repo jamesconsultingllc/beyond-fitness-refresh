@@ -1,10 +1,12 @@
 /** Server-only implementations behind the checkout server functions in ./checkout. */
 import { getRequest } from "@tanstack/react-start/server";
 import type Stripe from "stripe";
+import { getCatalog } from "./catalog.server";
 import {
   assertAvailable,
   buildSessionParams,
   CheckoutError,
+  indexCatalog,
   isSessionId,
   mapSessionToSummary,
   parseCheckoutLines,
@@ -26,12 +28,14 @@ async function retrievePrice(stripe: Stripe, priceId: string) {
 
 export async function createCheckoutSession(input: unknown): Promise<{ url: string }> {
   try {
-    const lines = parseCheckoutLines(input);
+    // Allowlist: only Prices of products listed in the shop (from Stripe, never the client).
+    const catalog = await getCatalog();
+    const lines = parseCheckoutLines(input, catalog);
     const stripe = getStripe();
 
     // Fresh reads every time: Stripe is the source of truth for active state and Stockly stock.
     const prices = await Promise.all(lines.map((l) => retrievePrice(stripe, l.priceId)));
-    assertAvailable(lines, prices);
+    assertAvailable(lines, prices, indexCatalog(catalog));
 
     const origin = new URL(getRequest().url).origin;
     const session = await stripe.checkout.sessions.create(
@@ -50,12 +54,14 @@ export async function retrieveOrderSummary(sessionId: unknown): Promise<OrderSum
   if (!isSessionId(sessionId)) return null;
   try {
     const stripe = getStripe();
-    const [session, lineItems] = await Promise.all([
+    const [session, lineItems, catalog] = await Promise.all([
       stripe.checkout.sessions.retrieve(sessionId),
       // Expanding line_items on the session returns only the first 10; list them instead.
       stripe.checkout.sessions.listLineItems(sessionId, { limit: 100 }),
+      // Only for size labels; the summary still works (Stripe descriptions) without it.
+      getCatalog().catch(() => []),
     ]);
-    return mapSessionToSummary(session, lineItems.data);
+    return mapSessionToSummary(session, lineItems.data, catalog);
   } catch (error) {
     if (!isMissingResource(error)) console.error("getOrderSummary failed", error);
     return null;

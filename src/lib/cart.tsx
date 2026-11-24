@@ -7,7 +7,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { MAX_QTY_PER_LINE, products, type Product, type ProductVariant } from "@/lib/site";
+import { useCatalog, type Product, type ProductVariant } from "@/lib/catalog";
+import { MAX_QTY_PER_LINE } from "@/lib/site";
 
 export type CartLine = {
   productId: string;
@@ -21,14 +22,20 @@ const STORAGE_KEY = "bpf-cart-v1";
 const clampQty = (n: number) => Math.max(1, Math.min(MAX_QTY_PER_LINE, Math.floor(n)));
 
 /** Finds the catalog entry a cart line points at, or null if it no longer exists. */
-export function resolveLine(line: CartLine, catalog: Product[] = products) {
+export function resolveLine(line: CartLine, catalog: readonly Product[]) {
   const product = catalog.find((p) => p.id === line.productId);
   if (!product) return null;
   const variant: ProductVariant | undefined = product.variants?.find(
     (v) => v.priceId === line.priceId,
   );
   if (product.variants?.length ? !variant : product.priceId !== line.priceId) return null;
-  return { product, variant, soldOut: Boolean(product.soldOut || variant?.soldOut) };
+  return {
+    product,
+    variant,
+    /** Display unit price in cents. */
+    unitPrice: variant?.price ?? product.price,
+    soldOut: Boolean(product.soldOut || variant?.soldOut),
+  };
 }
 
 /** Adds a line, merging with an existing line for the same price and capping the quantity. */
@@ -49,15 +56,15 @@ export function removeLine(lines: CartLine[], priceId: string): CartLine[] {
 }
 
 /** Display subtotal in cents, priced from the catalog (never from stored data). */
-export function cartSubtotal(lines: CartLine[], catalog: Product[] = products): number {
+export function cartSubtotal(lines: CartLine[], catalog: readonly Product[]): number {
   return lines.reduce((sum, l) => {
     const r = resolveLine(l, catalog);
-    return r ? sum + r.product.price * l.quantity : sum;
+    return r ? sum + r.unitPrice * l.quantity : sum;
   }, 0);
 }
 
 /** Keeps only well-formed lines that still exist in the catalog. */
-export function sanitizeLines(raw: unknown, catalog: Product[] = products): CartLine[] {
+export function sanitizeLines(raw: unknown, catalog?: readonly Product[]): CartLine[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((l): CartLine[] => {
     if (!l || typeof l !== "object") return [];
@@ -74,12 +81,15 @@ export function sanitizeLines(raw: unknown, catalog: Product[] = products): Cart
       variantLabel: typeof variantLabel === "string" ? variantLabel : undefined,
       quantity: clampQty(quantity),
     };
-    return resolveLine(line, catalog) ? [line] : [];
+    // Without a catalog yet, keep well-formed lines; they're checked once it loads.
+    return !catalog || resolveLine(line, catalog) ? [line] : [];
   });
 }
 
 type CartContextValue = {
   lines: CartLine[];
+  /** Resolves a line against the current catalog (null while loading or if it's gone). */
+  resolve: (line: CartLine) => ReturnType<typeof resolveLine>;
   count: number;
   subtotal: number;
   isOpen: boolean;
@@ -96,6 +106,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [isOpen, setOpen] = useState(false);
+  const { data: catalog } = useCatalog();
 
   // Read storage only on the client, after hydration, so SSR markup matches.
   useEffect(() => {
@@ -107,6 +118,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
     setHydrated(true);
   }, []);
+
+  // Once the catalog loads, drop lines for products or sizes that no longer exist.
+  useEffect(() => {
+    if (!hydrated || !catalog) return;
+    setLines((ls) => {
+      const kept = sanitizeLines(ls, catalog);
+      return kept.length === ls.length ? ls : kept;
+    });
+  }, [hydrated, catalog]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -125,11 +145,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const remove = useCallback((priceId: string) => setLines((ls) => removeLine(ls, priceId)), []);
   const clear = useCallback(() => setLines([]), []);
 
+  const resolve = useCallback(
+    (line: CartLine) => (catalog ? resolveLine(line, catalog) : null),
+    [catalog],
+  );
+
   const value = useMemo<CartContextValue>(
     () => ({
       lines,
+      resolve,
       count: lines.reduce((n, l) => n + l.quantity, 0),
-      subtotal: cartSubtotal(lines),
+      subtotal: catalog ? cartSubtotal(lines, catalog) : 0,
       isOpen,
       setOpen,
       add,
@@ -137,7 +163,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       remove,
       clear,
     }),
-    [lines, isOpen, add, setQuantity, remove, clear],
+    [lines, resolve, catalog, isOpen, add, setQuantity, remove, clear],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

@@ -4,7 +4,7 @@
  * installed) and the Dashboard keep showing the same numbers. No Stripe client here.
  */
 import type Stripe from "stripe";
-import { STOCK_REMAINING_KEY, itemLabel, remainingStock } from "./checkout-core";
+import { STOCK_REMAINING_KEY, itemLabel, remainingStock, type indexCatalog } from "./checkout-core";
 import { inventoryConfig } from "./site";
 
 export const STOCK_TOTAL_KEY = "st_total_stock_quantity";
@@ -42,7 +42,12 @@ export function mergeLines(lines: OrderLine[]): OrderLine[] {
 export function planStockChanges(
   lines: OrderLine[],
   prices: Map<string, StockPrice>,
-  { lowStockThreshold = inventoryConfig.lowStockThreshold, autoArchive = true } = {},
+  {
+    lowStockThreshold = inventoryConfig.lowStockThreshold,
+    autoArchive = true,
+    /** Catalog index for readable labels ("BPF Training Tee (M)"); falls back to the Price ID. */
+    index = new Map() as ReturnType<typeof indexCatalog>,
+  } = {},
 ): StockChange[] {
   const changes: StockChange[] = [];
   for (const { priceId, quantity } of mergeLines(lines)) {
@@ -58,7 +63,7 @@ export function planStockChanges(
           : null;
     changes.push({
       priceId,
-      label: itemLabel(priceId),
+      label: index.has(priceId) ? itemLabel(priceId, index) : priceId,
       before,
       after,
       archive: autoArchive && after === 0 && price.active,

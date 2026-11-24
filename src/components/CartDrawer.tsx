@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/sheet";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { ProductImage } from "@/components/ProductImage";
-import { resolveLine, useCart } from "@/lib/cart";
+import { useCart } from "@/lib/cart";
 import { formatMoney, startCheckout } from "@/lib/checkout";
 
 /** Header button that opens the cart. Shows the item count once the cart has loaded. */
@@ -38,7 +38,7 @@ export function CartButton() {
 }
 
 export function CartDrawer() {
-  const { lines, count, subtotal, isOpen, setOpen, setQuantity, remove } = useCart();
+  const { lines, resolve, count, subtotal, isOpen, setOpen, setQuantity, remove } = useCart();
   const [pending, setPending] = useState(false);
 
   async function checkout() {
@@ -84,7 +84,7 @@ export function CartDrawer() {
                 aria-label="Cart items"
               >
                 {lines.map((line) => {
-                  const r = resolveLine(line);
+                  const r = resolve(line);
                   if (!r) return null;
                   const label = r.variant
                     ? `${r.product.name}, size ${r.variant.label}`
@@ -107,7 +107,7 @@ export function CartDrawer() {
                             )}
                           </div>
                           <p className="font-semibold">
-                            {formatMoney(r.product.price * line.quantity)}
+                            {formatMoney(r.unitPrice * line.quantity)}
                           </p>
                         </div>
                         <div className="flex items-center justify-between">

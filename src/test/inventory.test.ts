@@ -6,14 +6,22 @@ import {
   stockAlertEmail,
   type StockPrice,
 } from "@/lib/inventory";
-import { products } from "@/lib/site";
+import { indexCatalog } from "@/lib/checkout-core";
 
-// Real catalog IDs so labels resolve ("BPF Shaker Bottle", "BPF Training Tee (M)").
-const SHAKER = products.find((p) => p.id === "bpf-shaker")!.priceId!;
-const TEE_M = products
-  .find((p) => p.id === "bpf-tee")!
-  .variants!.find((v) => v.label === "M")!.priceId;
-const BANDS = products.find((p) => p.id === "resistance-bands")!.priceId!;
+const SHAKER = "price_shaker";
+const TEE_M = "price_tee_m";
+const BANDS = "price_bands";
+const index = indexCatalog([
+  { id: "prod_shaker", name: "BPF Shaker Bottle", description: "", price: 1500, priceId: SHAKER },
+  { id: "prod_bands", name: "Resistance Band Set", description: "", price: 3000, priceId: BANDS },
+  {
+    id: "prod_tee",
+    name: "BPF Training Tee",
+    description: "",
+    price: 2500,
+    variants: [{ label: "M", priceId: TEE_M, price: 2500 }],
+  },
+]);
 
 const price = (id: string, remaining?: number, active = true): StockPrice => ({
   id,
@@ -35,7 +43,7 @@ describe("mergeLines", () => {
 });
 
 describe("planStockChanges", () => {
-  const opts = { lowStockThreshold: 3 };
+  const opts = { lowStockThreshold: 3, index };
 
   it("deducts tracked prices and skips untracked ones", () => {
     const changes = planStockChanges(
@@ -95,6 +103,14 @@ describe("planStockChanges", () => {
         autoArchive: false,
       })[0]!.archive,
     ).toBe(false);
+  });
+
+  it("labels unknown prices by ID", () => {
+    expect(
+      planStockChanges([{ priceId: "price_x", quantity: 1 }], catalog(price("price_x", 9)), {
+        lowStockThreshold: 3,
+      })[0]!.label,
+    ).toBe("price_x");
   });
 
   it("ignores prices it couldn't load", () => {

@@ -34,12 +34,14 @@ json() {
 }
 fail() { echo "error: $*" >&2; exit 1; }
 
-# ---------------------------------------------------------------- catalog (mirror of site.ts)
-# site_id|name|description|tax_code
+# ---------------------------------------------------------------- seed catalog
+# The shop reads its catalog from Stripe (products with metadata shop=true). These rows seed
+# a new account; afterwards manage products in the Stripe Dashboard / the admin.
+# site_id|name|description|tax_code|sort
 PRODUCTS=(
-  "bpf-tee|BPF Training Tee|Soft, breathable performance tee with the Beyond Physical Fitness logo.|txcd_30011000"
-  "bpf-shaker|BPF Shaker Bottle|24 oz leak-proof shaker for protein and pre-workout on the go.|txcd_99999999"
-  "resistance-bands|Resistance Band Set|Five-level band set for warm-ups, mobility and at-home strength work.|txcd_99999999"
+  "bpf-tee|BPF Training Tee|Soft, breathable performance tee with the Beyond Physical Fitness logo.|txcd_30011000|1"
+  "bpf-shaker|BPF Shaker Bottle|24 oz leak-proof shaker for protein and pre-workout on the go.|txcd_99999999|2"
+  "resistance-bands|Resistance Band Set|Five-level band set for warm-ups, mobility and at-home strength work.|txcd_99999999|3"
 )
 # product site_id|lookup_key|unit_amount (cents)|variant label (optional)
 PRICES=(
@@ -66,14 +68,16 @@ echo "Account: $(echo "$who" | json 'd.display_name + " (" + d.account_id + ", "
 # ---------------------------------------------------------------- products
 declare -A PRODUCT_ID
 for row in "${PRODUCTS[@]}"; do
-  IFS='|' read -r sid name desc tax <<<"$row"
+  IFS='|' read -r sid name desc tax sort <<<"$row"
   id=$(s products search --query "metadata['site_id']:'$sid'" | json 'd.data[0]?.id')
   if [[ -z "$id" ]]; then
     id=$(s products create --name "$name" -d "description=$desc" -d "tax_code=$tax" \
-      -d "metadata[site_id]=$sid" | json 'd.id')
+      -d "metadata[site_id]=$sid" -d "metadata[shop]=true" -d "metadata[sort]=$sort" | json 'd.id')
     echo "created product $sid -> $id"
   else
-    echo "found   product $sid -> $id"
+    # Keep it listed in the shop (metadata only; name/description/photos are left as edited).
+    s products update "$id" -d "metadata[shop]=true" -d "metadata[sort]=$sort" | json 'd.id' >/dev/null
+    echo "found   product $sid -> $id (shop=true, sort=$sort)"
   fi
   [[ -n "$id" ]] || fail "could not create product $sid"
   PRODUCT_ID[$sid]=$id
@@ -83,7 +87,8 @@ done
 declare -A PRICE_ID
 for row in "${PRICES[@]}"; do
   IFS='|' read -r sid key amount variant <<<"$row"
-  id=$(s prices list -d "lookup_keys[0]=$key" -d active=true | json 'd.data[0]?.id')
+  # Archived prices count too (a sold-out price is archived): never create a duplicate.
+  id=$(s prices list -d "lookup_keys[0]=$key" | json 'd.data[0]?.id')
   if [[ -z "$id" ]]; then
     extra=()
     [[ -n "$variant" ]] && extra+=(-d "nickname=$variant" -d "metadata[variant]=$variant")
@@ -169,15 +174,11 @@ if [[ -n "${WEBHOOK_URL:-}" ]]; then
   fi
 fi
 
-# ---------------------------------------------------------------- summary for site.ts
+# ---------------------------------------------------------------- summary
 cat <<EOF
 
-Paste into src/lib/site.ts:
-  BPF Training Tee  S  ${PRICE_ID[bpf-tee-s]}
-                    M  ${PRICE_ID[bpf-tee-m]}
-                    L  ${PRICE_ID[bpf-tee-l]}
-                    XL ${PRICE_ID[bpf-tee-xl]}
-  BPF Shaker Bottle    ${PRICE_ID[bpf-shaker]}
-  Resistance Bands     ${PRICE_ID[resistance-bands]}
+Products and prices are read from Stripe by the shop (no IDs to paste).
+Shipping for src/lib/site.ts:
   checkoutConfig.shippingRateIds: [$(printf '"%s", ' "${SHIP_IDS[@]}" | sed 's/, $//')]
+Price IDs (for reference): $(for k in "${!PRICE_ID[@]}"; do printf '%s=%s ' "$k" "${PRICE_ID[$k]}"; done)
 EOF

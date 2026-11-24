@@ -12,7 +12,7 @@ import {
   remainingStock,
   soldOutMessage,
 } from "@/lib/checkout-core";
-import type { Product } from "@/lib/site";
+import type { Product } from "@/lib/catalog-core";
 
 const catalog: Product[] = [
   {
@@ -21,8 +21,8 @@ const catalog: Product[] = [
     description: "",
     price: 2500,
     variants: [
-      { label: "M", priceId: "price_tee_m" },
-      { label: "XL", priceId: "price_tee_xl", soldOut: true },
+      { label: "M", priceId: "price_tee_m", price: 2500 },
+      { label: "XL", priceId: "price_tee_xl", price: 2500, soldOut: true },
     ],
   },
   { id: "shaker", name: "Shaker", description: "", price: 1500, priceId: "price_shaker" },
@@ -73,10 +73,11 @@ describe("parseCheckoutLines", () => {
     ).toThrow("You can order up to 10 of Shaker.");
   });
 
-  it("rejects items marked sold out in the catalog, naming them", () => {
-    expect(() => parse([{ priceId: "price_tee_xl", quantity: 1 }])).toThrow(
-      "Sorry, Tee (XL) is sold out.",
-    );
+  it("leaves sold-out decisions to the fresh Stripe check, not the cached catalog", () => {
+    // The catalog can be up to a minute old; assertAvailable re-reads Stripe at checkout.
+    expect(parse([{ priceId: "price_tee_xl", quantity: 1 }])).toEqual([
+      { priceId: "price_tee_xl", quantity: 1 },
+    ]);
   });
 
   it("ignores extra fields such as a client-supplied price", () => {

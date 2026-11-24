@@ -69,6 +69,7 @@ const updatePrice = vi.fn(async (id: string, params: Stripe.PriceUpdateParams) =
 });
 const sendAlert = vi.fn(async (_m: { subject: string; text: string }) => {});
 const inventory: InventoryDeps = {
+  loadCatalog: async () => [],
   listLineItems: async () => lineItems,
   retrievePrice: async (id) => prices.get(id)!,
   updatePrice,

@@ -1,9 +1,9 @@
 /**
  * Search-engine indexing guard. Only the real production site may be indexed; every other host
- * (dev.beyondphysicalfitness.com, branch Previews like <branch>.dev.beyondphysicalfitness.com,
+ * (the dev site bpf.jamesconsulting.biz, branch Previews like <branch>.bpf.jamesconsulting.biz,
  * any workers.dev URL, localhost) gets `X-Robots-Tag: noindex, nofollow`.
  *
- * An allowlist rather than a "*.dev." blocklist, so a new test hostname can never leak into
+ * An allowlist rather than a blocklist of dev hosts, so a new test hostname can never leak into
  * search results by being forgotten.
  */
 

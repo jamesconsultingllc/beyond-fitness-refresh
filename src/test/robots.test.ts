@@ -11,7 +11,8 @@ describe("robots header", () => {
     expect(isIndexableHost("WWW.BeyondPhysicalFitness.com.")).toBe(true);
     for (const host of [
       "dev.beyondphysicalfitness.com",
-      "feature-storefront-ui.dev.beyondphysicalfitness.com",
+      "feature-storefront-ui.bpf.jamesconsulting.biz",
+      "bpf.jamesconsulting.biz",
       "shop.beyondphysicalfitness.com",
       "beyond-fitness-refresh.james-consulting-llc.workers.dev",
       "localhost",
@@ -22,7 +23,7 @@ describe("robots header", () => {
   });
 
   it("adds noindex on dev/preview hosts and keeps the response intact", async () => {
-    const res = respond("https://feature-storefront-ui.dev.beyondphysicalfitness.com/shop", {
+    const res = respond("https://feature-storefront-ui.bpf.jamesconsulting.biz/shop", {
       status: 404,
       headers: { "content-type": "text/html", "cache-control": "no-store" },
     });
@@ -39,17 +40,9 @@ describe("robots header", () => {
   });
 
   it("works on responses with immutable headers", () => {
-    const immutable = Response.redirect(
-      "https://dev.beyondphysicalfitness.com/admin/inventory",
-      307,
-    );
-    const res = withRobotsHeader(
-      new Request("https://dev.beyondphysicalfitness.com/admin"),
-      immutable,
-    );
+    const immutable = Response.redirect("https://bpf.jamesconsulting.biz/admin/inventory", 307);
+    const res = withRobotsHeader(new Request("https://bpf.jamesconsulting.biz/admin"), immutable);
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-    expect(res.headers.get("location")).toBe(
-      "https://dev.beyondphysicalfitness.com/admin/inventory",
-    );
+    expect(res.headers.get("location")).toBe("https://bpf.jamesconsulting.biz/admin/inventory");
   });
 });

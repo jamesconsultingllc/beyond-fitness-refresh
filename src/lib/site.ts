@@ -37,7 +37,7 @@ export const inventoryConfig = {
   /** Email an alert when an item's remaining stock drops to this or below. */
   lowStockThreshold: 3,
   /** Sender for stock alerts; must be on a Cloudflare Email Routing (sub)domain. */
-  alertFrom: "alerts@shop.beyondphysicalfitness.com",
+  alertFrom: "alerts@bpf.jamesconsulting.biz",
 };
 
 export const site = {

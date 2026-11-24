@@ -25,33 +25,54 @@ The admin lives at `/admin` (redirects to `/admin/inventory`); its data comes fr
    configured → 500 (fails closed). Writes must also be same-origin JSON (blocks cross-site
    form posts). Stock changes are logged with the admin's email.
 
-### Steps (Preview)
+### Dev hostnames
 
-1. Cloudflare dashboard → **Zero Trust** (free plan, up to 50 users). First time: pick a team
-   name; your team domain is `https://<team>.cloudflareaccess.com`.
-2. **Settings → Authentication → Login methods**: keep **One-time PIN** (or add Google).
-3. **Access → Applications → Add an application → Self-hosted**:
-   - Name: `BPF shop admin (preview)`.
-   - Destinations (public hostnames): the Preview host
-     `feature-storefront-ui-beyond-fitness-refresh-dev.james-consulting-llc.workers.dev`, path
-     `admin`, and the same host with path `api/admin`. (Paths match their sub-paths too.)
-   - Policy: **Allow**, Include → Emails → `rudy@jamesconsulting.biz` (Natasha later).
-   - Save, then copy the **Application Audience (AUD) Tag** from the application's settings.
-   - If Cloudflare won't accept the `workers.dev` hostname for a self-hosted app, instead use
-     the Worker's **Settings → Domains & Routes → Preview URLs → Enable Cloudflare Access**.
-     That protects the whole Preview, so also add an Access application for path
-     `api/stripe/webhook` with a **Bypass** (Everyone) policy, or Stripe's webhook calls get
-     blocked. Copy that application's AUD tag.
-4. On the `feature/storefront-ui` Preview → Settings → **Runtime variables and secrets**, add
-   two plain variables:
-   - `CF_ACCESS_TEAM_DOMAIN` = `https://<team>.cloudflareaccess.com`
+`beyondphysicalfitness.com` is back on GoDaddy DNS (the client's live site), so dev runs on a
+subdomain of `jamesconsulting.biz` (on Cloudflare):
+
+| Host                                     | Serves                                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------------------- |
+| `bpf.jamesconsulting.biz`                | dev Worker `beyond-fitness-refresh-dev` (the `develop` branch) — client testing |
+| `<preview-name>.bpf.jamesconsulting.biz` | branch Previews, e.g. `feature-storefront-ui.bpf.jamesconsulting.biz`           |
+
+Setup: Workers & Pages → `beyond-fitness-refresh-dev` → **Domains → + Add Domain** →
+`bpf.jamesconsulting.biz`, **Enable for: Production and Preview**. Cloudflare creates the
+wildcard DNS record and certificate for `*.bpf.jamesconsulting.biz` (the first certificate can
+take a while after the first Preview). Check the exact Preview name in the Worker's Preview
+dropdown.
+
+### Steps (Access)
+
+1. Zero Trust team: `https://jamesconsulting.cloudflareaccess.com` (exists). Login method:
+   **One-time PIN** (or Google).
+2. **Access controls → Applications → Add an application → Self-hosted and private**:
+   - Name: `BPF shop admin (dev)`.
+   - **Public hostnames** (Domain `jamesconsulting.biz`), four rows:
+
+     | Subdomain | Path        |
+     | --------- | ----------- |
+     | `bpf`     | `admin`     |
+     | `bpf`     | `api/admin` |
+     | `*.bpf`   | `admin`     |
+     | `*.bpf`   | `api/admin` |
+
+     A path covers its sub-paths (`admin` → `/admin/inventory`). `*.bpf` matches one level
+     (every Preview) but not `bpf` itself, hence both. The shop, checkout and Stripe's webhook
+     stay public.
+
+   - Policy: **Allow**, Include → Emails → `rudy@jamesconsulting.biz` (add the client's email
+     for testing on `develop`, Natasha's for production).
+   - Create, then copy the **Application Audience (AUD) Tag** from the application's settings.
+3. Variables, on each deployment that serves the admin (the `feature/storefront-ui` Preview
+   now; the dev Worker's own deployment after merging to `develop`):
+   - `CF_ACCESS_TEAM_DOMAIN` = `https://jamesconsulting.cloudflareaccess.com`
    - `CF_ACCESS_AUD` = the AUD tag (comma-separate several if more than one app)
-5. Key permissions: the Inventory page needs **Prices: Write** and **Products: Read** on the
+4. Key permissions: the Inventory page needs **Prices: Write** and **Products: Read** on the
    restricted key (Prices: Write is the same one the webhook needs).
 
-Production later: a separate Access application for the live hostname (e.g.
-`beyondphysicalfitness.com/admin`), its AUD in the production Worker's variables, and
-Natasha's email in the policy.
+Production later: Natasha's live domain gets its own Access application (`<domain>/admin`,
+`<domain>/api/admin`), its AUD in the production Worker's variables, and her email in the
+policy.
 
 Local `bun run dev`: there's no Access in front of it, so set `ADMIN_LOCAL_BYPASS=1` in
 `.env.local` to use the admin as `local-dev@localhost`. The bypass only works when the host is
@@ -76,6 +97,6 @@ Local `bun run dev`: there's no Access in front of it, so set `ADMIN_LOCAL_BYPAS
 
 ## Open setup from earlier work (not blocking milestone 1)
 
-- Webhook endpoint for the Preview (`WEBHOOK_URL=… PREVIEW=1 bash scripts/stripe-setup.sh`).
+- Webhook endpoint for the Preview: `WEBHOOK_URL=https://<preview-name>.bpf.jamesconsulting.biz/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev PREVIEW=1 PREVIEW_NAME=feature/storefront-ui bash scripts/stripe-setup.sh`.
 - **Prices: Write** on the restricted key (webhook stock deduction).
-- Email Routing for `shop.beyondphysicalfitness.com`, verified alert address, `STOCK_ALERT_TO`.
+- Email Routing for `bpf.jamesconsulting.biz`, verified alert address, `STOCK_ALERT_TO` (see `docs/stripe-setup.md`).

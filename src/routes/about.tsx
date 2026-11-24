@@ -19,7 +19,7 @@ function About() {
     <>
       <PageHero eyebrow="Est. 2004" title="About us" />
       <section className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2">
-        <img src={site.aboutHero} alt="Beyond Physical Fitness training environment" className="aspect-[2/1] w-full rounded-xl object-cover" />
+        <img src={site.aboutHero} alt="Beyond Physical Fitness training environment" className="h-auto w-full rounded-xl" />
         <div>
           <h2 className="text-4xl font-bold uppercase">Our mission</h2>
           <p className="mt-5 text-lg text-muted-foreground">
@@ -32,7 +32,7 @@ function About() {
         <div className="mt-10 grid gap-8 md:grid-cols-2">
           {trainers.map((t) => (
             <article key={t.name} className="overflow-hidden rounded-xl border border-border bg-card">
-              <img src={t.img} alt={`Portrait of ${t.name}`} className="aspect-[2/1] w-full object-cover" />
+              <img src={t.img} alt={`Portrait of ${t.name}`} className="h-auto w-full" />
               <div className="p-6">
                 <h3 className="text-3xl font-bold uppercase">{t.name}</h3>
                 <p className="eyebrow mt-1">{t.role}</p>

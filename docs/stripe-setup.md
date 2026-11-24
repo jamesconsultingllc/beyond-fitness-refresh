@@ -1,0 +1,148 @@
+# Stripe checkout: setup and reproduction
+
+How the storefront's Stripe Checkout is wired, and every step needed to reproduce the Stripe
+side from scratch (by a person or an agent).
+
+## How it works
+
+- **Catalog**: `src/lib/site.ts` → `products` lists each item and its Stripe **Price ID**s.
+  Display prices there are cosmetic; Stripe decides what is charged.
+- **Checkout**: the cart calls `startCheckout(lines)` (`src/lib/checkout.ts`), a TanStack Start
+  server function that runs only in the Cloudflare Worker (`src/lib/checkout.server.ts`):
+  1. Validates the lines (`parseCheckoutLines` in `src/lib/checkout-core.ts`): 1–20 lines,
+     quantity 1–10, Price ID must be in the `site.ts` catalog (allowlist), not `soldOut`.
+  2. Retrieves each Price (with its Product). If either is inactive, the customer gets
+     "Sorry, _Item (Size)_ is sold out". Stockly archives a Price when its stock reaches 0.
+  3. Creates a Checkout Session: `mode: payment`, US shipping address, the shipping rates in
+     `checkoutConfig.shippingRateIds`, `automatic_tax`, expires in 30 min (+1 min skew
+     buffer), success/cancel URLs built from the request's origin.
+- **Confirmation**: `/checkout/success?session_id=…` calls `getOrderSummary(id)`, which reads
+  the session plus its line items and maps them (`mapSessionToSummary`) to city/state only:
+  no street address, because the session ID sits in the URL. Shipping details come from
+  `collected_information.shipping_details` (API 2025-03-31.basil and later).
+- **Errors**: only `CheckoutError` messages reach the browser; anything else is logged in the
+  Worker and replaced with a generic message. `getOrderSummary` returns `null` on any failure.
+- **Stripe SDK**: `stripe@23` with `Stripe.createFetchHttpClient()`. The SDK pins API version
+  **2026-11-18.endive**; the account's own default version does not matter to the app.
+- **Dev previews**: in `vite dev` only, `session_id=cs_test_sample`, `cs_test_processing` and
+  `cs_test_unpaid` return sample data so each success-page state can be viewed without Stripe.
+
+## Secrets
+
+| Name                | Where                                                   | Value                                                   |
+| ------------------- | ------------------------------------------------------- | ------------------------------------------------------- |
+| `STRIPE_SECRET_KEY` | Cloudflare Worker secret (never `VITE_*`, never in git) | Restricted key `rk_test_…` (recommended) or `sk_test_…` |
+
+The Worker reads it from the request env (`globalThis.__env__`, set by Nitro) or
+`process.env` for local `vite dev`.
+
+Restricted key permissions (Dashboard → Developers → API keys → Create restricted key):
+**Checkout Sessions: Write**, **Prices: Read**, **Products: Read**. Everything else: None.
+
+```sh
+# dev Worker (also used by branch previews)
+npx wrangler secret put STRIPE_SECRET_KEY --name beyond-fitness-refresh-dev
+# production Worker, at launch, with the LIVE key
+npx wrangler secret put STRIPE_SECRET_KEY --name beyond-fitness-refresh
+```
+
+For local `bun run dev`, put `STRIPE_SECRET_KEY=rk_test_…` in `.env.local` (gitignored). Never
+commit it.
+
+## Reproducing the Stripe objects (scripted)
+
+`scripts/stripe-setup.sh` creates the products, prices, shipping rate, Stripe Tax head office
+and Texas registration. It is idempotent: products are found by `metadata.site_id`, prices
+by `lookup_key`, shipping rates by `metadata.site_id` + amount, the registration by state.
+It pins `--stripe-version 2026-11-18.endive` (the sandbox's account default was 2013, which
+breaks the Search API).
+
+```sh
+stripe login                      # once; pick the account / sandbox to use
+bash scripts/stripe-setup.sh      # test mode (default)
+LIVE=1 bash scripts/stripe-setup.sh   # live mode, at launch only
+```
+
+It prints the IDs to paste into `src/lib/site.ts` (`products[].priceId` / `variants[].priceId`
+and `checkoutConfig.shippingRateIds`). To change the catalog, edit the `PRODUCTS`, `PRICES`
+and `SHIPPING_RATES` arrays at the top of the script **and** `site.ts`, then re-run.
+
+What it creates (current sandbox values, James Consulting LLC sandbox `acct_1mMuLYESPKnWBqAwY7CO`):
+
+| Object                                                                                              | Key                        | ID                                                                                                                                        |
+| --------------------------------------------------------------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Product BPF Training Tee (tax `txcd_30011000` clothing)                                             | `bpf-tee`                  | `prod_VgknEtfcLnDCtf`                                                                                                                     |
+| Product BPF Shaker Bottle (tax `txcd_99999999` general goods)                                       | `bpf-shaker`               | `prod_VgkncRyFINNe39`                                                                                                                     |
+| Product Resistance Band Set (tax `txcd_99999999`)                                                   | `resistance-bands`         | `prod_VgkntJivPrMCE1`                                                                                                                     |
+| Price Tee S / M / L / XL, $25.00, tax-exclusive                                                     | `bpf-tee-s` … `bpf-tee-xl` | `price_0UfNHTLYESPKnWBq5DC5YZUV` / `price_0UfNHULYESPKnWBqFT0ijkTI` / `price_0UfNHVLYESPKnWBqQ3hXDHwt` / `price_0UfNHWLYESPKnWBqSJZ2vN0A` |
+| Price Shaker, $15.00                                                                                | `bpf-shaker`               | `price_0UfNHXLYESPKnWBqgtbaPvQ5`                                                                                                          |
+| Price Bands, $30.00                                                                                 | `resistance-bands`         | `price_0UfNHYLYESPKnWBqbG8lhhul`                                                                                                          |
+| Shipping rate "Standard shipping" $8.00, 5–7 business days                                          | `standard`                 | `shr_0UfNHZLYESPKnWBq61yhMWVC`                                                                                                            |
+| Tax settings: head office PO Box 382094, Duncanville TX 75138; defaults exclusive / `txcd_99999999` | n/a                        | status `active`                                                                                                                           |
+| Tax registration US-TX state sales tax                                                              | n/a                        | `taxreg_0UfNHhLYESPKnWBqD196LwQm`                                                                                                         |
+
+### Changing shipping later
+
+Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPING_RATES`
+(use a new `site_id` or amount), re-run the script, put the new ID(s) in
+`checkoutConfig.shippingRateIds`, and archive the old rate:
+`stripe shipping_rates update shr_… -d active=false`.
+
+## Manual steps (not scriptable)
+
+1. **Stockly – Inventory and Sales Control** (Stripe App Marketplace): install it on the same
+   account/sandbox, set stock per Price, and confirm a paid test checkout decrements stock
+   and that reaching 0 archives the Price. Its sandbox support is unconfirmed. If it won't
+   install in a sandbox, use the account's classic test mode instead and re-run the script
+   there.
+2. **Worker secret**: see [Secrets](#secrets).
+3. **Production Worker deploy command** (before anything merges to `main`):
+   `npx wrangler deploy --name beyond-fitness-refresh`.
+
+## Verifying
+
+Automated (`bun run test`): `src/test/checkout.test.ts` covers validation (allowlist, caps,
+merging, sold out), session parameters, session-ID format, and the Session → OrderSummary
+mapping (status rules, no street address, missing fields).
+
+API smoke test with the CLI (the same params the app sends):
+
+```sh
+export MSYS_NO_PATHCONV=1   # Git Bash on Windows only
+stripe checkout sessions create --stripe-version 2026-11-18.endive \
+  -d mode=payment -d "line_items[0][price]=<tee M price>" -d "line_items[0][quantity]=1" \
+  -d "shipping_address_collection[allowed_countries][0]=US" \
+  -d "shipping_options[0][shipping_rate]=<shr_…>" -d "automatic_tax[enabled]=true" \
+  -d "expires_at=$(( $(date +%s) + 31*60 ))" \
+  -d "success_url=https://example.com/checkout/success?session_id={CHECKOUT_SESSION_ID}" \
+  -d "cancel_url=https://example.com/checkout/cancel"
+stripe checkout sessions expire <cs_test_…>   # clean up
+```
+
+On the dev preview (after the secret is set):
+
+1. Add a tee (M) ×2 and a shaker to the cart → Checkout → you land on `checkout.stripe.com`
+   showing $65.00, Standard shipping $8.00 and, once a Texas address is entered, TX sales tax.
+2. Pay with `4242 4242 4242 4242`, any future date, any CVC, a TX address (e.g. Duncanville TX
+   75116). You return to `/checkout/success?session_id=cs_test_…` showing "Thanks, <first
+   name>!", the items, totals, and "Shipping to Duncanville, TX" (no street). The cart empties.
+3. Start another checkout and click back / cancel → `/checkout/cancel`, cart still intact.
+4. Archive a price (`stripe prices update <price_…> -d active=false`) → checkout with it shows
+   "Sorry, BPF Training Tee (M) is sold out." Re-activate with `-d active=true`.
+5. Try a bogus `/checkout/success?session_id=cs_test_nope` → generic "Thanks for your order!".
+6. Async payment test: pay with a delayed method (for example US bank account test details)
+   → the success page shows the "processing" state.
+
+## Still required before launch
+
+- **Webhook handler** (required, not optional): a Worker route that verifies the Stripe
+  signature and handles `checkout.session.completed` and
+  `checkout.session.async_payment_succeeded` (fulfill only when `payment_status` isn't
+  `unpaid`) and `checkout.session.async_payment_failed`. Customers don't always reach the
+  success page, so fulfillment and notifications can't depend on it. Needs a
+  `STRIPE_WEBHOOK_SECRET` Worker secret.
+- Live-mode objects on the business's own Stripe account (`LIVE=1` run), live Price/Shipping
+  IDs in `site.ts`, live `STRIPE_SECRET_KEY` on the production Worker, and a real Texas tax
+  registration.
+- Level 2 (only if needed): Cloudflare D1 stock table with reserve-on-session-create and
+  release on `checkout.session.expired`, replacing Stockly.

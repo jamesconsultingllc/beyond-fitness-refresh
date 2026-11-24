@@ -24,7 +24,10 @@ export type Product = {
   soldOut?: boolean;
 };
 
-/** Store catalog. Replace the placeholder Stripe Price IDs with real ones from the Stripe Dashboard. */
+/**
+ * Store catalog. Price IDs are Stripe test-mode (sandbox) prices; swap in live IDs before launch.
+ * The server only accepts Price IDs listed here, and Stripe decides the amount charged.
+ */
 export const products: Product[] = [
   {
     id: "bpf-tee",
@@ -32,10 +35,10 @@ export const products: Product[] = [
     description: "Soft, breathable performance tee with the Beyond Physical Fitness logo.",
     price: 2500,
     variants: [
-      { label: "S", priceId: "price_PLACEHOLDER_TEE_S" },
-      { label: "M", priceId: "price_PLACEHOLDER_TEE_M" },
-      { label: "L", priceId: "price_PLACEHOLDER_TEE_L" },
-      { label: "XL", priceId: "price_PLACEHOLDER_TEE_XL", soldOut: true },
+      { label: "S", priceId: "price_0UfNHTLYESPKnWBq5DC5YZUV" },
+      { label: "M", priceId: "price_0UfNHULYESPKnWBqFT0ijkTI" },
+      { label: "L", priceId: "price_0UfNHVLYESPKnWBqQ3hXDHwt" },
+      { label: "XL", priceId: "price_0UfNHWLYESPKnWBqSJZ2vN0A", soldOut: true },
     ],
   },
   {
@@ -43,19 +46,29 @@ export const products: Product[] = [
     name: "BPF Shaker Bottle",
     description: "24 oz leak-proof shaker for protein and pre-workout on the go.",
     price: 1500,
-    priceId: "price_PLACEHOLDER_SHAKER",
+    priceId: "price_0UfNHXLYESPKnWBqgtbaPvQ5",
   },
   {
     id: "resistance-bands",
     name: "Resistance Band Set",
     description: "Five-level band set for warm-ups, mobility and at-home strength work.",
     price: 3000,
-    priceId: "price_PLACEHOLDER_BANDS",
+    priceId: "price_0UfNHYLYESPKnWBqbG8lhhul",
   },
 ];
 
 /** Most of any single item a customer can put in the cart. */
 export const MAX_QTY_PER_LINE = 10;
+
+/** Stripe Checkout settings. IDs are public (not secrets); the Stripe key lives in the Worker env. */
+export const checkoutConfig = {
+  /** Stripe Shipping Rate IDs offered at checkout, in display order. */
+  shippingRateIds: ["shr_0UfNHZLYESPKnWBq61yhMWVC"],
+  /** Countries Checkout will ship to. */
+  allowedCountries: ["US"] as const,
+  /** How long an unpaid Checkout Session stays open (Stripe minimum is 30). */
+  sessionTtlMinutes: 30,
+};
 
 export const site = {
   name: "Beyond Physical Fitness",

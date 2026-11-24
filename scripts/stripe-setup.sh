@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# Creates (or finds) the Stripe objects the storefront needs: products, prices, the shipping
+# rate, Stripe Tax settings and the Texas registration. Safe to re-run: every object is
+# looked up first (products by metadata.site_id, prices by lookup_key, the shipping rate by
+# metadata.site_id) and only created when missing.
+#
+# Usage:   scripts/stripe-setup.sh            # uses the Stripe CLI's current login
+#          STRIPE_PROFILE=bpf scripts/stripe-setup.sh
+# Needs:   Stripe CLI (logged in: `stripe login`), node (for JSON parsing).
+# Output:  the Price / Shipping Rate IDs to paste into src/lib/site.ts.
+#
+# It only ever runs in TEST mode unless you pass LIVE=1 (then it adds --live to every call).
+# Docs: docs/stripe-setup.md
+set -euo pipefail
+export MSYS_NO_PATHCONV=1 # Git Bash on Windows: don't rewrite /v1/... paths
+
+STRIPE_ARGS=()
+[[ -n "${STRIPE_PROFILE:-}" ]] && STRIPE_ARGS+=(--project-name "$STRIPE_PROFILE")
+[[ "${LIVE:-}" == "1" ]] && STRIPE_ARGS+=(--live)
+
+# Pin the API version the app's SDK uses (stripe@23): the account default may be years older.
+STRIPE_VERSION="2026-11-18.endive"
+s() { stripe "$@" "${STRIPE_ARGS[@]}" --stripe-version "$STRIPE_VERSION" 2>/dev/null; }
+# json <expr>: evaluate a JS expression against stdin parsed as `d`; exits on a Stripe error.
+json() {
+  node -e "let t='';process.stdin.on('data',c=>t+=c).on('end',()=>{const d=JSON.parse(t||'{}');
+    if(d.error){console.error('stripe error: '+d.error.message);process.exit(1)}
+    const v=($1);if(v!==undefined&&v!==null)console.log(v)})"
+}
+fail() { echo "error: $*" >&2; exit 1; }
+
+# ---------------------------------------------------------------- catalog (mirror of site.ts)
+# site_id|name|description|tax_code
+PRODUCTS=(
+  "bpf-tee|BPF Training Tee|Soft, breathable performance tee with the Beyond Physical Fitness logo.|txcd_30011000"
+  "bpf-shaker|BPF Shaker Bottle|24 oz leak-proof shaker for protein and pre-workout on the go.|txcd_99999999"
+  "resistance-bands|Resistance Band Set|Five-level band set for warm-ups, mobility and at-home strength work.|txcd_99999999"
+)
+# product site_id|lookup_key|unit_amount (cents)|variant label (optional)
+PRICES=(
+  "bpf-tee|bpf-tee-s|2500|S"
+  "bpf-tee|bpf-tee-m|2500|M"
+  "bpf-tee|bpf-tee-l|2500|L"
+  "bpf-tee|bpf-tee-xl|2500|XL"
+  "bpf-shaker|bpf-shaker|1500|"
+  "resistance-bands|resistance-bands|3000|"
+)
+# site_id|display_name|amount (cents)|min business days|max business days
+SHIPPING_RATES=(
+  "standard|Standard shipping|800|5|7"
+)
+HEAD_OFFICE=(line1="PO Box 382094" city="Duncanville" state="TX" postal_code="75138" country="US")
+TAX_STATE="TX"
+
+# ---------------------------------------------------------------- preflight
+command -v stripe >/dev/null || fail "Stripe CLI not found (https://docs.stripe.com/stripe-cli)"
+command -v node >/dev/null || fail "node not found"
+who=$(stripe whoami --format json ${STRIPE_PROFILE:+--project-name "$STRIPE_PROFILE"} 2>/dev/null) || fail "run 'stripe login' first"
+echo "Account: $(echo "$who" | json 'd.display_name + " (" + d.account_id + ", " + d.mode + ")"')"
+
+# ---------------------------------------------------------------- products
+declare -A PRODUCT_ID
+for row in "${PRODUCTS[@]}"; do
+  IFS='|' read -r sid name desc tax <<<"$row"
+  id=$(s products search --query "metadata['site_id']:'$sid'" | json 'd.data[0]?.id')
+  if [[ -z "$id" ]]; then
+    id=$(s products create --name "$name" -d "description=$desc" -d "tax_code=$tax" \
+      -d "metadata[site_id]=$sid" | json 'd.id')
+    echo "created product $sid -> $id"
+  else
+    echo "found   product $sid -> $id"
+  fi
+  [[ -n "$id" ]] || fail "could not create product $sid"
+  PRODUCT_ID[$sid]=$id
+done
+
+# ---------------------------------------------------------------- prices
+declare -A PRICE_ID
+for row in "${PRICES[@]}"; do
+  IFS='|' read -r sid key amount variant <<<"$row"
+  id=$(s prices list -d "lookup_keys[0]=$key" -d active=true | json 'd.data[0]?.id')
+  if [[ -z "$id" ]]; then
+    extra=()
+    [[ -n "$variant" ]] && extra+=(-d "nickname=$variant" -d "metadata[variant]=$variant")
+    id=$(s prices create -d "product=${PRODUCT_ID[$sid]}" -d "unit_amount=$amount" -d currency=usd \
+      -d tax_behavior=exclusive -d "lookup_key=$key" "${extra[@]}" | json 'd.id')
+    echo "created price   $key -> $id"
+  else
+    echo "found   price   $key -> $id"
+  fi
+  [[ -n "$id" ]] || fail "could not create price $key"
+  PRICE_ID[$key]=$id
+done
+
+# ---------------------------------------------------------------- shipping rates
+SHIP_IDS=()
+for row in "${SHIPPING_RATES[@]}"; do
+  IFS='|' read -r sid label amount min max <<<"$row"
+  id=$(s shipping_rates list -d active=true -d limit=100 |
+    json "d.data.find(r => r.metadata?.site_id === '$sid' && r.fixed_amount?.amount === $amount)?.id")
+  if [[ -z "$id" ]]; then
+    id=$(s shipping_rates create -d "display_name=$label" -d type=fixed_amount \
+      -d "fixed_amount[amount]=$amount" -d "fixed_amount[currency]=usd" \
+      -d tax_behavior=exclusive -d tax_code=txcd_92010001 -d "metadata[site_id]=$sid" \
+      -d "delivery_estimate[minimum][unit]=business_day" -d "delivery_estimate[minimum][value]=$min" \
+      -d "delivery_estimate[maximum][unit]=business_day" -d "delivery_estimate[maximum][value]=$max" |
+      json 'd.id')
+    echo "created shipping $sid -> $id"
+  else
+    echo "found   shipping $sid -> $id"
+  fi
+  [[ -n "$id" ]] || fail "could not create shipping rate $sid"
+  SHIP_IDS+=("$id")
+done
+
+# ---------------------------------------------------------------- Stripe Tax
+tax_args=()
+for kv in "${HEAD_OFFICE[@]}"; do tax_args+=(-d "head_office[address][${kv%%=*}]=${kv#*=}"); done
+status=$(s post /v1/tax/settings "${tax_args[@]}" -d "defaults[tax_behavior]=exclusive" \
+  -d "defaults[tax_code]=txcd_99999999" | json 'd.status')
+echo "tax settings: $status"
+
+reg=$(s get /v1/tax/registrations -d status=active -d limit=100 |
+  json "d.data.find(r => r.country === 'US' && r.country_options?.us?.state === '$TAX_STATE')?.id")
+if [[ -z "$reg" ]]; then
+  reg=$(s post /v1/tax/registrations -d country=US -d "country_options[us][state]=$TAX_STATE" \
+    -d "country_options[us][type]=state_sales_tax" -d active_from=now | json 'd.id')
+  echo "created tax registration US-$TAX_STATE -> $reg"
+else
+  echo "found   tax registration US-$TAX_STATE -> $reg"
+fi
+
+# ---------------------------------------------------------------- summary for site.ts
+cat <<EOF
+
+Paste into src/lib/site.ts:
+  BPF Training Tee  S  ${PRICE_ID[bpf-tee-s]}
+                    M  ${PRICE_ID[bpf-tee-m]}
+                    L  ${PRICE_ID[bpf-tee-l]}
+                    XL ${PRICE_ID[bpf-tee-xl]}
+  BPF Shaker Bottle    ${PRICE_ID[bpf-shaker]}
+  Resistance Bands     ${PRICE_ID[resistance-bands]}
+  checkoutConfig.shippingRateIds: [$(printf '"%s", ' "${SHIP_IDS[@]}" | sed 's/, $//')]
+EOF

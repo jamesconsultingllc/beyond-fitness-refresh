@@ -1,37 +1,45 @@
-export type CheckoutLine = { priceId: string; quantity: number };
+import { createServerFn } from "@tanstack/react-start";
+import type { CheckoutLine, OrderSummary } from "./checkout-core";
 
-export type OrderSummary = {
-  status: "paid" | "processing" | "not_paid";
-  /** Short human-friendly reference shown to the customer. */
-  orderRef: string;
-  /** ISO timestamp. */
-  createdAt: string;
-  email: string | null;
-  customerName: string | null;
-  /** City/state only: the page URL carries the session ID, so no street address. */
-  shipTo: { name: string | null; city: string | null; state: string | null } | null;
-  /** Amounts in cents. */
-  items: { name: string; variant: string | null; quantity: number; amountTotal: number }[];
-  subtotal: number;
-  shipping: number;
-  tax: number;
-  discount: number;
-  total: number;
-  currency: string;
-};
+export type { CheckoutLine, OrderSummary } from "./checkout-core";
+
+// Server functions: handlers run only in the Worker. The server modules are imported lazily
+// inside the handlers so the Stripe SDK and secrets never reach the client bundle.
+const startCheckoutFn = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) => data)
+  .handler(async ({ data }) => {
+    const { createCheckoutSession } = await import("./checkout.server");
+    return createCheckoutSession(data);
+  });
+
+const getOrderSummaryFn = createServerFn({ method: "GET" })
+  .inputValidator((data: unknown) => data)
+  .handler(async ({ data }) => {
+    const { retrieveOrderSummary } = await import("./checkout.server");
+    return retrieveOrderSummary(data);
+  });
 
 /**
  * Starts a Stripe Checkout session and returns its URL.
- * Stub — replaced by Worker server function.
+ * Throws an Error whose message is safe to show the customer (e.g. an item sold out).
  */
-export async function startCheckout(_lines: CheckoutLine[]): Promise<{ url: string }> {
-  throw new Error("Checkout is not configured yet");
+export async function startCheckout(lines: CheckoutLine[]): Promise<{ url: string }> {
+  return startCheckoutFn({ data: lines });
 }
 
-const sampleItems: OrderSummary["items"] = [
-  { name: "BPF Training Tee", variant: "M", quantity: 2, amountTotal: 5000 },
-  { name: "BPF Shaker Bottle", variant: null, quantity: 1, amountTotal: 1500 },
-];
+/**
+ * Looks up a Checkout session for the success page. Returns null when it can't be found.
+ * In `vite dev`, cs_test_sample / cs_test_processing / cs_test_unpaid return sample data so
+ * each page state can be previewed without Stripe.
+ */
+export async function getOrderSummary(sessionId: string): Promise<OrderSummary | null> {
+  if (import.meta.env.DEV) {
+    if (sessionId.startsWith("cs_test_sample")) return sample("paid");
+    if (sessionId.startsWith("cs_test_processing")) return sample("processing");
+    if (sessionId.startsWith("cs_test_unpaid")) return sample("not_paid");
+  }
+  return getOrderSummaryFn({ data: sessionId });
+}
 
 const sample = (status: OrderSummary["status"]): OrderSummary => ({
   status,
@@ -40,7 +48,10 @@ const sample = (status: OrderSummary["status"]): OrderSummary => ({
   email: "jordan@example.com",
   customerName: "Jordan Smith",
   shipTo: { name: "Jordan Smith", city: "Duncanville", state: "TX" },
-  items: sampleItems,
+  items: [
+    { name: "BPF Training Tee", variant: "M", quantity: 2, amountTotal: 5000 },
+    { name: "BPF Shaker Bottle", variant: null, quantity: 1, amountTotal: 1500 },
+  ],
   subtotal: 6500,
   shipping: 800,
   tax: 536,
@@ -48,18 +59,6 @@ const sample = (status: OrderSummary["status"]): OrderSummary => ({
   total: 7836,
   currency: "usd",
 });
-
-/**
- * Looks up a completed Checkout session for the success page.
- * Stub — replaced by Worker server function. Returns sample data for
- * cs_test_sample / cs_test_processing / cs_test_unpaid so each page state can be previewed.
- */
-export async function getOrderSummary(sessionId: string): Promise<OrderSummary | null> {
-  if (sessionId.startsWith("cs_test_sample")) return sample("paid");
-  if (sessionId.startsWith("cs_test_processing")) return sample("processing");
-  if (sessionId.startsWith("cs_test_unpaid")) return sample("not_paid");
-  return null;
-}
 
 export function formatMoney(cents: number, currency = "usd") {
   return new Intl.NumberFormat("en-US", {

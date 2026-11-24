@@ -67,8 +67,10 @@ Restricted key permissions (Dashboard → Developers → API keys → Create res
 (webhook fulfillment tags). Everything else: None.
 
 ```sh
-# dev Worker (also used by branch previews)
+# dev Worker (the develop branch)
 npx wrangler secret put STRIPE_SECRET_KEY --name beyond-fitness-refresh-dev
+# branch Previews do NOT inherit the Worker's secrets (see "Testing a branch Preview" below)
+npx wrangler preview base-config secret put STRIPE_SECRET_KEY --worker-name beyond-fitness-refresh-dev
 # production Worker, at launch, with the LIVE key
 npx wrangler secret put STRIPE_SECRET_KEY --name beyond-fitness-refresh
 ```
@@ -82,14 +84,35 @@ Each deployed URL that should receive events needs its own endpoint (and signing
 script can create it and store the secret on the Worker in one go:
 
 ```sh
-WEBHOOK_URL=https://<dev or preview host>/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev bash scripts/stripe-setup.sh
+# persistent Worker (dev, or prod with LIVE=1)
+WEBHOOK_URL=https://<dev host>/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev \
+  bash scripts/stripe-setup.sh
+# one branch Preview (run on that branch, or pass PREVIEW_NAME=<preview>)
+WEBHOOK_URL=https://<preview host>/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev \
+  PREVIEW=1 bash scripts/stripe-setup.sh
 ```
 
 Re-running with an existing URL only re-syncs the event list (the secret is shown once, at
 creation; to rotate it use Dashboard → Webhooks → Roll secret). Without `WORKER_NAME` it
-prints the secret instead. Branch previews share the dev Worker's secrets, so point the
-endpoint at whichever URL you are testing; the endpoint is pinned to API version
-`2026-11-18.endive`.
+prints the secret instead. Each endpoint URL has its own signing secret, so a Preview needs
+its own endpoint. Endpoints are pinned to API version `2026-11-18.endive`; delete preview
+endpoints when the branch is merged (Dashboard → Webhooks, or
+`stripe webhook_endpoints delete we_…`).
+
+### Testing a branch Preview
+
+Workers Builds deploys every push to a non-`main` branch as a Preview of
+`beyond-fitness-refresh-dev` (Cloudflare → Workers & Pages → the Worker → Preview dropdown,
+or the build's PR comment, shows its URL). Previews **don't inherit** the Worker's secrets:
+
+- Previews Base config: `npx wrangler preview base-config secret put <NAME> --worker-name
+beyond-fitness-refresh-dev` applies to Previews created **afterwards** only.
+- An existing Preview: `npx wrangler preview secret put <NAME> --worker-name
+beyond-fitness-refresh-dev [--name <preview>]` (`--name` defaults to the current git branch).
+  This redeploys that Preview.
+
+So for a Preview that already exists, set `STRIPE_SECRET_KEY` with `preview secret put` (and
+in the base config for future branches), then create its webhook endpoint with `PREVIEW=1`.
 
 Local development: no endpoint needed. `stripe listen` forwards events and prints a
 `whsec_…` for the session:

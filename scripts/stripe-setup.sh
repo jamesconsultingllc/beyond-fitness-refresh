@@ -6,8 +6,11 @@
 #
 # Usage:   scripts/stripe-setup.sh            # uses the Stripe CLI's current login
 #          STRIPE_PROFILE=bpf scripts/stripe-setup.sh
-#          WEBHOOK_URL=https://<host>/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev #            scripts/stripe-setup.sh   # also create the webhook endpoint and store its signing
+#          WEBHOOK_URL=https://<host>/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev \
+#            scripts/stripe-setup.sh   # also create the webhook endpoint and store its signing
 #                                      # secret as the Worker secret STRIPE_WEBHOOK_SECRET
+#          ... PREVIEW=1 [PREVIEW_NAME=<preview>]  # store it on a Workers Preview instead
+#                                      # (name defaults to the current git branch)
 # Needs:   Stripe CLI (logged in: `stripe login`), node (for JSON parsing).
 # Output:  the Price / Shipping Rate IDs to paste into src/lib/site.ts.
 #
@@ -151,7 +154,12 @@ if [[ -n "${WEBHOOK_URL:-}" ]]; then
     whsec=$(echo "$created" | json 'd.secret')
     echo "created webhook $WEBHOOK_URL -> $wh"
     # Stripe returns the signing secret only once, at creation.
-    if [[ -n "${WORKER_NAME:-}" ]]; then
+    if [[ -n "${WORKER_NAME:-}" && "${PREVIEW:-}" == "1" ]]; then
+      # Workers Previews don't inherit the Worker's secrets; set it on the Preview itself.
+      printf '%s' "$whsec" | npx wrangler preview secret put STRIPE_WEBHOOK_SECRET \
+        --worker-name "$WORKER_NAME" ${PREVIEW_NAME:+--name "$PREVIEW_NAME"}
+      echo "stored STRIPE_WEBHOOK_SECRET on Preview ${PREVIEW_NAME:-<current branch>} of $WORKER_NAME"
+    elif [[ -n "${WORKER_NAME:-}" ]]; then
       printf '%s' "$whsec" | npx wrangler secret put STRIPE_WEBHOOK_SECRET --name "$WORKER_NAME"
       echo "stored STRIPE_WEBHOOK_SECRET on Worker $WORKER_NAME"
     else

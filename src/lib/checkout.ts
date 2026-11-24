@@ -6,14 +6,14 @@ export type { CheckoutLine, OrderSummary } from "./checkout-core";
 // Server functions: handlers run only in the Worker. The server modules are imported lazily
 // inside the handlers so the Stripe SDK and secrets never reach the client bundle.
 const startCheckoutFn = createServerFn({ method: "POST" })
-  .inputValidator((data: unknown) => data)
+  .validator((data: unknown) => data)
   .handler(async ({ data }) => {
     const { createCheckoutSession } = await import("./checkout.server");
     return createCheckoutSession(data);
   });
 
 const getOrderSummaryFn = createServerFn({ method: "GET" })
-  .inputValidator((data: unknown) => data)
+  .validator((data: unknown) => data)
   .handler(async ({ data }) => {
     const { retrieveOrderSummary } = await import("./checkout.server");
     return retrieveOrderSummary(data);

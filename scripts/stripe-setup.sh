@@ -6,6 +6,8 @@
 #
 # Usage:   scripts/stripe-setup.sh            # uses the Stripe CLI's current login
 #          STRIPE_PROFILE=bpf scripts/stripe-setup.sh
+#          WEBHOOK_URL=https://<host>/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev #            scripts/stripe-setup.sh   # also create the webhook endpoint and store its signing
+#                                      # secret as the Worker secret STRIPE_WEBHOOK_SECRET
 # Needs:   Stripe CLI (logged in: `stripe login`), node (for JSON parsing).
 # Output:  the Price / Shipping Rate IDs to paste into src/lib/site.ts.
 #
@@ -128,6 +130,35 @@ if [[ -z "$reg" ]]; then
   echo "created tax registration US-$TAX_STATE -> $reg"
 else
   echo "found   tax registration US-$TAX_STATE -> $reg"
+fi
+
+# ---------------------------------------------------------------- webhook endpoint (optional)
+# Events must match WEBHOOK_EVENTS in src/lib/stripe-webhook.ts.
+WEBHOOK_EVENTS=(checkout.session.completed checkout.session.async_payment_succeeded
+  checkout.session.async_payment_failed)
+if [[ -n "${WEBHOOK_URL:-}" ]]; then
+  [[ "$WEBHOOK_URL" == https://*/api/stripe/webhook ]] ||
+    fail "WEBHOOK_URL must look like https://<host>/api/stripe/webhook"
+  ev_args=(); i=0
+  for e in "${WEBHOOK_EVENTS[@]}"; do ev_args+=(-d "enabled_events[$i]=$e"); i=$((i + 1)); done
+  wh=$(s webhook_endpoints list -d limit=100 | json "d.data.find(w => w.url === '$WEBHOOK_URL')?.id")
+  if [[ -n "$wh" ]]; then
+    s webhook_endpoints update "$wh" "${ev_args[@]}" -d disabled=false | json 'd.id' >/dev/null
+    echo "found   webhook $WEBHOOK_URL -> $wh (events synced; signing secret unchanged)"
+  else
+    created=$(s webhook_endpoints create -d "url=$WEBHOOK_URL" -d "api_version=$STRIPE_VERSION"       -d "description=Beyond Fitness storefront" "${ev_args[@]}")
+    wh=$(echo "$created" | json 'd.id')
+    whsec=$(echo "$created" | json 'd.secret')
+    echo "created webhook $WEBHOOK_URL -> $wh"
+    # Stripe returns the signing secret only once, at creation.
+    if [[ -n "${WORKER_NAME:-}" ]]; then
+      printf '%s' "$whsec" | npx wrangler secret put STRIPE_WEBHOOK_SECRET --name "$WORKER_NAME"
+      echo "stored STRIPE_WEBHOOK_SECRET on Worker $WORKER_NAME"
+    else
+      echo "Signing secret (shown once; store it as STRIPE_WEBHOOK_SECRET on the Worker):"
+      echo "  $whsec"
+    fi
+  fi
 fi
 
 # ---------------------------------------------------------------- summary for site.ts

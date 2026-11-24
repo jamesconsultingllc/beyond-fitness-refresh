@@ -20,6 +20,27 @@ side from scratch (by a person or an agent).
   the session plus its line items and maps them (`mapSessionToSummary`) to city/state only:
   no street address, because the session ID sits in the URL. Shipping details come from
   `collected_information.shipping_details` (API 2025-03-31.basil and later).
+- **Webhook** (`POST /api/stripe/webhook`, `src/routes/api/stripe/webhook.ts` →
+  `src/lib/stripe-webhook.server.ts`): verifies the `Stripe-Signature` header against the raw
+  body with `STRIPE_WEBHOOK_SECRET`, then records the order's state on its **PaymentIntent
+  metadata** `fulfillment_status` (plus `checkout_session`):
+
+  | Event                                      | Condition                 | `fulfillment_status` |
+  | ------------------------------------------ | ------------------------- | -------------------- |
+  | `checkout.session.completed`               | `payment_status` ≠ unpaid | `ready_to_ship`      |
+  | `checkout.session.completed`               | `payment_status` = unpaid | `awaiting_payment`   |
+  | `checkout.session.async_payment_succeeded` | n/a                       | `ready_to_ship`      |
+  | `checkout.session.async_payment_failed`    | n/a                       | `payment_failed`     |
+
+  It is idempotent (retries and repeats don't write again) and order-safe (`awaiting_payment`
+  never overwrites a final status). Other events get `200` and are ignored. A bad or missing
+  signature → `400`; a processing failure → `500` so Stripe retries. It logs one JSON line per
+  order (IDs and amounts, no personal data). Orders with no PaymentIntent (100% discount) are
+  only logged. To see orders to ship in the Dashboard: Payments → filter / search
+  `metadata["fulfillment_status"]:"ready_to_ship"`. This is the authoritative "paid" signal; the
+  success page is only a receipt view. Email or a database can hang off `recordFulfillment`
+  later.
+
 - **Errors**: only `CheckoutError` messages reach the browser; anything else is logged in the
   Worker and replaced with a generic message. `getOrderSummary` returns `null` on any failure.
 - **Stripe SDK**: `stripe@23` with `Stripe.createFetchHttpClient()`. The SDK pins API version
@@ -29,15 +50,17 @@ side from scratch (by a person or an agent).
 
 ## Secrets
 
-| Name                | Where                                                   | Value                                                   |
-| ------------------- | ------------------------------------------------------- | ------------------------------------------------------- |
-| `STRIPE_SECRET_KEY` | Cloudflare Worker secret (never `VITE_*`, never in git) | Restricted key `rk_test_…` (recommended) or `sk_test_…` |
+| Name                    | Where                                                   | Value                                                                  |
+| ----------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`     | Cloudflare Worker secret (never `VITE_*`, never in git) | Restricted key `rk_test_…` (recommended) or `sk_test_…`                |
+| `STRIPE_WEBHOOK_SECRET` | Cloudflare Worker secret                                | `whsec_…` signing secret of the webhook endpoint for that Worker's URL |
 
-The Worker reads it from the request env (`globalThis.__env__`, set by Nitro) or
+The Worker reads them from the request env (`globalThis.__env__`, set by Nitro) or
 `process.env` for local `vite dev`.
 
 Restricted key permissions (Dashboard → Developers → API keys → Create restricted key):
-**Checkout Sessions: Write**, **Prices: Read**, **Products: Read**. Everything else: None.
+**Checkout Sessions: Write**, **Prices: Read**, **Products: Read**, **PaymentIntents: Write**
+(webhook fulfillment tags). Everything else: None.
 
 ```sh
 # dev Worker (also used by branch previews)
@@ -46,8 +69,32 @@ npx wrangler secret put STRIPE_SECRET_KEY --name beyond-fitness-refresh-dev
 npx wrangler secret put STRIPE_SECRET_KEY --name beyond-fitness-refresh
 ```
 
-For local `bun run dev`, put `STRIPE_SECRET_KEY=rk_test_…` in `.env.local` (gitignored). Never
-commit it.
+For local `bun run dev`, put `STRIPE_SECRET_KEY=rk_test_…` (and `STRIPE_WEBHOOK_SECRET`, see
+below) in `.env.local` (gitignored). Never commit them.
+
+### Webhook endpoint
+
+Each deployed URL that should receive events needs its own endpoint (and signing secret). The
+script can create it and store the secret on the Worker in one go:
+
+```sh
+WEBHOOK_URL=https://<dev or preview host>/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev bash scripts/stripe-setup.sh
+```
+
+Re-running with an existing URL only re-syncs the event list (the secret is shown once, at
+creation; to rotate it use Dashboard → Webhooks → Roll secret). Without `WORKER_NAME` it
+prints the secret instead. Branch previews share the dev Worker's secrets, so point the
+endpoint at whichever URL you are testing; the endpoint is pinned to API version
+`2026-11-18.endive`.
+
+Local development: no endpoint needed. `stripe listen` forwards events and prints a
+`whsec_…` for the session:
+
+```sh
+stripe listen --forward-to localhost:8080/api/stripe/webhook   # use your dev port
+# put the printed whsec_… in .env.local as STRIPE_WEBHOOK_SECRET, restart `bun run dev`
+stripe trigger checkout.session.completed
+```
 
 ## Reproducing the Stripe objects (scripted)
 
@@ -95,7 +142,8 @@ Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPIN
    and that reaching 0 archives the Price. Its sandbox support is unconfirmed. If it won't
    install in a sandbox, use the account's classic test mode instead and re-run the script
    there.
-2. **Worker secret**: see [Secrets](#secrets).
+2. **Worker secrets**: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, see
+   [Secrets](#secrets) and [Webhook endpoint](#webhook-endpoint).
 3. **Production Worker deploy command** (before anything merges to `main`):
    `npx wrangler deploy --name beyond-fitness-refresh`.
 
@@ -103,7 +151,10 @@ Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPIN
 
 Automated (`bun run test`): `src/test/checkout.test.ts` covers validation (allowlist, caps,
 merging, sold out), session parameters, session-ID format, and the Session → OrderSummary
-mapping (status rules, no street address, missing fields).
+mapping (status rules, no street address, missing fields). `src/test/stripe-webhook.test.ts`
+signs real payloads with the SDK and covers signature rejection (missing, wrong secret,
+tampered body), event → status mapping, idempotency, out-of-order delivery and retry on
+failure.
 
 API smoke test with the CLI (the same params the app sends):
 
@@ -132,15 +183,20 @@ On the dev preview (after the secret is set):
 5. Try a bogus `/checkout/success?session_id=cs_test_nope` → generic "Thanks for your order!".
 6. Async payment test: pay with a delayed method (for example US bank account test details)
    → the success page shows the "processing" state.
+7. Webhook: after step 2, Dashboard → Webhooks → the endpoint shows a `200` for
+   `checkout.session.completed`, and the payment's PaymentIntent has metadata
+   `fulfillment_status: ready_to_ship`. Quick CLI check:
+   `stripe payment_intents retrieve <pi_…>` (look under `metadata`). Worker logs (Cloudflare →
+   Workers → beyond-fitness-refresh-dev → Logs) show a `"msg":"stripe order"` line. Re-send the
+   event from the Dashboard: still `200`, nothing changes.
 
 ## Still required before launch
 
-- **Webhook handler** (required, not optional): a Worker route that verifies the Stripe
-  signature and handles `checkout.session.completed` and
-  `checkout.session.async_payment_succeeded` (fulfill only when `payment_status` isn't
-  `unpaid`) and `checkout.session.async_payment_failed`. Customers don't always reach the
-  success page, so fulfillment and notifications can't depend on it. Needs a
-  `STRIPE_WEBHOOK_SECRET` Worker secret.
+- Webhook endpoint for the production URL (`WEBHOOK_URL=https://<prod host>/api/stripe/webhook
+WORKER_NAME=beyond-fitness-refresh LIVE=1 bash scripts/stripe-setup.sh`).
+- Decide how Natasha hears about new orders: Stripe's own Dashboard email notifications
+  (Settings → Personal → Communication preferences → Successful payments) work with no code;
+  a custom email would be added in `recordFulfillment`.
 - Live-mode objects on the business's own Stripe account (`LIVE=1` run), live Price/Shipping
   IDs in `site.ts`, live `STRIPE_SECRET_KEY` on the production Worker, and a real Texas tax
   registration.

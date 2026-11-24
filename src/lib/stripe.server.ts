@@ -9,7 +9,7 @@ declare global {
   var __env__: Record<string, unknown> | undefined;
 }
 
-function readSecret(name: string): string | undefined {
+export function readSecret(name: string): string | undefined {
   const fromWorker = globalThis.__env__?.[name];
   if (typeof fromWorker === "string" && fromWorker) return fromWorker;
   // Local `vite dev` (Node) and Workers with nodejs_compat populate process.env.

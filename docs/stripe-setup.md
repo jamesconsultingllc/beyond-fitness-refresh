@@ -58,11 +58,14 @@ side from scratch (by a person or an agent).
 
 ## Secrets
 
-| Name                    | Where                                                   | Value                                                                  |
-| ----------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `STRIPE_SECRET_KEY`     | Cloudflare Worker secret (never `VITE_*`, never in git) | Restricted key `rk_test_…` (recommended) or `sk_test_…`                |
-| `STRIPE_WEBHOOK_SECRET` | Cloudflare Worker secret                                | `whsec_…` signing secret of the webhook endpoint for that Worker's URL |
-| `STOCK_ALERT_TO`        | Cloudflare Worker variable or secret (kept out of git)  | Comma-separated verified email address(es) for stock alerts            |
+| Name                    | Where                                                   | Value                                                                              |
+| ----------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`     | Cloudflare Worker secret (never `VITE_*`, never in git) | Restricted key `rk_test_…` (recommended) or `sk_test_…`                            |
+| `STRIPE_WEBHOOK_SECRET` | Cloudflare Worker secret                                | `whsec_…` signing secret of the webhook endpoint for that Worker's URL             |
+| `STOCK_ALERT_TO`        | Cloudflare Worker variable or secret (kept out of git)  | Comma-separated verified email address(es) for stock alerts                        |
+| `CF_ACCESS_TEAM_DOMAIN` | Worker/Preview variable                                 | `https://<team>.cloudflareaccess.com` (admin sign-in, see `docs/admin-roadmap.md`) |
+| `CF_ACCESS_AUD`         | Worker/Preview variable                                 | AUD tag of the admin's Cloudflare Access application                               |
+| `ADMIN_LOCAL_BYPASS`    | `.env.local` only                                       | `1` to use the admin on `localhost` without Access                                 |
 
 The Worker reads them from the request env (`globalThis.__env__`, set by Nitro) or
 `process.env` for local `vite dev`.

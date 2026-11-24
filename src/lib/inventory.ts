@@ -12,7 +12,10 @@ export const STOCK_TOTAL_KEY = "st_total_stock_quantity";
 export const STOCK_DEDUCTED_KEY = "stock_deducted";
 
 export type OrderLine = { priceId: string; quantity: number };
-export type StockPrice = Pick<Stripe.Price, "id" | "active" | "metadata">;
+export type StockPrice = Pick<Stripe.Price, "id" | "active" | "metadata"> & {
+  /** The product's default price: Stripe refuses to archive it, so it stays active at 0. */
+  isDefault?: boolean;
+};
 
 export type StockChange = {
   priceId: string;
@@ -66,7 +69,7 @@ export function planStockChanges(
       label: index.has(priceId) ? itemLabel(priceId, index) : priceId,
       before,
       after,
-      archive: autoArchive && after === 0 && price.active,
+      archive: autoArchive && after === 0 && price.active && !price.isDefault,
       alert,
     });
   }

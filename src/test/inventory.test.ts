@@ -92,6 +92,16 @@ describe("planStockChanges", () => {
     });
   });
 
+  it("never archives a product's default price (Stripe refuses), but still reports sold out", () => {
+    const [change] = planStockChanges(
+      [{ priceId: BANDS, quantity: 1 }],
+      catalog({ ...price(BANDS, 1), isDefault: true }),
+      opts,
+    );
+    expect(change).toMatchObject({ after: 0, archive: false, alert: "sold_out" });
+    expect(priceUpdateParams(change!)).not.toHaveProperty("active");
+  });
+
   it("doesn't archive an already-archived price or when auto-archive is off", () => {
     expect(
       planStockChanges([{ priceId: BANDS, quantity: 1 }], catalog(price(BANDS, 1, false)), opts)[0]!

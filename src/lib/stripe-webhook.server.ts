@@ -77,7 +77,13 @@ const defaultDeps: WebhookDeps = {
           .filter((li) => li.price)
           .map((li) => ({ priceId: li.price!.id, quantity: li.quantity ?? 1 }));
       },
-      retrievePrice: (priceId) => stripe.prices.retrieve(priceId),
+      retrievePrice: async (priceId) => {
+        const price = await stripe.prices.retrieve(priceId, { expand: ["product"] });
+        const product = price.product as Stripe.Product | Stripe.DeletedProduct;
+        const defaultPrice = "deleted" in product ? null : product.default_price;
+        const defaultId = typeof defaultPrice === "string" ? defaultPrice : defaultPrice?.id;
+        return { ...price, isDefault: defaultId === price.id };
+      },
       updatePrice: (priceId, params) => stripe.prices.update(priceId, params),
       sendAlert: defaultSendAlert(),
     };

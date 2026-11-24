@@ -28,3 +28,5 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- Site content/config (contact info, images, Ecwid store ID) lives in src/lib/site.ts so pages stay data-driven.

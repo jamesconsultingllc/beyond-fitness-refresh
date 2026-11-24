@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type Stripe from "stripe";
 import {
+  assertAvailable,
   buildSessionParams,
   CheckoutError,
+  indexCatalog,
   isPurchasable,
   isSessionId,
   mapSessionToSummary,
   parseCheckoutLines,
+  remainingStock,
   soldOutMessage,
 } from "@/lib/checkout-core";
 import type { Product } from "@/lib/site";
@@ -98,6 +101,69 @@ describe("isPurchasable", () => {
     expect(isPurchasable(price(true, { deleted: true }))).toBe(false);
     expect(isPurchasable(price(true, "prod_123"))).toBe(true);
     expect(isPurchasable(null)).toBe(false);
+  });
+});
+
+describe("remainingStock", () => {
+  const stock = (value?: string) =>
+    remainingStock({ metadata: value === undefined ? {} : { st_remaining_stock_quantity: value } });
+  it("reads Stockly's remaining quantity from price metadata", () => {
+    expect(stock("4")).toBe(4);
+    expect(stock(" 0 ")).toBe(0);
+    expect(stock("-2")).toBe(0);
+  });
+  it("treats missing or unreadable values as untracked", () => {
+    expect(stock()).toBeNull();
+    expect(stock("")).toBeNull();
+    expect(stock("lots")).toBeNull();
+    expect(stock("4.5")).toBeNull();
+    expect(remainingStock(null)).toBeNull();
+  });
+});
+
+describe("assertAvailable", () => {
+  const index = indexCatalog(catalog);
+  const price = (remaining?: string, active = true) =>
+    ({
+      active,
+      product: { active: true },
+      metadata: remaining === undefined ? {} : { st_remaining_stock_quantity: remaining },
+    }) as unknown as Stripe.Price;
+  const check =
+    (lines: { priceId: string; quantity: number }[], prices: (Stripe.Price | null)[]) => () =>
+      assertAvailable(lines, prices, index);
+
+  it("passes when stock covers the order or the price isn't tracked", () => {
+    expect(check([{ priceId: "price_shaker", quantity: 4 }], [price("4")])).not.toThrow();
+    expect(check([{ priceId: "price_tee_m", quantity: 9 }], [price()])).not.toThrow();
+  });
+
+  it("names items with too little stock left", () => {
+    expect(
+      check(
+        [
+          { priceId: "price_shaker", quantity: 5 },
+          { priceId: "price_tee_m", quantity: 3 },
+        ],
+        [price("4"), price("2")],
+      ),
+    ).toThrow("Sorry, only 4 of Shaker and 2 of Tee (M) left. Please lower the quantity");
+  });
+
+  it("reports zero stock, archived and missing prices as sold out first", () => {
+    expect(
+      check(
+        [
+          { priceId: "price_shaker", quantity: 1 },
+          { priceId: "price_tee_m", quantity: 5 },
+        ],
+        [price("0"), price("2")],
+      ),
+    ).toThrow("Sorry, Shaker is sold out.");
+    expect(check([{ priceId: "price_shaker", quantity: 1 }], [price("9", false)])).toThrow(
+      "Sorry, Shaker is sold out.",
+    );
+    expect(check([{ priceId: "price_shaker", quantity: 1 }], [null])).toThrow(CheckoutError);
   });
 });
 

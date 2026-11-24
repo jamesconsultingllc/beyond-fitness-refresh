@@ -2,14 +2,12 @@
 import { getRequest } from "@tanstack/react-start/server";
 import type Stripe from "stripe";
 import {
+  assertAvailable,
   buildSessionParams,
   CheckoutError,
-  isPurchasable,
   isSessionId,
-  itemLabel,
   mapSessionToSummary,
   parseCheckoutLines,
-  soldOutMessage,
   type OrderSummary,
 } from "./checkout-core";
 import { checkoutConfig } from "./site";
@@ -31,11 +29,9 @@ export async function createCheckoutSession(input: unknown): Promise<{ url: stri
     const lines = parseCheckoutLines(input);
     const stripe = getStripe();
 
+    // Fresh reads every time: Stripe is the source of truth for active state and Stockly stock.
     const prices = await Promise.all(lines.map((l) => retrievePrice(stripe, l.priceId)));
-    const unavailable = lines.filter((_, i) => !isPurchasable(prices[i] ?? null));
-    if (unavailable.length) {
-      throw new CheckoutError(soldOutMessage(unavailable.map((l) => itemLabel(l.priceId))));
-    }
+    assertAvailable(lines, prices);
 
     const origin = new URL(getRequest().url).origin;
     const session = await stripe.checkout.sessions.create(

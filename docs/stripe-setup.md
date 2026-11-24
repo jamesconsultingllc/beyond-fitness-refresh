@@ -11,8 +11,12 @@ side from scratch (by a person or an agent).
   server function that runs only in the Cloudflare Worker (`src/lib/checkout.server.ts`):
   1. Validates the lines (`parseCheckoutLines` in `src/lib/checkout-core.ts`): 1–20 lines,
      quantity 1–10, Price ID must be in the `site.ts` catalog (allowlist), not `soldOut`.
-  2. Retrieves each Price (with its Product). If either is inactive, the customer gets
-     "Sorry, _Item (Size)_ is sold out". Stockly archives a Price when its stock reaches 0.
+  2. Retrieves each Price (with its Product) fresh from Stripe and checks availability
+     (`assertAvailable`): an inactive Price/Product or Stockly stock of 0 → "Sorry,
+     _Item (Size)_ is sold out"; a quantity above Stockly's remaining stock → "Sorry, only 4 of
+     _Item_ left". Stockly keeps stock in Price metadata `st_remaining_stock_quantity` /
+     `st_total_stock_quantity`; Prices without it are not limited. This is best effort: two
+     shoppers can both pass before Stockly decrements after payment (Level 2 would reserve).
   3. Creates a Checkout Session: `mode: payment`, US shipping address, the shipping rates in
      `checkoutConfig.shippingRateIds`, `automatic_tax`, expires in 30 min (+1 min skew
      buffer), success/cancel URLs built from the request's origin.
@@ -137,11 +141,12 @@ Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPIN
 
 ## Manual steps (not scriptable)
 
-1. **Stockly – Inventory and Sales Control** (Stripe App Marketplace): install it on the same
-   account/sandbox, set stock per Price, and confirm a paid test checkout decrements stock
-   and that reaching 0 archives the Price. Its sandbox support is unconfirmed. If it won't
-   install in a sandbox, use the account's classic test mode instead and re-run the script
-   there.
+1. **Stockly – Inventory and Sales Control** (Stripe App Marketplace): installed in the
+   sandbox (install `appinst_test_61VolQ2rlHeD0swg340LYESPKnWBqBhQ`, app ID
+   `com.asrrcrm.invoice-payment-links`). Set stock per Price in the app; it writes Price
+   metadata `st_remaining_stock_quantity` / `st_total_stock_quantity`. Check after setting
+   stock on tee sizes that their `variant` metadata survives (the app doesn't depend on it).
+   Confirm a paid test checkout decrements stock and that reaching 0 archives the Price.
 2. **Worker secrets**: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, see
    [Secrets](#secrets) and [Webhook endpoint](#webhook-endpoint).
 3. **Production Worker deploy command** (before anything merges to `main`):
@@ -179,7 +184,9 @@ On the dev preview (after the secret is set):
    name>!", the items, totals, and "Shipping to Duncanville, TX" (no street). The cart empties.
 3. Start another checkout and click back / cancel → `/checkout/cancel`, cart still intact.
 4. Archive a price (`stripe prices update <price_…> -d active=false`) → checkout with it shows
-   "Sorry, BPF Training Tee (M) is sold out." Re-activate with `-d active=true`.
+   "Sorry, BPF Training Tee (M) is sold out." Re-activate with `-d active=true`. Put more of a
+   stock-tracked item in the cart than Stockly has left (e.g. 5 band sets with 4 left) →
+   "Sorry, only 4 of Resistance Band Set left."
 5. Try a bogus `/checkout/success?session_id=cs_test_nope` → generic "Thanks for your order!".
 6. Async payment test: pay with a delayed method (for example US bank account test details)
    → the success page shows the "processing" state.

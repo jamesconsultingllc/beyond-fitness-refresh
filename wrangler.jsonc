@@ -1,0 +1,8 @@
+// Read by Nitro at build time and merged into the generated .output/server/wrangler.json.
+// Nitro sets `main`, `assets` and compatibility settings itself; only set what it can't infer.
+{
+  // Defaults to the DEV Worker on purpose: a deploy/preview command that forgets --name
+  // can only ever touch dev. The production Worker's build commands must pass
+  // `--name beyond-fitness-refresh` explicitly.
+  "name": "beyond-fitness-refresh-dev",
+}

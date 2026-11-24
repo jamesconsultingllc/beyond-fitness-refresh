@@ -5,4 +5,6 @@
   // can only ever touch dev. The production Worker's build commands must pass
   // `--name beyond-fitness-refresh` explicitly.
   "name": "beyond-fitness-refresh-dev",
+  // Required by `wrangler preview` (Workers Previews); settings can stay empty.
+  "previews": {},
 }

@@ -21,6 +21,21 @@ const json = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
 
+/**
+ * Admin-facing explanation of a Stripe failure. Only admins (behind Access) see this, so key
+ * problems are spelled out; Stripe's own message names the missing permission and masks the key.
+ */
+export function adminStripeErrorMessage(error: unknown): string {
+  const e = error as { type?: string; statusCode?: number; message?: string } | null;
+  if (e?.type === "StripePermissionError" || e?.statusCode === 403) {
+    return `The shop's Stripe key is missing a permission for this action (the Inventory page needs Prices: Write and Products: Read). Stripe said: ${e?.message ?? "permission denied"}`;
+  }
+  if (e?.type === "StripeAuthenticationError" || e?.statusCode === 401) {
+    return "The shop's Stripe key was rejected (revoked, rolled or mistyped). Update STRIPE_SECRET_KEY on this deployment.";
+  }
+  return "Stripe is unavailable right now. Try again in a moment.";
+}
+
 export async function listInventory(stripe: StripeLike): Promise<InventoryRow[]> {
   const [products, prices] = await Promise.all([
     stripe.products.list({ active: true, limit: 100 }).autoPagingToArray({ limit: 1000 }),
@@ -93,6 +108,6 @@ export async function handleInventory(
     return json({ error: "Method not allowed" }, 405);
   } catch (error) {
     console.error("admin inventory failed", error);
-    return json({ error: "Stripe is unavailable right now. Try again in a moment." }, 502);
+    return json({ error: adminStripeErrorMessage(error) }, 502);
   }
 }

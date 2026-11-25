@@ -12,7 +12,7 @@ import {
   stockUpdateParams,
   type InventoryRow,
 } from "@/lib/admin-inventory-core";
-import { handleInventory } from "@/lib/admin-inventory.server";
+import { adminStripeErrorMessage, handleInventory } from "@/lib/admin-inventory.server";
 
 // ---------------------------------------------------------------- Access JWT helpers
 const TEAM = "https://bpf-test.cloudflareaccess.com";
@@ -319,5 +319,23 @@ describe("handleInventory", () => {
       expect((await handleInventory(put(body), { stripe, auth })).status).toBe(400);
     }
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe("adminStripeErrorMessage", () => {
+  it("names missing key permissions and rejected keys; stays generic otherwise", () => {
+    expect(
+      adminStripeErrorMessage({
+        type: "StripePermissionError",
+        statusCode: 403,
+        message: "Having the 'rak_price_write' permission would allow this request.",
+      }),
+    ).toMatch(/missing a permission.*Prices: Write.*rak_price_write/);
+    expect(adminStripeErrorMessage({ type: "StripeAuthenticationError", statusCode: 401 })).toMatch(
+      /key was rejected/,
+    );
+    expect(adminStripeErrorMessage(new Error("socket hang up"))).toBe(
+      "Stripe is unavailable right now. Try again in a moment.",
+    );
   });
 });

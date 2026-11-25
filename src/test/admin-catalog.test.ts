@@ -264,8 +264,26 @@ describe("applyCatalogAction", () => {
 
   it("creates a product in several colors: one Stripe product each, grouped by style", async () => {
     const { key } = (await hoodieInColors([
-      { color: "Black", colorHex: "#000000", imageUrl: "https://img.test/b.jpg", stock: [3, 1] },
-      { color: "Red", colorHex: "#cc0000", imageUrl: null, stock: [0, null] },
+      {
+        color: "Black",
+        colorHex: "#000000",
+        imageUrl: "https://img.test/b.jpg",
+        sizes: [
+          { label: "M", price: 4500, inStock: 3 },
+          { label: "L", price: 4800, inStock: 1 },
+        ],
+      },
+      {
+        color: "Red",
+        colorHex: "#cc0000",
+        imageUrl: null,
+        // Each color has its own sizes and prices.
+        sizes: [
+          { label: "M", price: 4500, inStock: 0 },
+          { label: "L", price: 4800, inStock: null },
+          { label: "XL", price: 5000, inStock: 2 },
+        ],
+      },
     ])) as { key: string };
     expect(key).toBe("bpf-zip-hoodie");
     const made = [...products.values()].filter((p) => p.metadata["style"] === key);
@@ -284,19 +302,31 @@ describe("applyCatalogAction", () => {
     expect(stockOf(made[1]!.id)).toEqual([
       ["M", 4500, "0"],
       ["L", 4800, "∞"],
+      ["XL", 5000, "2"],
     ]);
   });
 
-  it("rejects duplicate color names and missing stock entries", async () => {
+  it("rejects duplicate color names and bad sizes within a color", async () => {
+    const one = [{ label: "M", price: 4500, inStock: 1 }];
     await expect(
       hoodieInColors([
-        { color: "Black", colorHex: null, imageUrl: null, stock: [1, 1] },
-        { color: "black", colorHex: null, imageUrl: null, stock: [1, 1] },
+        { color: "Black", colorHex: null, imageUrl: null, sizes: one },
+        { color: "black", colorHex: null, imageUrl: null, sizes: one },
       ]),
     ).rejects.toThrow("different name");
     await expect(
-      hoodieInColors([{ color: "Black", colorHex: null, imageUrl: null, stock: [1] }]),
-    ).rejects.toThrow("every size");
+      hoodieInColors([
+        {
+          color: "Black",
+          colorHex: null,
+          imageUrl: null,
+          sizes: [
+            { label: "M", price: 4500, inStock: 1 },
+            { label: "m", price: 4500, inStock: 1 },
+          ],
+        },
+      ]),
+    ).rejects.toThrow("Black:");
   });
 
   it("reports which colors were created when a later one fails", async () => {
@@ -305,8 +335,18 @@ describe("applyCatalogAction", () => {
     create.mockImplementationOnce(real).mockRejectedValueOnce(new Error("Stripe down"));
     await expect(
       hoodieInColors([
-        { color: "Black", colorHex: null, imageUrl: null, stock: [1, 1] },
-        { color: "Red", colorHex: null, imageUrl: null, stock: [1, 1] },
+        {
+          color: "Black",
+          colorHex: null,
+          imageUrl: null,
+          sizes: [{ label: "M", price: 4500, inStock: 1 }],
+        },
+        {
+          color: "Red",
+          colorHex: null,
+          imageUrl: null,
+          sizes: [{ label: "M", price: 4500, inStock: 1 }],
+        },
       ]),
     ).rejects.toThrow("Created Black, but Red failed");
   });

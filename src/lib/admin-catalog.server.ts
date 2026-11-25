@@ -93,7 +93,7 @@ async function createInColors(
   action: Extract<CatalogAction, { action: "createProduct" }>,
   colors: NonNullable<Extract<CatalogAction, { action: "createProduct" }>["colors"]>,
 ) {
-  const problem = colorsProblem(colors, action.sizes.length);
+  const problem = colorsProblem(colors);
   if (problem) throw new CatalogError(problem);
   const all = await managedProducts(stripe);
   const style = styleSlugFor(
@@ -108,10 +108,8 @@ async function createInColors(
         ...base,
         metadata: { ...base.metadata, [STYLE_KEY]: style, ...colorMetadata(c.color, c.colorHex) },
       });
-      for (const [i, size] of action.sizes.entries()) {
-        await stripe.prices.create(
-          sizePriceParams(product.id, { ...size, inStock: c.stock[i] ?? null }),
-        );
+      for (const size of c.sizes) {
+        await stripe.prices.create(sizePriceParams(product.id, size));
       }
       created.push(c.color);
     } catch (error) {

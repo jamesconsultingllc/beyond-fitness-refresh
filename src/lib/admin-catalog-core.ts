@@ -50,17 +50,24 @@ const styleSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/);
 
 /** Why a createProduct color list can't be used, or null. */
 export function colorsProblem(
-  colors: { color: string; stock: unknown[] }[],
-  sizeCount: number,
+  colors: { color: string; sizes: { label: string | null }[] }[],
 ): string | null {
   const names = colors.map((c) => c.color.trim().toUpperCase());
   if (new Set(names).size !== names.length) return "Each color needs a different name.";
-  if (colors.some((c) => c.stock.length !== sizeCount)) return "Enter stock for every size.";
+  for (const c of colors) {
+    const problem = sizesProblem(c.sizes);
+    if (problem) return `${c.color}: ${problem}`;
+  }
   return null;
 }
 
 /** Sizes offered as one-click choices when creating a product or adding a size. */
 export const STANDARD_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
+
+const sizesSchema = z
+  .array(z.object({ label: sizeLabel.nullable(), price, inStock: stock }))
+  .min(1)
+  .max(MAX_SIZES);
 
 export const catalogActionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -71,23 +78,14 @@ export const catalogActionSchema = z.discriminatedUnion("action", [
     taxCategory: z.enum(["clothing", "general"]),
     visible: z.boolean(),
     /** One entry per size; `label: null` for a one-size product (then exactly one entry). */
-    sizes: z
-      .array(z.object({ label: sizeLabel.nullable(), price, inStock: stock }))
-      .min(1)
-      .max(MAX_SIZES),
+    sizes: sizesSchema,
     /**
-     * Optional: create the item in several colors at once. Each color gets its own photo and
-     * stock (one entry per size, same order as `sizes`); prices are shared.
+     * Optional: create the item in several colors at once, each with its own photo, sizes,
+     * prices and stock (like the colors on a product's page). Top-level `imageUrl` and `sizes`
+     * are ignored when this is given.
      */
     colors: z
-      .array(
-        z.object({
-          color: colorName,
-          colorHex,
-          imageUrl,
-          stock: z.array(stock).max(MAX_SIZES),
-        }),
-      )
+      .array(z.object({ color: colorName, colorHex, imageUrl, sizes: sizesSchema }))
       .max(MAX_COLORS)
       .optional(),
   }),

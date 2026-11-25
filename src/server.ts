@@ -2,6 +2,8 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { adminHostRedirect } from "./lib/admin-host";
+import { withRobotsHeader } from "./lib/robots";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -49,16 +51,28 @@ function isH3SwallowedErrorBody(body: string): boolean {
 // twice and renders garbled.
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    // admin.<domain> → https://<domain>/admin (see src/lib/admin-host.ts).
+    const adminTarget = adminHostRedirect(request.url);
+    if (adminTarget) {
+      return withRobotsHeader(
+        request,
+        new Response(null, { status: 302, headers: { location: adminTarget } }),
+      );
+    }
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      // Non-production hosts (dev, branch Previews, workers.dev) must never be indexed.
+      return withRobotsHeader(request, await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
-      return new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return withRobotsHeader(
+        request,
+        new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+      );
     }
   },
 };

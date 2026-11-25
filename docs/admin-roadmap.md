@@ -1,0 +1,121 @@
+# Shop admin roadmap
+
+Stripe is the back end: products, prices, photos (Stripe-hosted files), stock (Price metadata) and orders all
+live in Stripe; the site has no database. Each milestone is pushed to `feature/storefront-ui`
+on its own and manually tested on the Preview before the next one starts.
+
+| #    | Milestone                   | What ships                                                                                                                                                                                                                                    | Test on the Preview                                                                                                                                      |
+| ---- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 ✅ | **Catalog from Stripe**     | Shop, cart and checkout read products from Stripe (`shop=true` products, cached ~60 s). Hardcoded products removed from `site.ts`. Products managed in the Stripe Dashboard.                                                                  | Edit a product in the Dashboard → shop updates within a minute; hide/show via `shop` metadata; sold-out size; full checkout still works.                 |
+| 2 ✅ | **Admin shell + Inventory** | `/admin` behind **Cloudflare Access** (one-time email code / Google; Worker also verifies the Access JWT). Inventory page: every item and size, "In stock" editable, Available / Low / Sold out, Save writes to Stripe and restores sold-out. | Incognito can't reach `/admin` or `/api/admin/*`; signed in, change stock → `stock.sh list` and the shop agree; restock a sold-out size → buyable again. |
+| 3    | **Products**                | Create / edit products in the admin: name, description, photo URL, sizes, prices, visible in shop, order. Price changes create a new Stripe price and archive the old one. Product **Archive**.                                               | Create a product with sizes in the admin → appears in the shop → buy it; change a price → new price charged, old one archived; hide → disappears.        |
+| 4    | **Photo uploads**           | Upload product photos from the admin **into Stripe** (Files API, purpose `product_image`, plus a public File Link) and set them as the product image. No extra storage service; same as uploading in the Dashboard.                           | Upload a photo → shows in the shop and on Stripe Checkout.                                                                                               |
+| 5    | **Orders**                  | Orders page: paid orders with items, ship-to address (admin only), `fulfillment_status`; **Mark shipped** (optional tracking number).                                                                                                         | Buy → order shows "Ready to ship" → mark shipped → status updates in Stripe metadata.                                                                    |
+
+## Admin sign-in (Cloudflare Access) — set up before testing milestone 2
+
+The admin lives at `/admin` (redirects to `/admin/inventory`); its data comes from
+`/api/admin/*`. Two layers protect it:
+
+1. **Cloudflare Access** in front of `/admin*` and `/api/admin*`: nobody reaches the app
+   without signing in (one-time code emailed to an allowed address, or Google).
+2. **The Worker re-checks every admin API request** (`src/lib/admin-auth.server.ts`): it
+   verifies the Access token's RS256 signature against the team's published keys, the exact
+   issuer, this app's AUD tag and expiry. No token → 401, bad token → 403, Access not
+   configured → 500 (fails closed). Writes must also be same-origin JSON (blocks cross-site
+   form posts). Stock changes are logged with the admin's email.
+
+### Dev hostnames
+
+`beyondphysicalfitness.com` is back on GoDaddy DNS (the client's live site), so dev runs on a
+subdomain of `jamesconsulting.biz` (on Cloudflare):
+
+| Host                                     | Serves                                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------------------- |
+| `bpf.jamesconsulting.biz`                | dev Worker `beyond-fitness-refresh-dev` (the `develop` branch) — client testing |
+| `<preview-name>.bpf.jamesconsulting.biz` | branch Previews, e.g. `feature-storefront-ui.bpf.jamesconsulting.biz`           |
+
+Setup: Workers & Pages → `beyond-fitness-refresh-dev` → **Domains → + Add Domain** →
+`bpf.jamesconsulting.biz`, **Enable for: Production and Preview**. Cloudflare creates the
+wildcard DNS record and certificate for `*.bpf.jamesconsulting.biz` (the first certificate can
+take a while after the first Preview). Check the exact Preview name in the Worker's Preview
+dropdown.
+
+### Steps (Access)
+
+1. Zero Trust team: `https://jamesconsulting.cloudflareaccess.com` (exists). Login method:
+   **One-time PIN** (or Google).
+2. **Access controls → Applications → Add an application → Self-hosted and private**:
+   - Name: `BPF shop admin (dev)`.
+   - **Public hostnames** (Domain `jamesconsulting.biz`), four rows:
+
+     | Subdomain | Path        |
+     | --------- | ----------- |
+     | `bpf`     | `admin`     |
+     | `bpf`     | `api/admin` |
+     | `*.bpf`   | `admin`     |
+     | `*.bpf`   | `api/admin` |
+
+     A path covers its sub-paths (`admin` → `/admin/inventory`). `*.bpf` matches one level
+     (every Preview) but not `bpf` itself, hence both. The shop, checkout and Stripe's webhook
+     stay public.
+
+   - Policy: **Allow**, Include → Emails → `rudy@jamesconsulting.biz` (add the client's email
+     for testing on `develop`, Natasha's for production).
+   - Create, then copy the **Application Audience (AUD) Tag** from the application's settings.
+3. Variables `CF_ACCESS_TEAM_DOMAIN` (`https://jamesconsulting.cloudflareaccess.com`) and
+   `CF_ACCESS_AUD` (the AUD tag; comma-separate several apps):
+   - **Previews:** already set in `wrangler.jsonc` → `previews.vars`. Dashboard variables on a
+     Preview don't survive its next build (each `wrangler preview` resets vars to that block;
+     only secrets persist), so change them there if the Access app is ever recreated.
+   - **Dev Worker itself (`develop`) and production:** set them in the dashboard (Settings →
+     Variables and secrets). `keep_vars: true` in `wrangler.jsonc` keeps them across deploys.
+4. Key permissions: the Inventory page needs **Prices: Write** and **Products: Read** on the
+   restricted key (Prices: Write is the same one the webhook needs).
+
+Production later: Natasha's live domain gets its own Access application (`<domain>/admin`,
+`<domain>/api/admin`), its AUD in the production Worker's variables, and her email in the
+policy.
+
+Local `bun run dev`: there's no Access in front of it, so set `ADMIN_LOCAL_BYPASS=1` in
+`.env.local` to use the admin as `local-dev@localhost`. The bypass only works when the host is
+`localhost`/`127.0.0.1`, never on a deployed Worker.
+
+### Testing milestone 2
+
+1. Private/incognito window → `https://<preview>/admin` → Cloudflare's sign-in page, not the
+   admin. `https://<preview>/api/admin/inventory` → also blocked.
+2. Sign in with the emailed code → Inventory lists the tee sizes, shaker and bands with
+   status badges (bands/shaker show their current counts).
+3. Set the shaker to `5`, Save → toast; `bash scripts/stock.sh list` shows 5; the shop allows
+   at most 5 at checkout.
+4. Set Tee XL to `0` → "Sold out" badge, shop shows XL sold out. Set it to `3` → "Low",
+   buyable again.
+5. **Stop tracking** on a size → "Not tracked", unlimited in the shop.
+6. **Sign out** (top right) → `/admin` asks you to sign in again.
+
+## Done after milestone 2: colors and product pages
+
+- Colors: products sharing metadata `style` are one item (`color`, `color_hex`); the shop
+  shows one card with color swatches, labels everywhere include the color.
+- Inventory is now a list with one row per item (sizes per color at a glance, status) and a
+  details page per item (`/admin/inventory/<style or product id>`) with every color's sizes,
+  "Set all sizes to", and one Save for the page.
+
+Test: `/shop` shows one BPF Training Tee card with White and Black swatches; switching color
+changes the sizes and sold-out states; adding Black M puts "BPF Training Tee – Black (M)" in the
+cart. In the admin, the tee is one row; its page has both colors; "Set all sizes to" + Save
+updates them.
+
+## Coming in milestone 3
+
+- "Add another color" (copies the item's name, description, price and sizes as a new color)
+  and a "Style" choice on each product's page, so `style` / `color` never have to be typed.
+
+- Stripe key permission **Products: Write**.
+
+## Open setup from earlier work (not blocking milestone 1)
+
+- Webhook endpoint for the Preview: `WEBHOOK_URL=https://<preview-name>.bpf.jamesconsulting.biz/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev PREVIEW=1 PREVIEW_NAME=feature/storefront-ui bash scripts/stripe-setup.sh`.
+- **Prices: Write** on the restricted key (webhook stock deduction).
+- Email Routing for `bpf.jamesconsulting.biz`, verified alert address, `STOCK_ALERT_TO` (see `docs/stripe-setup.md`).

@@ -1,8 +1,52 @@
 const IMG = "https://img1.wsimg.com/isteam/ip/29020586-335f-44e1-834a-ec220d0bf812";
 export const img = (file: string, w = 1200) => `${IMG}/${file}/:/rs=w:${w}`;
 
-/** Set this to your Ecwid store ID to activate the shop page. */
-export const ECWID_STORE_ID = "";
+// The store catalog (products, sizes, prices, photos, stock) lives in Stripe: see
+// src/lib/catalog-core.ts and docs/stripe-setup.md. Seed data: scripts/stripe-setup.sh.
+
+/**
+ * The only hosts search engines may index. Every other host (dev, branch Previews, workers.dev,
+ * localhost) is served with X-Robots-Tag: noindex (src/lib/robots.ts). Update when the
+ * production domain changes.
+ */
+export const indexableHosts = ["beyondphysicalfitness.com", "www.beyondphysicalfitness.com"];
+
+/**
+ * Extra hostnames that redirect to an admin URL (besides the automatic admin.<domain> →
+ * <domain>/admin). Each host must be a custom domain on the Worker so requests reach it.
+ */
+export const adminHostAliases: Record<string, string> = {
+  "bpf-admin.jamesconsulting.biz": "https://bpf.jamesconsulting.biz/admin",
+};
+
+/** Most of any single item a customer can put in the cart. */
+export const MAX_QTY_PER_LINE = 10;
+
+/** Stripe Checkout settings. IDs are public (not secrets); the Stripe key lives in the Worker env. */
+export const checkoutConfig = {
+  /** Stripe Shipping Rate IDs offered at checkout, in display order. */
+  shippingRateIds: ["shr_0UfNHZLYESPKnWBq61yhMWVC"],
+  /** Countries Checkout will ship to. */
+  allowedCountries: ["US"] as const,
+  /** How long an unpaid Checkout Session stays open (Stripe minimum is 30). */
+  sessionTtlMinutes: 30,
+};
+
+/**
+ * Stock tracking. Stock lives on each Stripe Price's metadata (Stockly's keys:
+ * st_remaining_stock_quantity / st_total_stock_quantity); Prices without it are unlimited.
+ */
+export const inventoryConfig = {
+  /**
+   * Who deducts stock after a paid order: "app" = our Stripe webhook, "stockly" = the Stockly
+   * app (our webhook then leaves stock alone). Never both, or stock is deducted twice.
+   */
+  tracking: "app" as "app" | "stockly",
+  /** Email an alert when an item's remaining stock drops to this or below. */
+  lowStockThreshold: 3,
+  /** Sender for stock alerts; must be on a Cloudflare Email Routing (sub)domain. */
+  alertFrom: "alerts@bpf.jamesconsulting.biz",
+};
 
 export const site = {
   name: "Beyond Physical Fitness",
@@ -17,8 +61,10 @@ export const site = {
   aboutHero: img("c9f84ef0c211c96129762915f32da4fa.jpg", 1400),
   natasha: img("af8838354d88df0e18d84b18243aef8e.jpg", 900),
   q: img("4216c8b85a61f7998d2872e24c834c7e.jpg", 900),
-  waiver: "https://img1.wsimg.com/blobby/go/29020586-335f-44e1-834a-ec220d0bf812/downloads/Liability%20Waiver.pdf?ver=1795476996252",
-  intake: "https://img1.wsimg.com/blobby/go/29020586-335f-44e1-834a-ec220d0bf812/downloads/e69b459d-65f9-4380-a4f6-90782a467383/BPF%20PT%20Intake%20Form.pdf?ver=1795476996252",
+  waiver:
+    "https://img1.wsimg.com/blobby/go/29020586-335f-44e1-834a-ec220d0bf812/downloads/Liability%20Waiver.pdf?ver=1795476996252",
+  intake:
+    "https://img1.wsimg.com/blobby/go/29020586-335f-44e1-834a-ec220d0bf812/downloads/e69b459d-65f9-4380-a4f6-90782a467383/BPF%20PT%20Intake%20Form.pdf?ver=1795476996252",
   social: [
     { label: "Facebook", href: "https://www.facebook.com/beyondphysicalfitness" },
     { label: "Instagram", href: "https://www.instagram.com/beyondphysicalfitness" },

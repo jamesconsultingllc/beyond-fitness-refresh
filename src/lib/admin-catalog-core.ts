@@ -15,6 +15,7 @@ import { SHOP_FLAG_KEY } from "./catalog-core";
 export const MIN_PRICE_CENTS = 50;
 export const MAX_PRICE_CENTS = 1_000_000;
 export const MAX_SIZES = 12;
+export const MAX_COLORS = 12;
 
 export const TAX_CODES = {
   clothing: "txcd_30011000",
@@ -47,6 +48,27 @@ const colorHex = z
   .nullable();
 const styleSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/);
 
+/** Why a createProduct color list can't be used, or null. */
+export function colorsProblem(
+  colors: { color: string; sizes: { label: string | null }[] }[],
+): string | null {
+  const names = colors.map((c) => c.color.trim().toUpperCase());
+  if (new Set(names).size !== names.length) return "Each color needs a different name.";
+  for (const c of colors) {
+    const problem = sizesProblem(c.sizes);
+    if (problem) return `${c.color}: ${problem}`;
+  }
+  return null;
+}
+
+/** Sizes offered as one-click choices when creating a product or adding a size. */
+export const STANDARD_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
+
+const sizesSchema = z
+  .array(z.object({ label: sizeLabel.nullable(), price, inStock: stock }))
+  .min(1)
+  .max(MAX_SIZES);
+
 export const catalogActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("createProduct"),
@@ -56,10 +78,16 @@ export const catalogActionSchema = z.discriminatedUnion("action", [
     taxCategory: z.enum(["clothing", "general"]),
     visible: z.boolean(),
     /** One entry per size; `label: null` for a one-size product (then exactly one entry). */
-    sizes: z
-      .array(z.object({ label: sizeLabel.nullable(), price, inStock: stock }))
-      .min(1)
-      .max(MAX_SIZES),
+    sizes: sizesSchema,
+    /**
+     * Optional: create the item in several colors at once, each with its own photo, sizes,
+     * prices and stock (like the colors on a product's page). Top-level `imageUrl` and `sizes`
+     * are ignored when this is given.
+     */
+    colors: z
+      .array(z.object({ color: colorName, colorHex, imageUrl, sizes: sizesSchema }))
+      .max(MAX_COLORS)
+      .optional(),
   }),
   z.object({
     action: z.literal("updateItem"),
@@ -81,6 +109,8 @@ export const catalogActionSchema = z.discriminatedUnion("action", [
     /** Required when the item has no colors yet: the existing product's color. */
     sourceColor: colorName.nullable(),
     sourceColorHex: colorHex,
+    /** The new color's photo (uploaded or a link); optional. */
+    imageUrl: imageUrl.optional(),
   }),
   z.object({ action: z.literal("updateColor"), productId, color: colorName, colorHex }),
   /** Move a color into another item (`style`), or split it off on its own (null). */

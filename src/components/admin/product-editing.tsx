@@ -3,10 +3,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { Field, fieldClass } from "@/components/admin/form";
+import { Choice, Field, fieldClass } from "@/components/admin/form";
+import { NewProductPhoto } from "@/components/admin/photo-upload";
 import { INVENTORY_QUERY_KEY } from "@/components/admin/stock-editing";
 import { catalogAction, centsToInput, parseDollars } from "@/lib/admin-api";
-import type { CatalogAction } from "@/lib/admin-catalog-core";
+import { STANDARD_SIZES, type CatalogAction } from "@/lib/admin-catalog-core";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
 import type { ColorStock, InventoryGroup } from "@/lib/admin-inventory-view";
 import { parseStockInput } from "@/lib/admin-inventory-view";
@@ -267,6 +268,9 @@ export function AddSizeRow({ color }: { color: ColorStock }) {
   const [label, setLabel] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("");
+  const taken = new Set(color.rows.map((r) => (r.variant ?? "").toUpperCase()));
+  const choices = STANDARD_SIZES.filter((s) => !taken.has(s));
+  const isChoice = (choices as readonly string[]).includes(label.trim().toUpperCase());
   const add = async () => {
     const cents = price.trim() ? parseDollars(price) : basePrice;
     const inStock = parseStockInput(stock);
@@ -307,14 +311,26 @@ export function AddSizeRow({ color }: { color: ColorStock }) {
   }
   return (
     <div className="flex flex-wrap items-center gap-3 bg-muted/30 px-4 py-3">
+      {choices.length > 0 && (
+        <div className="flex w-full flex-wrap gap-2" role="group" aria-label="Standard sizes">
+          {choices.map((s) => (
+            <Choice
+              key={s}
+              checked={label.trim().toUpperCase() === s}
+              onClick={() => setLabel(label.trim().toUpperCase() === s ? "" : s)}
+            >
+              {s}
+            </Choice>
+          ))}
+        </div>
+      )}
       <input
-        value={label}
+        value={isChoice ? "" : label}
         onChange={(e) => setLabel(e.target.value)}
         onKeyDown={onEnter(() => void add())}
-        placeholder="Size, e.g. XXL"
+        placeholder="Other size"
         maxLength={12}
-        autoFocus
-        aria-label="New size"
+        aria-label="Other size"
         className={cn(fieldClass, "h-10 w-32")}
       />
       <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -362,7 +378,7 @@ export function AddSizeRow({ color }: { color: ColorStock }) {
 
 const DEFAULT_SWATCH = "#888888";
 
-function SwatchInput({
+export function SwatchInput({
   value,
   onChange,
   label,
@@ -464,6 +480,7 @@ export function AddColorForm({
   const [currentHex, setCurrentHex] = useState("#f4f1ea");
   const [name, setName] = useState("");
   const [hex, setHex] = useState(DEFAULT_SWATCH);
+  const [photo, setPhoto] = useState("");
 
   const add = async () => {
     if (needsCurrent && !current.trim()) return void toast.error("Name the current color first");
@@ -477,11 +494,13 @@ export function AddColorForm({
         colorHex: hex,
         sourceColor: needsCurrent ? current.trim() : null,
         sourceColorHex: needsCurrent ? currentHex : null,
+        imageUrl: photo || null,
       });
       await queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY });
       toast.success(`${name.trim()} added. Set its stock to start selling it.`);
       setOpen(false);
       setName("");
+      setPhoto("");
       onAdded(key ?? group.key);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't add the color");
@@ -542,6 +561,9 @@ export function AddColorForm({
             />
             <SwatchInput value={hex} onChange={setHex} label="New color swatch" />
           </span>
+        </Field>
+        <Field label="Photo of the new color (optional)" hint="You can also add it later.">
+          <NewProductPhoto value={photo} onChange={setPhoto} />
         </Field>
       </div>
       <div className="mt-4 flex gap-2">

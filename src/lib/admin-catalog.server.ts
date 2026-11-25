@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import {
   catalogActionSchema,
   colorMetadata,
+  colorsProblem,
   styleSlugFor,
   isManagedProduct,
   itemUpdateParams,
@@ -86,6 +87,44 @@ async function activePricesOf(stripe: CatalogStripe, product: string) {
 }
 
 /** All active managed products (to find an item's colors and the styles in use). */
+/** createProduct with several colors: one Stripe product per color, grouped by `style`. */
+async function createInColors(
+  stripe: CatalogStripe,
+  action: Extract<CatalogAction, { action: "createProduct" }>,
+  colors: NonNullable<Extract<CatalogAction, { action: "createProduct" }>["colors"]>,
+) {
+  const problem = colorsProblem(colors);
+  if (problem) throw new CatalogError(problem);
+  const all = await managedProducts(stripe);
+  const style = styleSlugFor(
+    action.name,
+    all.map((p) => p.metadata?.[STYLE_KEY]).filter((v): v is string => Boolean(v)),
+  );
+  const created: string[] = [];
+  for (const c of colors) {
+    try {
+      const base = productCreateParams({ ...action, imageUrl: c.imageUrl });
+      const product = await stripe.products.create({
+        ...base,
+        metadata: { ...base.metadata, [STYLE_KEY]: style, ...colorMetadata(c.color, c.colorHex) },
+      });
+      for (const size of c.sizes) {
+        await stripe.prices.create(sizePriceParams(product.id, size));
+      }
+      created.push(c.color);
+    } catch (error) {
+      if (!created.length) throw error;
+      console.error("createProduct color failed", error);
+      const left = colors.slice(created.length).map((x) => x.color);
+      throw new CatalogError(
+        `Created ${created.join(", ")}, but ${left.join(", ")} failed. Open the product and use Add color for the rest.`,
+        502,
+      );
+    }
+  }
+  return { key: style };
+}
+
 async function managedProducts(stripe: CatalogStripe) {
   const all = await stripe.products
     .list({ active: true, limit: 100 })
@@ -118,6 +157,7 @@ export async function applyCatalogAction(
     case "createProduct": {
       const problem = sizesProblem(action.sizes);
       if (problem) throw new CatalogError(problem);
+      if (action.colors?.length) return createInColors(stripe, action, action.colors);
       const product = await stripe.products.create(productCreateParams(action));
       for (const size of action.sizes) {
         await stripe.prices.create(sizePriceParams(product.id, size));
@@ -229,6 +269,7 @@ export async function applyCatalogAction(
         name: source.name,
         ...(source.description ? { description: source.description } : {}),
         ...(taxCode ? { tax_code: taxCode } : {}),
+        ...(action.imageUrl ? { images: [action.imageUrl] } : {}),
         metadata: {
           [SHOP_FLAG_KEY]: source.metadata?.[SHOP_FLAG_KEY] ?? "false",
           ...(source.metadata?.["sort"] ? { sort: source.metadata["sort"] } : {}),

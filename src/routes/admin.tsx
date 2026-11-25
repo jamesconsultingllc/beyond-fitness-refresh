@@ -20,7 +20,10 @@ export const Route = createFileRoute("/admin")({
   component: AdminLayout,
 });
 
-const tabs = [{ to: "/admin/inventory", label: "Inventory" }] as const;
+const tabs = [
+  { to: "/admin/inventory", label: "Inventory" },
+  { to: "/admin/orders", label: "Orders" },
+] as const;
 
 function AdminLayout() {
   // Same query the Inventory page uses; here only for the signed-in email.
@@ -45,8 +48,17 @@ function AdminLayout() {
         </div>
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
           {data?.user && <span>{data.user}</span>}
-          {/* Cloudflare Access sign-out endpoint (served at the edge, not by the app). */}
-          <a href="/cdn-cgi/access/logout" className="btn-outline !px-3 !py-2 text-sm">
+          {/* Cloudflare Access sign-out endpoint (served at the edge, not by the app);
+              returnTo sends the user to the shop's home page instead of Access's "logged out" page. */}
+          <a
+            href="/cdn-cgi/access/logout"
+            onClick={(e) => {
+              e.preventDefault();
+              const home = `${window.location.origin}/`;
+              window.location.assign(`/cdn-cgi/access/logout?returnTo=${encodeURIComponent(home)}`);
+            }}
+            className="btn-outline !px-3 !py-2 text-sm"
+          >
             <LogOut className="size-4" aria-hidden="true" /> Sign out
           </a>
         </div>

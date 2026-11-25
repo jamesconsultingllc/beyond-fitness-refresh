@@ -51,7 +51,7 @@ function NewProductPage() {
   const [picking, setPicking] = useState(false);
   const [photo, setPhoto] = useState("");
   const [colors, setColors] = useState<ColorDraft[]>([]);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(true);
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -490,7 +490,7 @@ function NewProductPage() {
           <span>
             <span className="font-semibold">Show in the shop now</span>
             <span className="block text-sm text-muted-foreground">
-              Leave off to set it up first; you can show it later from its page.
+              Turn off to set it up first; you can show it later from its page.
             </span>
           </span>
         </label>

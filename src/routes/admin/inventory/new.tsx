@@ -80,9 +80,10 @@ function NewProductPage() {
       : null;
   const sizeErrors = sizes.map((s) => {
     const p = priceOf(s);
-    if (s.price.trim() && (p === undefined || p < 50)) return "Price must be $0.50 or more";
-    if (parseStockInput(s.stock) === undefined) return "Stock must be a whole number";
-    return null;
+    return {
+      price: s.price.trim() && (p === undefined || p < 50) ? "Price must be $0.50 or more" : null,
+      stock: parseStockInput(s.stock) === undefined ? "Stock must be a whole number" : null,
+    };
   });
   const sizesError = sized && sizes.length === 0 ? "Add at least one size" : null;
   const photoError =
@@ -97,7 +98,7 @@ function NewProductPage() {
     !sizesError &&
     !photoError &&
     !stockError &&
-    sizeErrors.every((e) => !e);
+    sizeErrors.every((e) => !e.price && !e.stock);
 
   async function submit() {
     setSubmitted(true);
@@ -305,11 +306,9 @@ function NewProductPage() {
                         onChange={(e) => updateSize(i, { price: e.target.value })}
                         placeholder={defaultPrice !== undefined ? centsToInput(defaultPrice) : "—"}
                         aria-label={`Price for size ${s.label}`}
-                        aria-invalid={
-                          submitted && Boolean(s.price.trim() && (parseDollars(s.price) ?? 0) < 50)
-                        }
+                        aria-invalid={Boolean(show(sizeErrors[i]!.price))}
                         aria-describedby={
-                          submitted && sizeErrors[i] ? `${ids.custom}-${i}-error` : undefined
+                          show(sizeErrors[i]!.price) ? `${ids.custom}-${i}-price-error` : undefined
                         }
                         className={cn(fieldClass, "h-10 w-20")}
                       />
@@ -322,9 +321,9 @@ function NewProductPage() {
                         onChange={(e) => updateSize(i, { stock: e.target.value })}
                         placeholder="∞"
                         aria-label={`In stock for size ${s.label}`}
-                        aria-invalid={submitted && parseStockInput(s.stock) === undefined}
+                        aria-invalid={Boolean(show(sizeErrors[i]!.stock))}
                         aria-describedby={
-                          submitted && sizeErrors[i] ? `${ids.custom}-${i}-error` : undefined
+                          show(sizeErrors[i]!.stock) ? `${ids.custom}-${i}-stock-error` : undefined
                         }
                         className={cn(fieldClass, "h-10 w-20 text-right")}
                       />
@@ -337,13 +336,22 @@ function NewProductPage() {
                     >
                       <X className="size-4" aria-hidden="true" />
                     </button>
-                    {submitted && sizeErrors[i] && (
+                    {show(sizeErrors[i]!.price) && (
                       <p
-                        id={`${ids.custom}-${i}-error`}
+                        id={`${ids.custom}-${i}-price-error`}
                         role="alert"
                         className="w-full text-sm text-destructive"
                       >
-                        {sizeErrors[i]}
+                        {sizeErrors[i]!.price}
+                      </p>
+                    )}
+                    {show(sizeErrors[i]!.stock) && (
+                      <p
+                        id={`${ids.custom}-${i}-stock-error`}
+                        role="alert"
+                        className="w-full text-sm text-destructive"
+                      >
+                        {sizeErrors[i]!.stock}
                       </p>
                     )}
                   </li>

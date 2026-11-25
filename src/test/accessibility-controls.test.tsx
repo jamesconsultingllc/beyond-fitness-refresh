@@ -218,4 +218,44 @@ describe("Accessible selection controls", () => {
       "You can give a size its own price below. Enter a price of $0.50 or more",
     );
   });
+
+  it("describes size price and stock errors independently", () => {
+    const Page = NewProductRoute.options.component!;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Page />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Training Tee" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "S" }));
+    fireEvent.click(screen.getByRole("button", { name: "M" }));
+    const price = screen.getByRole("textbox", { name: "Price for size S" });
+    const stock = screen.getByRole("textbox", { name: "In stock for size S" });
+    const otherPrice = screen.getByRole("textbox", { name: "Price for size M" });
+    const otherStock = screen.getByRole("textbox", { name: "In stock for size M" });
+    fireEvent.change(price, { target: { value: "0.10" } });
+    fireEvent.change(stock, { target: { value: "-1" } });
+    fireEvent.change(otherPrice, { target: { value: "1.00" } });
+    fireEvent.change(otherStock, { target: { value: "-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create product" }));
+
+    expect(price).toHaveAttribute("aria-invalid", "true");
+    expect(price).toHaveAccessibleDescription("Price must be $0.50 or more");
+    expect(stock).toHaveAttribute("aria-invalid", "true");
+    expect(stock).toHaveAccessibleDescription("Stock must be a whole number");
+    expect(otherPrice).toHaveAttribute("aria-invalid", "false");
+    expect(otherPrice).not.toHaveAttribute("aria-describedby");
+    expect(otherStock).toHaveAccessibleDescription("Stock must be a whole number");
+
+    fireEvent.change(stock, { target: { value: "2" } });
+    expect(stock).toHaveAttribute("aria-invalid", "false");
+    expect(stock).not.toHaveAttribute("aria-describedby");
+    expect(price).toHaveAccessibleDescription("Price must be $0.50 or more");
+    fireEvent.change(price, { target: { value: "1.00" } });
+    expect(price).toHaveAttribute("aria-invalid", "false");
+    expect(price).not.toHaveAttribute("aria-describedby");
+    expect(otherStock).toHaveAccessibleDescription("Stock must be a whole number");
+  });
 });

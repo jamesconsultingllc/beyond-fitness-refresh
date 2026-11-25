@@ -94,7 +94,23 @@ Local `bun run dev`: there's no Access in front of it, so set `ADMIN_LOCAL_BYPAS
 5. **Stop tracking** on a size → "Not tracked", unlimited in the shop.
 6. **Sign out** (top right) → `/admin` asks you to sign in again.
 
+## Done after milestone 2: colors and product pages
+
+- Colors: products sharing metadata `style` are one item (`color`, `color_hex`); the shop
+  shows one card with color swatches, labels everywhere include the color.
+- Inventory is now a list with one row per item (sizes per color at a glance, status) and a
+  details page per item (`/admin/inventory/<style or product id>`) with every color's sizes,
+  "Set all sizes to", and one Save for the page.
+
+Test: `/shop` shows one BPF Training Tee card with White and Black swatches; switching color
+changes the sizes and sold-out states; adding Black M puts "BPF Training Tee – Black (M)" in the
+cart. In the admin, the tee is one row; its page has both colors; "Set all sizes to" + Save
+updates them.
+
 ## Coming in milestone 3
+
+- "Add another color" (copies the item's name, description, price and sizes as a new color)
+  and a "Style" choice on each product's page, so `style` / `color` never have to be typed.
 
 - Stripe key permission **Products: Write**.
 

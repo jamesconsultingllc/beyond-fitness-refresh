@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
 import {
   defaultFilter,
+  filterGroups,
+  groupInventory,
+  groupStatusText,
   filterRows,
   parseStockInput,
   pendingChanges,
@@ -24,6 +27,10 @@ const row = (
   inStock,
   total: inStock,
   status,
+  style: null,
+  color: null,
+  colorHex: null,
+  image: null,
 });
 
 const rows = [
@@ -97,5 +104,58 @@ describe("defaultFilter", () => {
   it("opens on Needs attention only when something needs it", () => {
     expect(defaultFilter(rows)).toBe("attention");
     expect(defaultFilter(rows.filter((r) => r.status === "available"))).toBe("all");
+  });
+});
+
+describe("item grouping", () => {
+  const colored = (
+    priceId: string,
+    productId: string,
+    color: string,
+    size: string,
+    n: number | null,
+    status: InventoryRow["status"],
+  ) => ({
+    ...row(priceId, "BPF Training Tee", size, n, status),
+    productId,
+    style: "bpf-training-tee",
+    color,
+  });
+  const all: InventoryRow[] = [
+    row("p_bands", "Resistance Band Set", null, 8, "available"),
+    colored("w_s", "prod_w", "White", "S", 4, "available"),
+    colored("w_m", "prod_w", "White", "M", 0, "sold_out"),
+    colored("b_s", "prod_b", "Black", "S", 2, "low"),
+    row("p_shaker", "BPF Shaker Bottle", null, null, "untracked"),
+  ];
+  const groups = groupInventory(all);
+
+  it("puts a style's colors in one item and counts its sizes", () => {
+    const tee = groups.find((g) => g.key === "bpf-training-tee")!;
+    expect(tee.colors.map((c) => [c.color, c.rows.map((r) => r.variant)])).toEqual([
+      ["White", ["S", "M"]],
+      ["Black", ["S"]],
+    ]);
+    expect(tee).toMatchObject({ low: 1, soldOut: 1, untracked: 0 });
+    expect(groups.map((g) => g.key)).toEqual([
+      "prod_Resistance Band Set",
+      "bpf-training-tee",
+      "prod_BPF Shaker Bottle",
+    ]);
+  });
+
+  it("filters and searches items, including by color", () => {
+    const keys = (filter: Parameters<typeof filterGroups>[1]["filter"], query = "") =>
+      filterGroups(groups, { filter, query }).map((g) => g.key);
+    expect(keys("attention")).toEqual(["bpf-training-tee"]);
+    expect(keys("untracked")).toEqual(["prod_BPF Shaker Bottle"]);
+    expect(keys("all", "black")).toEqual(["bpf-training-tee"]);
+    expect(keys("all", "band set")).toEqual(["prod_Resistance Band Set"]);
+  });
+
+  it("summarizes an item's status", () => {
+    expect(groupStatusText(groups[1]!)).toBe("1 size sold out · 1 low");
+    expect(groupStatusText(groups[0]!)).toBe("In stock");
+    expect(groupStatusText(groups[2]!)).toBe("Not tracked");
   });
 });

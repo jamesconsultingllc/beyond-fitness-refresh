@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildCatalog, catalogPriceIds } from "@/lib/catalog-core";
+import {
+  buildCatalog,
+  catalogPriceIds,
+  groupByStyle,
+  normalizeHex,
+  productLabel,
+} from "@/lib/catalog-core";
 
 type P = Parameters<typeof buildCatalog>[0][number];
 type Pr = Parameters<typeof buildCatalog>[1][number];
@@ -136,5 +142,45 @@ describe("buildCatalog", () => {
       ],
     );
     expect([...catalogPriceIds(catalog)].sort()).toEqual(["p_m", "p_s", "p_shaker"]);
+  });
+});
+
+describe("styles and colors", () => {
+  const tee = (id: string, color: string, hex?: string) =>
+    product(id, {
+      name: "BPF Training Tee",
+      metadata: {
+        shop: "true",
+        style: "bpf-training-tee",
+        color,
+        ...(hex ? { color_hex: hex } : {}),
+      },
+    });
+
+  it("reads style, color and a normalized swatch hex", () => {
+    const [white] = buildCatalog([tee("prod_w", " White ", "FFF")], [price("p_w", "prod_w")]);
+    expect(white).toMatchObject({ style: "bpf-training-tee", color: "White", colorHex: "#fff" });
+    expect(normalizeHex("#1A2b3C")).toBe("#1a2b3c");
+    expect(normalizeHex("red")).toBeUndefined();
+    expect(normalizeHex("#12345")).toBeUndefined();
+  });
+
+  it("groups colors of a style into one shop item, in catalog order", () => {
+    const catalog = buildCatalog(
+      [tee("prod_w", "White"), product("prod_shaker", { name: "Shaker" }), tee("prod_b", "Black")],
+      [price("p_w", "prod_w"), price("p_s", "prod_shaker"), price("p_b", "prod_b")],
+    );
+    const styles = groupByStyle(catalog);
+    expect(styles.map((s) => [s.key, s.name, s.products.map((p) => p.color ?? "-")])).toEqual([
+      ["bpf-training-tee", "BPF Training Tee", ["White", "Black"]],
+      ["prod_shaker", "Shaker", ["-"]],
+    ]);
+  });
+
+  it("labels colored products with their color", () => {
+    expect(productLabel({ name: "BPF Training Tee", color: "White" })).toBe(
+      "BPF Training Tee – White",
+    );
+    expect(productLabel({ name: "Shaker" })).toBe("Shaker");
   });
 });

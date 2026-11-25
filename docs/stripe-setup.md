@@ -199,6 +199,21 @@ Stripe mobile app). Changes show in the shop within about a minute.
    `st_remaining_stock_quantity` (see [Stock tracking](#stock-tracking-and-alerts)).
    `stock.sh` finds prices by lookup key, so give new prices one (Price → Lookup key).
 
+**Colors** (one shop card with color swatches): each color is its **own product** with its own
+photos, sizes and stock. Give every color of an item the same product metadata:
+
+| Metadata    | Example            | Meaning                                                                               |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------- |
+| `style`     | `bpf-training-tee` | Groups the colors into one item (same value on each color; letters, numbers, dashes)  |
+| `color`     | `White`            | The color's name, shown on the swatch and in the cart, order summary and stock alerts |
+| `color_hex` | `#f4f1ea`          | Optional swatch color; without it the swatch shows the color name as text             |
+
+Name every color product the item's name **without** the color (`BPF Training Tee`); the color
+is added from `color`. Colors appear in the order they were created unless `sort` says
+otherwise. The admin Inventory list shows the item as one row; its details page has every
+color's sizes. (Milestone 3 adds "Add another color" in the admin so this metadata never has to
+be typed by hand.) `scripts/stripe-setup.sh` seeds the tee in White and Black this way.
+
 **Change** a name, description or photo: edit the product. **Change a price**: Stripe prices
 can't be edited, so add a new price (same `variant` metadata) and archive the old one.
 **Hide** a product: remove `shop=true` or archive the product. **Retire** a size: archive its

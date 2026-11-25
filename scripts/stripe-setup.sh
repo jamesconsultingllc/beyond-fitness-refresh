@@ -37,11 +37,14 @@ fail() { echo "error: $*" >&2; exit 1; }
 # ---------------------------------------------------------------- seed catalog
 # The shop reads its catalog from Stripe (products with metadata shop=true). These rows seed
 # a new account; afterwards manage products in the Stripe Dashboard / the admin.
-# site_id|name|description|tax_code|sort
+# site_id|name|description|tax_code|sort|style|color|color_hex
+# Colors of one item are separate products sharing `style` (one shop card with swatches);
+# `name` is the item's name without the color. Leave style/color/color_hex empty otherwise.
 PRODUCTS=(
-  "bpf-tee|BPF Training Tee|Soft, breathable performance tee with the Beyond Physical Fitness logo.|txcd_30011000|1"
-  "bpf-shaker|BPF Shaker Bottle|24 oz leak-proof shaker for protein and pre-workout on the go.|txcd_99999999|2"
-  "resistance-bands|Resistance Band Set|Five-level band set for warm-ups, mobility and at-home strength work.|txcd_99999999|3"
+  "bpf-tee|BPF Training Tee|Soft, breathable performance tee with the Beyond Physical Fitness logo.|txcd_30011000|1|bpf-training-tee|White|#f4f1ea"
+  "bpf-tee-black|BPF Training Tee|Soft, breathable performance tee with the Beyond Physical Fitness logo.|txcd_30011000|1|bpf-training-tee|Black|#1c1c1c"
+  "bpf-shaker|BPF Shaker Bottle|24 oz leak-proof shaker for protein and pre-workout on the go.|txcd_99999999|2|||"
+  "resistance-bands|Resistance Band Set|Five-level band set for warm-ups, mobility and at-home strength work.|txcd_99999999|3|||"
 )
 # product site_id|lookup_key|unit_amount (cents)|variant label (optional)
 PRICES=(
@@ -49,6 +52,10 @@ PRICES=(
   "bpf-tee|bpf-tee-m|2500|M"
   "bpf-tee|bpf-tee-l|2500|L"
   "bpf-tee|bpf-tee-xl|2500|XL"
+  "bpf-tee-black|bpf-tee-black-s|2500|S"
+  "bpf-tee-black|bpf-tee-black-m|2500|M"
+  "bpf-tee-black|bpf-tee-black-l|2500|L"
+  "bpf-tee-black|bpf-tee-black-xl|2500|XL"
   "bpf-shaker|bpf-shaker|1500|"
   "resistance-bands|resistance-bands|3000|"
 )
@@ -68,16 +75,19 @@ echo "Account: $(echo "$who" | json 'd.display_name + " (" + d.account_id + ", "
 # ---------------------------------------------------------------- products
 declare -A PRODUCT_ID
 for row in "${PRODUCTS[@]}"; do
-  IFS='|' read -r sid name desc tax sort <<<"$row"
+  IFS='|' read -r sid name desc tax sort style color hex <<<"$row"
+  # Empty values clear the key, so an item can be taken out of a style.
+  meta=(-d "metadata[shop]=true" -d "metadata[sort]=$sort" -d "metadata[style]=$style"
+    -d "metadata[color]=$color" -d "metadata[color_hex]=$hex")
   id=$(s products search --query "metadata['site_id']:'$sid'" | json 'd.data[0]?.id')
   if [[ -z "$id" ]]; then
     id=$(s products create --name "$name" -d "description=$desc" -d "tax_code=$tax" \
-      -d "metadata[site_id]=$sid" -d "metadata[shop]=true" -d "metadata[sort]=$sort" | json 'd.id')
+      -d "metadata[site_id]=$sid" "${meta[@]}" | json 'd.id')
     echo "created product $sid -> $id"
   else
     # Keep it listed in the shop (metadata only; name/description/photos are left as edited).
-    s products update "$id" -d "metadata[shop]=true" -d "metadata[sort]=$sort" | json 'd.id' >/dev/null
-    echo "found   product $sid -> $id (shop=true, sort=$sort)"
+    s products update "$id" "${meta[@]}" | json 'd.id' >/dev/null
+    echo "found   product $sid -> $id (shop=true, sort=$sort${color:+, $color})"
   fi
   [[ -n "$id" ]] || fail "could not create product $sid"
   PRODUCT_ID[$sid]=$id

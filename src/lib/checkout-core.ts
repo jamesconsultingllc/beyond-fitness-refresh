@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import type Stripe from "stripe";
-import type { Product } from "./catalog-core";
+import { productLabel, type Product } from "./catalog-core";
 import { MAX_QTY_PER_LINE } from "./site";
 
 export type CheckoutLine = { priceId: string; quantity: number };
@@ -50,9 +50,10 @@ type CatalogEntry = { name: string; variant: string | null; soldOut: boolean };
 export function indexCatalog(catalog: readonly Product[]) {
   const index = new Map<string, CatalogEntry>();
   for (const p of catalog) {
-    if (p.priceId) index.set(p.priceId, { name: p.name, variant: null, soldOut: !!p.soldOut });
+    const name = productLabel(p);
+    if (p.priceId) index.set(p.priceId, { name, variant: null, soldOut: !!p.soldOut });
     for (const v of p.variants ?? []) {
-      index.set(v.priceId, { name: p.name, variant: v.label, soldOut: !!(p.soldOut || v.soldOut) });
+      index.set(v.priceId, { name, variant: v.label, soldOut: !!(p.soldOut || v.soldOut) });
     }
   }
   return index;

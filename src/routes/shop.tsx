@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ExternalLink, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { PageHero } from "@/components/PageHero";
@@ -8,6 +8,8 @@ import { QuantityStepper } from "@/components/QuantityStepper";
 import { useCart } from "@/lib/cart";
 import { formatMoney } from "@/lib/checkout";
 import { catalogQuery, useCatalog, type Product } from "@/lib/catalog";
+import { groupByStyle, productLabel, type ShopStyle } from "@/lib/catalog-core";
+import { cn } from "@/lib/utils";
 import { site } from "@/lib/site";
 
 export const Route = createFileRoute("/shop")({
@@ -98,16 +100,91 @@ function Products() {
   }
   return (
     <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-      {data.map((p) => (
-        <li key={p.id}>
-          <ProductCard product={p} />
+      {groupByStyle(data).map((style) => (
+        <li key={style.key}>
+          <StyleCard style={style} />
         </li>
       ))}
     </ul>
   );
 }
 
-function ProductCard({ product }: { product: Product }) {
+/** One shop card per style: picks a color, then shows that color's sizes. */
+function StyleCard({ style }: { style: ShopStyle }) {
+  const first = style.products.find((p) => !p.soldOut) ?? style.products[0]!;
+  const [productId, setProductId] = useState(first.id);
+  const product = style.products.find((p) => p.id === productId) ?? first;
+  const picker =
+    style.products.length > 1 ? (
+      <ColorPicker style={style} selected={product.id} onSelect={setProductId} />
+    ) : null;
+  // key: a new color starts fresh (its own first available size, qty 1).
+  return <ProductCard key={product.id} product={product} colorPicker={picker} />;
+}
+
+function ColorPicker({
+  style,
+  selected,
+  onSelect,
+}: {
+  style: ShopStyle;
+  selected: string;
+  onSelect: (productId: string) => void;
+}) {
+  const current = style.products.find((p) => p.id === selected);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="text-sm font-semibold">
+        Color
+        {current?.color ? (
+          <span className="font-normal text-muted-foreground">: {current.color}</span>
+        ) : null}
+      </p>
+      <div role="radiogroup" aria-label={`${style.name} color`} className="flex flex-wrap gap-2">
+        {style.products.map((p, i) => {
+          const name = p.color ?? `Option ${i + 1}`;
+          const active = p.id === selected;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={p.soldOut ? `${name} (sold out)` : name}
+              title={p.soldOut ? `${name} (sold out)` : name}
+              onClick={() => onSelect(p.id)}
+              className={cn(
+                "relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                active ? "border-copper" : "border-border hover:border-muted-foreground",
+                p.soldOut && "opacity-50",
+              )}
+            >
+              {p.colorHex ? (
+                <span
+                  aria-hidden="true"
+                  className="size-7 rounded-full border border-foreground/40"
+                  style={{ backgroundColor: p.colorHex }}
+                />
+              ) : (
+                <span aria-hidden="true" className="px-3 text-sm font-semibold">
+                  {name}
+                </span>
+              )}
+              {p.soldOut && (
+                <span
+                  aria-hidden="true"
+                  className="absolute h-0.5 w-9 rotate-45 rounded bg-muted-foreground"
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ProductCard({ product, colorPicker }: { product: Product; colorPicker?: ReactNode }) {
   const { add, setOpen } = useCart();
   const selectId = useId();
   const firstAvailable = product.variants?.find((v) => !v.soldOut) ?? product.variants?.[0];
@@ -119,7 +196,7 @@ function ProductCard({ product }: { product: Product }) {
     product.soldOut ||
     (product.variants?.length ? product.variants.every((v) => v.soldOut) : false);
   const soldOut = allSoldOut || Boolean(variant?.soldOut);
-  const label = variant ? `${product.name}, size ${variant.label}` : product.name;
+  const label = variant ? `${productLabel(product)}, size ${variant.label}` : productLabel(product);
 
   function addToCart() {
     add({ productId: product.id, priceId, variantLabel: variant?.label, quantity: qty });
@@ -132,7 +209,11 @@ function ProductCard({ product }: { product: Product }) {
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
       <div className="relative">
-        <ProductImage src={product.image} alt={product.name} className="aspect-square w-full" />
+        <ProductImage
+          src={product.image}
+          alt={productLabel(product)}
+          className="aspect-square w-full"
+        />
         {allSoldOut && (
           <span className="absolute left-4 top-4 rounded-full bg-foreground px-3 py-1 text-xs font-bold uppercase text-background">
             Sold out
@@ -148,6 +229,7 @@ function ProductCard({ product }: { product: Product }) {
           <p className="mt-2 text-muted-foreground">{product.description}</p>
         </div>
         <div className="mt-auto flex flex-col gap-4">
+          {colorPicker}
           {product.variants?.length ? (
             <div className="flex flex-col gap-1.5">
               <label htmlFor={selectId} className="text-sm font-semibold">

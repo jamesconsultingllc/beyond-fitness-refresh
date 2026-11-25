@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import type Stripe from "stripe";
-import { SHOP_FLAG_KEY } from "./catalog-core";
+import { COLOR_HEX_KEY, COLOR_KEY, SHOP_FLAG_KEY, STYLE_KEY, normalizeHex } from "./catalog-core";
 import { inventoryConfig } from "./site";
 
 const REMAINING = "st_remaining_stock_quantity";
@@ -25,9 +25,17 @@ export type InventoryRow = {
   inStock: number | null;
   total: number | null;
   status: StockStatus;
+  /** Style slug shared by an item's colors (metadata `style`), if any. */
+  style: string | null;
+  /** Color name (metadata `color`), if any. */
+  color: string | null;
+  colorHex: string | null;
+  /** The product's first photo. */
+  image: string | null;
 };
 
-type ProductLike = Pick<Stripe.Product, "id" | "active" | "name" | "metadata">;
+type ProductLike = Pick<Stripe.Product, "id" | "active" | "name" | "metadata"> &
+  Partial<Pick<Stripe.Product, "images">>;
 type PriceLike = Pick<
   Stripe.Price,
   "id" | "active" | "product" | "unit_amount" | "currency" | "type" | "nickname" | "metadata"
@@ -74,6 +82,10 @@ export function buildInventoryRows(products: ProductLike[], prices: PriceLike[])
     rows.push({
       productId,
       productName: product.name,
+      style: product.metadata?.[STYLE_KEY]?.trim() || null,
+      color: product.metadata?.[COLOR_KEY]?.trim() || null,
+      colorHex: normalizeHex(product.metadata?.[COLOR_HEX_KEY]) ?? null,
+      image: product.images?.[0] ?? null,
       priceId: price.id,
       variant,
       price: price.unit_amount,
@@ -86,6 +98,7 @@ export function buildInventoryRows(products: ProductLike[], prices: PriceLike[])
   return rows.sort(
     (a, b) =>
       a.productName.localeCompare(b.productName) ||
+      (a.color ?? "").localeCompare(b.color ?? "") ||
       sizeRank(a.variant) - sizeRank(b.variant) ||
       (a.variant ?? "").localeCompare(b.variant ?? ""),
   );

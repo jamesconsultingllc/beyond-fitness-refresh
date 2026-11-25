@@ -12,6 +12,7 @@ import {
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { ProductImage } from "@/components/ProductImage";
 import { useCart } from "@/lib/cart";
+import { productLabel } from "@/lib/catalog-core";
 import { formatMoney, startCheckout } from "@/lib/checkout";
 
 /** Header button that opens the cart. Shows the item count once the cart has loaded. */
@@ -87,8 +88,8 @@ export function CartDrawer() {
                   const r = resolve(line);
                   if (!r) return null;
                   const label = r.variant
-                    ? `${r.product.name}, size ${r.variant.label}`
-                    : r.product.name;
+                    ? `${productLabel(r.product)}, size ${r.variant.label}`
+                    : productLabel(r.product);
                   return (
                     <li key={line.priceId} className="flex gap-4 py-5">
                       <ProductImage
@@ -100,6 +101,9 @@ export function CartDrawer() {
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <p className="font-semibold">{r.product.name}</p>
+                            {r.product.color && (
+                              <p className="text-sm text-muted-foreground">{r.product.color}</p>
+                            )}
                             {r.variant && (
                               <p className="text-sm text-muted-foreground">
                                 Size {r.variant.label}

@@ -2,6 +2,8 @@
 import type Stripe from "stripe";
 import {
   catalogActionSchema,
+  colorMetadata,
+  styleSlugFor,
   isManagedProduct,
   itemUpdateParams,
   productCreateParams,
@@ -13,7 +15,7 @@ import {
 import { requireAdmin } from "./admin-auth.server";
 import { adminStripeErrorMessage } from "./admin-inventory.server";
 import { invalidateCatalog } from "./catalog.server";
-import { STYLE_KEY } from "./catalog-core";
+import { COLOR_KEY, SHOP_FLAG_KEY, STYLE_KEY } from "./catalog-core";
 import { getStripe, isMissingResource } from "./stripe.server";
 
 export type CatalogStripe = {
@@ -81,6 +83,31 @@ async function activePricesOf(stripe: CatalogStripe, product: string) {
   return stripe.prices
     .list({ product, active: true, limit: 100 })
     .autoPagingToArray({ limit: 200 });
+}
+
+/** All active managed products (to find an item's colors and the styles in use). */
+async function managedProducts(stripe: CatalogStripe) {
+  const all = await stripe.products
+    .list({ active: true, limit: 100 })
+    .autoPagingToArray({ limit: 1000 });
+  return all.filter(isManagedProduct);
+}
+
+const sameColor = (a: string | undefined, b: string) =>
+  (a ?? "").trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Sizes to copy to a new color: active prices plus sold-out (archived at stock 0) ones. */
+async function sizesToCopy(stripe: CatalogStripe, product: string) {
+  const prices = await stripe.prices
+    .list({ product, limit: 100 })
+    .autoPagingToArray({ limit: 200 });
+  return prices.filter(
+    (p) =>
+      p.type === "one_time" &&
+      p.currency === "usd" &&
+      p.unit_amount !== null &&
+      (p.active || p.metadata?.["st_remaining_stock_quantity"] === "0"),
+  );
 }
 
 export async function applyCatalogAction(
@@ -162,6 +189,114 @@ export async function applyCatalogAction(
       await stripe.prices.update(price.id, {
         metadata: { st_remaining_stock_quantity: "", st_total_stock_quantity: "" },
       });
+      return { ok: true };
+    }
+
+    case "addColor": {
+      const source = await managedProduct(stripe, action.sourceProductId);
+      const all = await managedProducts(stripe);
+      let style = source.metadata?.[STYLE_KEY]?.trim() || null;
+      if (!style) {
+        // First extra color: the existing product becomes the item's first color.
+        if (!action.sourceColor && !source.metadata?.[COLOR_KEY]) {
+          throw new CatalogError("Name the current color first (for example White).");
+        }
+        style = styleSlugFor(
+          source.name,
+          all.map((p) => p.metadata?.[STYLE_KEY]).filter((v): v is string => Boolean(v)),
+        );
+        await stripe.products.update(source.id, {
+          metadata: {
+            [STYLE_KEY]: style,
+            ...(action.sourceColor ? colorMetadata(action.sourceColor, action.sourceColorHex) : {}),
+          },
+        });
+      }
+      const siblings = all.filter((p) => p.metadata?.[STYLE_KEY] === style || p.id === source.id);
+      const sourceColor = action.sourceColor ?? source.metadata?.[COLOR_KEY];
+      if (
+        siblings.some(
+          (p) => p.id !== source.id && sameColor(p.metadata?.[COLOR_KEY], action.color),
+        ) ||
+        sameColor(sourceColor, action.color)
+      ) {
+        throw new CatalogError(`This product already has ${action.color}.`);
+      }
+      const sizes = await sizesToCopy(stripe, source.id);
+      if (!sizes.length) throw new CatalogError("This product has no sizes to copy.");
+      const taxCode = typeof source.tax_code === "string" ? source.tax_code : source.tax_code?.id;
+      const product = await stripe.products.create({
+        name: source.name,
+        ...(source.description ? { description: source.description } : {}),
+        ...(taxCode ? { tax_code: taxCode } : {}),
+        metadata: {
+          [SHOP_FLAG_KEY]: source.metadata?.[SHOP_FLAG_KEY] ?? "false",
+          ...(source.metadata?.["sort"] ? { sort: source.metadata["sort"] } : {}),
+          [STYLE_KEY]: style,
+          ...colorMetadata(action.color, action.colorHex),
+        },
+      });
+      // Stock starts at 0 (sold out) so nothing sells before it's counted.
+      for (const p of sizes) {
+        const label = p.metadata?.["variant"] || p.nickname || null;
+        await stripe.prices.create(
+          sizePriceParams(product.id, { label, price: p.unit_amount!, inStock: 0 }),
+        );
+      }
+      return { key: style };
+    }
+
+    case "updateColor": {
+      const product = await managedProduct(stripe, action.productId);
+      const style = product.metadata?.[STYLE_KEY];
+      if (style) {
+        const siblings = (await managedProducts(stripe)).filter(
+          (p) => p.metadata?.[STYLE_KEY] === style && p.id !== product.id,
+        );
+        if (siblings.some((p) => sameColor(p.metadata?.[COLOR_KEY], action.color))) {
+          throw new CatalogError(`This product already has ${action.color}.`);
+        }
+      }
+      await stripe.products.update(product.id, {
+        metadata: colorMetadata(action.color, action.colorHex),
+      });
+      return { ok: true };
+    }
+
+    case "moveColor": {
+      const product = await managedProduct(stripe, action.productId);
+      if (action.toStyle === null) {
+        await stripe.products.update(product.id, { metadata: { [STYLE_KEY]: "" } });
+        return { key: product.id };
+      }
+      if (product.metadata?.[STYLE_KEY] === action.toStyle) return { key: action.toStyle };
+      const color = product.metadata?.[COLOR_KEY];
+      if (!color) throw new CatalogError("Give this product a color name before moving it.");
+      const target = (await managedProducts(stripe)).filter(
+        (p) => p.metadata?.[STYLE_KEY] === action.toStyle && p.id !== product.id,
+      );
+      if (!target.length) throw new CatalogError("That item no longer exists.", 404);
+      if (target.some((p) => sameColor(p.metadata?.[COLOR_KEY], color))) {
+        throw new CatalogError(`That item already has ${color}.`);
+      }
+      // Take on the item's name and description so labels match its other colors.
+      await stripe.products.update(product.id, {
+        name: target[0]!.name,
+        description: target[0]!.description ?? "",
+        metadata: { [STYLE_KEY]: action.toStyle },
+      });
+      return { key: action.toStyle };
+    }
+
+    case "archiveProduct": {
+      await managedProduct(stripe, action.productId);
+      await stripe.products.update(action.productId, { active: false });
+      return { ok: true };
+    }
+
+    case "archiveItem": {
+      const products = await itemProducts(stripe, action.key);
+      for (const p of products) await stripe.products.update(p.id, { active: false });
       return { ok: true };
     }
   }

@@ -126,12 +126,22 @@ Test (Preview): create a product with sizes, hidden → not in the shop; show it
 change a size's price → shop and checkout charge the new price; add and retire a size; set a
 photo link → shop card shows it.
 
-## Coming in milestone 3b
+## Milestone 3b (done): colors and archiving in the admin
 
-- "Add another color" (copies the item's name, description, price and sizes as a new color)
-  and a "Style" choice on each product's page, so `style` / `color` never have to be typed.
+- **Add another color** (item page): copies name, description, tax code, sizes and prices into
+  a new color product with the same `style`; the new color's stock starts at **0** (sold out)
+  until it's set. On a product without colors it also asks for the current color, then turns
+  it into an item (style slug from the name, made unique).
+- **Edit color** (pencil next to a color): rename and pick a swatch; duplicates are refused.
+- **Move to**: put a color into another item (it takes that item's name and description) or
+  split it off as its own product.
+- **Archive this color** / **Archive product** (whole item), with confirmations. Archived
+  products leave the shop and the admin; past orders keep working.
 
-- Stripe key permission **Products: Write**.
+Test (Preview): on the shaker, Add another color → name the current one and the new one →
+page shows both, the shop card shows two swatches with the new one sold out → set its stock →
+buyable. Rename a color and change its swatch → shop updates. Move a color to its own product
+→ two cards in the shop. Archive a color, then a product.
 
 ## Open setup from earlier work (not blocking milestone 1)
 

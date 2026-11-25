@@ -183,8 +183,8 @@ Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPIN
 ## Managing products
 
 Products are created and edited in the **admin** (`/admin/inventory` → New product, and each
-item's page: details, prices, sizes, photo link). The Stripe Dashboard steps below still
-work and are how colors are set up until milestone 3b. Changes show in the shop within about a
+item's page: details, prices, sizes, colors, photo link, archive). The Stripe Dashboard steps
+below still work and explain the metadata the admin writes. Changes show in the shop within about a
 minute.
 
 **Add a product**
@@ -213,8 +213,7 @@ photos, sizes and stock. Give every color of an item the same product metadata:
 Name every color product the item's name **without** the color (`BPF Training Tee`); the color
 is added from `color`. Colors appear in the order they were created unless `sort` says
 otherwise. The admin Inventory list shows the item as one row; its details page has every
-color's sizes. (Milestone 3 adds "Add another color" in the admin so this metadata never has to
-be typed by hand.) `scripts/stripe-setup.sh` seeds the tee in White and Black this way.
+color's sizes. (The admin's "Add another color", color editing and "Move to" write this metadata for you.) `scripts/stripe-setup.sh` seeds the tee in White and Black this way.
 
 **Change** a name, description or photo: edit the product. **Change a price**: Stripe prices
 can't be edited, so add a new price (same `variant` metadata) and archive the old one.

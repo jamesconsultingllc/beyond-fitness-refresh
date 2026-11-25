@@ -405,3 +405,349 @@ export function AddSizeRow({ color }: { color: ColorStock }) {
     </div>
   );
 }
+
+const DEFAULT_SWATCH = "#888888";
+
+function SwatchInput({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+}) {
+  return (
+    <input
+      type="color"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label={label}
+      className="h-10 w-12 cursor-pointer rounded-md border border-border bg-background p-1"
+    />
+  );
+}
+
+/** Rename a color or change its swatch. */
+export function ColorEditor({ color }: { color: ColorStock }) {
+  const { run, pending } = useCatalogAction();
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(color.color ?? "");
+  const [hex, setHex] = useState(color.colorHex ?? DEFAULT_SWATCH);
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setName(color.color ?? "");
+          setHex(color.colorHex ?? DEFAULT_SWATCH);
+          setEditing(true);
+        }}
+        className="inline-flex min-h-10 min-w-10 items-center justify-center rounded text-muted-foreground hover:text-copper"
+        aria-label={`Edit color ${color.color ?? ""}`}
+        title="Edit color"
+      >
+        <Pencil className="size-4" aria-hidden="true" />
+      </button>
+    );
+  }
+  const save = async () => {
+    if (!name.trim()) return void toast.error("Enter a color name");
+    if (
+      await run(
+        { action: "updateColor", productId: color.productId, color: name.trim(), colorHex: hex },
+        "Color saved",
+      )
+    ) {
+      setEditing(false);
+    }
+  };
+  return (
+    <span className="flex w-full flex-wrap items-center gap-2">
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={onEnter(() => void save())}
+        maxLength={30}
+        autoFocus
+        aria-label="Color name"
+        className={cn(fieldClass, "h-10 w-40")}
+      />
+      <SwatchInput value={hex} onChange={setHex} label="Swatch color" />
+      <button
+        type="button"
+        onClick={() => void save()}
+        disabled={pending}
+        className="btn-copper !px-4 !py-2 text-sm disabled:opacity-60"
+      >
+        Save
+      </button>
+      <button
+        type="button"
+        onClick={() => setEditing(false)}
+        className="text-sm text-muted-foreground"
+      >
+        Cancel
+      </button>
+    </span>
+  );
+}
+
+/** "+ Add another color": copies this item's sizes and prices; stock starts at 0. */
+export function AddColorForm({
+  group,
+  onAdded,
+}: {
+  group: InventoryGroup;
+  onAdded: (key: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const source = group.colors[0]!;
+  const needsCurrent = group.colors.length === 1 && !source.color;
+  const [current, setCurrent] = useState("");
+  const [currentHex, setCurrentHex] = useState("#f4f1ea");
+  const [name, setName] = useState("");
+  const [hex, setHex] = useState(DEFAULT_SWATCH);
+
+  const add = async () => {
+    if (needsCurrent && !current.trim()) return void toast.error("Name the current color first");
+    if (!name.trim()) return void toast.error("Enter the new color's name");
+    setPending(true);
+    try {
+      const { key } = await catalogAction({
+        action: "addColor",
+        sourceProductId: source.productId,
+        color: name.trim(),
+        colorHex: hex,
+        sourceColor: needsCurrent ? current.trim() : null,
+        sourceColorHex: needsCurrent ? currentHex : null,
+      });
+      await queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY });
+      toast.success(`${name.trim()} added. Set its stock to start selling it.`);
+      setOpen(false);
+      setName("");
+      onAdded(key ?? group.key);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't add the color");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="btn-outline !px-4 !py-2 text-sm"
+      >
+        <Plus className="size-4" aria-hidden="true" /> Add another color
+      </button>
+    );
+  }
+  return (
+    <section className="rounded-xl border border-copper/50 bg-card p-5">
+      <h2 className="text-2xl font-bold uppercase">Add a color</h2>
+      <p className="text-sm text-muted-foreground">
+        Copies the name, description, sizes and prices. Stock starts at 0 (sold out) until you set
+        it.
+      </p>
+      <div className="mt-4 grid gap-4">
+        {needsCurrent && (
+          <Field label="What color is the current one?" hint="For example White.">
+            <span className="flex items-center gap-2">
+              <input
+                value={current}
+                onChange={(e) => setCurrent(e.target.value)}
+                onKeyDown={onEnter(() => void add())}
+                maxLength={30}
+                aria-label="Current color name"
+                className={cn(fieldClass, "w-48")}
+              />
+              <SwatchInput
+                value={currentHex}
+                onChange={setCurrentHex}
+                label="Current color swatch"
+              />
+            </span>
+          </Field>
+        )}
+        <Field label="New color">
+          <span className="flex items-center gap-2">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={onEnter(() => void add())}
+              maxLength={30}
+              autoFocus
+              placeholder="Black"
+              aria-label="New color name"
+              className={cn(fieldClass, "w-48")}
+            />
+            <SwatchInput value={hex} onChange={setHex} label="New color swatch" />
+          </span>
+        </Field>
+      </div>
+      <div className="mt-4 flex gap-2">
+        <button
+          type="button"
+          onClick={() => void add()}
+          disabled={pending}
+          className="btn-copper !px-4 !py-2 text-sm disabled:opacity-60"
+        >
+          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : "Add color"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="btn-outline !px-4 !py-2 text-sm"
+        >
+          Cancel
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Move a color into another item or split it off on its own, and archive one color. */
+export function ColorActions({
+  color,
+  group,
+  groups,
+  onMoved,
+}: {
+  color: ColorStock;
+  group: InventoryGroup;
+  groups: InventoryGroup[];
+  onMoved: (key: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const selectId = useId();
+  const [pending, setPending] = useState(false);
+  // Only items with colors (a style) can take another color.
+  const targets = groups.filter((g) => g.key !== group.key && Boolean(g.rows[0]?.style));
+  const canSplit = group.colors.length > 1;
+  const label = `${group.name}${color.color ? ` – ${color.color}` : ""}`;
+
+  const move = async (value: string) => {
+    if (!value) return;
+    const toStyle = value === "__own" ? null : value;
+    const where = toStyle ? groups.find((g) => g.key === toStyle)?.name : "its own product";
+    if (!window.confirm(`Move ${label} to ${where}?`)) return;
+    setPending(true);
+    try {
+      const { key } = await catalogAction({
+        action: "moveColor",
+        productId: color.productId,
+        toStyle,
+      });
+      await queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY });
+      toast.success(`${label} moved`);
+      onMoved(key ?? group.key);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't move the color");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const archive = async () => {
+    const message = `Archive ${label}? It leaves the shop and the admin. Past orders are not affected.`;
+    if (!window.confirm(message)) return;
+    setPending(true);
+    try {
+      await catalogAction({ action: "archiveProduct", productId: color.productId });
+      await queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY });
+      toast.success(`${label} archived`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't archive");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (!color.color || (!targets.length && !canSplit)) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+      <label htmlFor={selectId} className="flex items-center gap-2 text-muted-foreground">
+        Move to
+        <select
+          id={selectId}
+          value=""
+          disabled={pending}
+          onChange={(e) => void move(e.target.value)}
+          className={cn(fieldClass, "h-10 w-auto")}
+        >
+          <option value="">Choose…</option>
+          {targets.map((g) => (
+            <option key={g.key} value={g.key}>
+              {g.name}
+            </option>
+          ))}
+          {canSplit && <option value="__own">Its own product</option>}
+        </select>
+      </label>
+      {canSplit && (
+        <button
+          type="button"
+          onClick={() => void archive()}
+          disabled={pending}
+          className="ml-auto inline-flex items-center gap-1.5 text-muted-foreground hover:text-destructive"
+        >
+          <Trash2 className="size-4" aria-hidden="true" /> Archive this color
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Archive the whole product (every color). */
+export function ArchiveItem({
+  group,
+  onArchived,
+}: {
+  group: InventoryGroup;
+  onArchived: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [pending, setPending] = useState(false);
+  const archive = async () => {
+    const colors = group.colors.length > 1 ? ` and all ${group.colors.length} colors` : "";
+    const message = `Archive ${group.name}${colors}? It leaves the shop and the admin. Past orders are not affected.`;
+    if (!window.confirm(message)) return;
+    setPending(true);
+    try {
+      await catalogAction({ action: "archiveItem", key: group.key });
+      await queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY });
+      toast.success(`${group.name} archived`);
+      onArchived();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't archive");
+      setPending(false);
+    }
+  };
+  return (
+    <section className="rounded-xl border border-destructive/40 p-5">
+      <h2 className="text-xl font-bold uppercase">Archive product</h2>
+      <p className="text-sm text-muted-foreground">
+        Stops selling it and removes it from the admin. To pause it instead, untick Show in the shop
+        above.
+      </p>
+      <button
+        type="button"
+        onClick={() => void archive()}
+        disabled={pending}
+        className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-md border border-destructive/60 px-4 text-sm font-semibold text-destructive hover:bg-destructive/10 disabled:opacity-60"
+      >
+        {pending ? (
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <Trash2 className="size-4" aria-hidden="true" />
+        )}
+        Archive {group.name}
+      </button>
+    </section>
+  );
+}

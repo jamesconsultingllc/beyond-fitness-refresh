@@ -39,6 +39,13 @@ const imageUrl = z
   .refine((u) => u.startsWith("https://"), "Photo links must start with https://")
   .nullable();
 const itemKey = z.string().min(1).max(120);
+const colorName = z.string().trim().min(1, "Enter a color name").max(30);
+const colorHex = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, "Pick a swatch color")
+  .transform((v) => v.toLowerCase())
+  .nullable();
+const styleSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/);
 
 export const catalogActionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -65,6 +72,21 @@ export const catalogActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("addSize"), productId, label: sizeLabel, price, inStock: stock }),
   z.object({ action: z.literal("changePrice"), priceId, price }),
   z.object({ action: z.literal("retireSize"), priceId }),
+  z.object({
+    action: z.literal("addColor"),
+    /** Any color of the item (its sizes and prices are copied). */
+    sourceProductId: productId,
+    color: colorName,
+    colorHex,
+    /** Required when the item has no colors yet: the existing product's color. */
+    sourceColor: colorName.nullable(),
+    sourceColorHex: colorHex,
+  }),
+  z.object({ action: z.literal("updateColor"), productId, color: colorName, colorHex }),
+  /** Move a color into another item (`style`), or split it off on its own (null). */
+  z.object({ action: z.literal("moveColor"), productId, toStyle: styleSlug.nullable() }),
+  z.object({ action: z.literal("archiveProduct"), productId }),
+  z.object({ action: z.literal("archiveItem"), key: itemKey }),
 ]);
 export type CatalogAction = z.infer<typeof catalogActionSchema>;
 
@@ -147,3 +169,23 @@ export function itemUpdateParams(
 /** Whether a product is managed by the admin (listed or hidden in the shop). */
 export const isManagedProduct = (p: { metadata?: Stripe.Metadata | null }) =>
   p.metadata?.[SHOP_FLAG_KEY] === "true" || p.metadata?.[SHOP_FLAG_KEY] === "false";
+
+/** "BPF Training Tee" → "bpf-training-tee", made unique against `taken`. */
+export function styleSlugFor(name: string, taken: Iterable<string>) {
+  const base =
+    name
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "item";
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  for (let i = 2; ; i++) if (!used.has(`${base}-${i}`)) return `${base}-${i}`;
+}
+
+/** Color metadata ("" clears a key in Stripe). */
+export const colorMetadata = (color: string | null, hex: string | null) => ({
+  color: color ?? "",
+  color_hex: hex ?? "",
+});

@@ -27,6 +27,7 @@ type Pr = {
   nickname: string | null;
   lookup_key: string | null;
   tax_behavior: string;
+  type?: string;
   metadata: Record<string, string>;
 };
 let products: Map<string, P>;
@@ -45,7 +46,11 @@ const stripe = {
         name: p["name"] as string,
         description: (p["description"] as string) ?? null,
         images: (p["images"] as string[]) ?? [],
-        metadata: (p["metadata"] as Record<string, string>) ?? {},
+        metadata: Object.fromEntries(
+          Object.entries((p["metadata"] as Record<string, string>) ?? {}).filter(
+            ([, v]) => v !== "",
+          ),
+        ),
         default_price: null,
         tax_code: p["tax_code"] as string,
       };
@@ -56,7 +61,12 @@ const stripe = {
       const prod = products.get(id)!;
       Object.assign(prod, {
         ...p,
-        metadata: { ...prod.metadata, ...((p["metadata"] as Record<string, string>) ?? {}) },
+        metadata: Object.fromEntries(
+          Object.entries({
+            ...prod.metadata,
+            ...((p["metadata"] as Record<string, string>) ?? {}),
+          }).filter(([, v]) => v !== ""),
+        ),
       });
       return prod;
     }),
@@ -83,6 +93,7 @@ const stripe = {
         nickname: (p["nickname"] as string) ?? null,
         lookup_key: (p["lookup_key"] as string) ?? null,
         tax_behavior: p["tax_behavior"] as string,
+        type: "one_time",
         metadata: (p["metadata"] as Record<string, string>) ?? {},
       };
       prices.set(price.id, price);
@@ -145,6 +156,7 @@ const size = (
   nickname: label,
   lookup_key: lookupKeyFor(product, label),
   tax_behavior: "exclusive",
+  type: "one_time",
   metadata: label ? { variant: label } : {},
   ...extra,
 });
@@ -396,5 +408,141 @@ describe("handleCatalog", () => {
     );
     expect(res.status).toBe(200);
     expect(((await res.json()) as { key: string }).key).toMatch(/^prod_new/);
+  });
+});
+
+describe("colors and archiving", () => {
+  const hoodie = () => {
+    products.set("prod_h", {
+      id: "prod_h",
+      active: true,
+      name: "BPF Hoodie",
+      description: "Warm",
+      images: [],
+      metadata: { shop: "true", sort: "4" },
+      default_price: null,
+      tax_code: "txcd_30011000",
+    });
+    prices.set(
+      "price_hM",
+      size("price_hM", "prod_h", "M", 4500, {
+        metadata: { variant: "M", st_remaining_stock_quantity: "3" },
+      }),
+    );
+    prices.set("price_hL", size("price_hL", "prod_h", "L", 4800));
+  };
+  const productsOf = (style: string) =>
+    [...products.values()].filter((p) => p.active && p.metadata["style"] === style);
+  const sizesOf = (id: string) => [...prices.values()].filter((p) => p.product === id && p.active);
+
+  it("adds a color to an item: copies name, sizes and prices; stock starts at 0", async () => {
+    const res = await run({
+      action: "addColor",
+      sourceProductId: "prod_w",
+      color: "Gray",
+      colorHex: "#808080",
+      sourceColor: null,
+      sourceColorHex: null,
+    });
+    expect(res).toEqual({ key: "bpf-training-tee" });
+    const gray = productsOf("bpf-training-tee").find((p) => p.metadata["color"] === "Gray")!;
+    expect(gray).toMatchObject({
+      name: "BPF Training Tee",
+      description: "Soft tee",
+      metadata: { shop: "true", color_hex: "#808080" },
+    });
+    expect(
+      sizesOf(gray.id).map((p) => [
+        p.nickname,
+        p.unit_amount,
+        p.metadata["st_remaining_stock_quantity"],
+      ]),
+    ).toEqual([
+      ["S", 2500, "0"],
+      ["M", 2500, "0"],
+    ]);
+  });
+
+  it("turns a one-color product into an item when its first extra color is added", async () => {
+    hoodie();
+    await expect(
+      run({
+        action: "addColor",
+        sourceProductId: "prod_h",
+        color: "Black",
+        colorHex: null,
+        sourceColor: null,
+        sourceColorHex: null,
+      }),
+    ).rejects.toThrow(/Name the current color/);
+    const res = await run({
+      action: "addColor",
+      sourceProductId: "prod_h",
+      color: "Black",
+      colorHex: "#111111",
+      sourceColor: "Gray",
+      sourceColorHex: "#888888",
+    });
+    expect(res).toEqual({ key: "bpf-hoodie" });
+    expect(products.get("prod_h")!.metadata).toMatchObject({
+      style: "bpf-hoodie",
+      color: "Gray",
+      color_hex: "#888888",
+    });
+    const black = productsOf("bpf-hoodie").find((p) => p.metadata["color"] === "Black")!;
+    expect(black).toMatchObject({ tax_code: "txcd_30011000", metadata: { sort: "4" } });
+    expect(sizesOf(black.id).map((p) => [p.nickname, p.unit_amount])).toEqual([
+      ["M", 4500],
+      ["L", 4800],
+    ]);
+  });
+
+  it("refuses duplicate colors when adding or renaming", async () => {
+    await expect(
+      run({
+        action: "addColor",
+        sourceProductId: "prod_w",
+        color: "black",
+        colorHex: null,
+        sourceColor: null,
+        sourceColorHex: null,
+      }),
+    ).rejects.toThrow(/already has black/);
+    await expect(
+      run({ action: "updateColor", productId: "prod_w", color: "BLACK", colorHex: null }),
+    ).rejects.toThrow(/already has/);
+    await run({ action: "updateColor", productId: "prod_w", color: "Cream", colorHex: "#F4F1EA" });
+    expect(products.get("prod_w")!.metadata).toMatchObject({
+      color: "Cream",
+      color_hex: "#f4f1ea",
+    });
+  });
+
+  it("moves a color into another item (taking its name) or splits it off", async () => {
+    hoodie();
+    products.get("prod_h")!.metadata["color"] = "Gray";
+    expect(
+      await run({ action: "moveColor", productId: "prod_h", toStyle: "bpf-training-tee" }),
+    ).toEqual({ key: "bpf-training-tee" });
+    expect(products.get("prod_h")).toMatchObject({
+      name: "BPF Training Tee",
+      description: "Soft tee",
+      metadata: { style: "bpf-training-tee" },
+    });
+    expect(await run({ action: "moveColor", productId: "prod_h", toStyle: null })).toEqual({
+      key: "prod_h",
+    });
+    expect(products.get("prod_h")!.metadata["style"]).toBeUndefined();
+    await expect(
+      run({ action: "moveColor", productId: "prod_w", toStyle: "no-such-item" }),
+    ).rejects.toThrow(/no longer exists/);
+  });
+
+  it("archives one color or the whole item", async () => {
+    await run({ action: "archiveProduct", productId: "prod_b" });
+    expect(products.get("prod_b")!.active).toBe(false);
+    expect(products.get("prod_w")!.active).toBe(true);
+    await run({ action: "archiveItem", key: "bpf-training-tee" });
+    expect(products.get("prod_w")!.active).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 /** Browser-side helpers for the admin API (same-origin JSON; Access cookie goes along). */
+import type { CatalogAction } from "./admin-catalog-core";
 import type { InventoryRow, StockUpdate } from "./admin-inventory-core";
 
 export class AdminApiError extends Error {
@@ -39,3 +40,20 @@ export const saveStock = (update: StockUpdate) =>
     method: "PUT",
     body: JSON.stringify(update),
   });
+
+/** One admin product edit (see src/lib/admin-catalog-core.ts for the actions). */
+export const catalogAction = (action: CatalogAction) =>
+  call<{ key?: string; ok?: true }>("/api/admin/catalog", {
+    method: "POST",
+    body: JSON.stringify(action),
+  });
+
+/** "$25" / "25.5" / "25.50" → 2550 cents; undefined when it isn't a dollar amount. */
+export function parseDollars(text: string): number | undefined {
+  const t = text.trim().replace(/^\$/, "");
+  if (!/^\d{1,5}(\.\d{1,2})?$/.test(t)) return undefined;
+  return Math.round(Number(t) * 100);
+}
+
+export const centsToInput = (cents: number) =>
+  cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);

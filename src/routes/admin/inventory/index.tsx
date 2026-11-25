@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useId, useMemo, useState } from "react";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, Plus, Search } from "lucide-react";
 import { ProductImage } from "@/components/ProductImage";
 import { ColorDot, InventoryGate, STATUS_STYLE, Tile } from "@/components/admin/stock-editing";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
@@ -47,10 +47,13 @@ function InventoryList({ rows }: { rows: InventoryRow[] }) {
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-4xl font-bold uppercase">Inventory</h1>
-        <p className="text-sm text-muted-foreground">
-          Sales are deducted automatically. Low at {inventoryConfig.lowStockThreshold} or fewer.
-        </p>
+        <Link to="/admin/inventory/new" className="btn-copper !px-4 !py-2 text-sm">
+          <Plus className="size-4" aria-hidden="true" /> New product
+        </Link>
       </div>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Sales are deducted automatically. Low at {inventoryConfig.lowStockThreshold} or fewer.
+      </p>
 
       <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Tile label="Products" value={groups.length} />
@@ -144,7 +147,14 @@ function GroupRow({ group: g }: { group: InventoryGroup }) {
     >
       <ProductImage src={g.image ?? undefined} alt="" className="size-14 shrink-0 rounded-md" />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold">{g.name}</p>
+        <p className="flex items-center gap-2 font-semibold">
+          <span className="truncate">{g.name}</span>
+          {!g.visible && (
+            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-bold uppercase text-muted-foreground">
+              Hidden
+            </span>
+          )}
+        </p>
         <p className="text-sm text-muted-foreground">
           {min === max ? formatMoney(min) : `${formatMoney(min)}–${formatMoney(max)}`}
           {g.colors.length > 1 && ` · ${g.colors.length} colors`}

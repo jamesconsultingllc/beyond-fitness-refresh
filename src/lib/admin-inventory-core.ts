@@ -32,9 +32,13 @@ export type InventoryRow = {
   colorHex: string | null;
   /** The product's first photo. */
   image: string | null;
+  /** Listed in the shop (metadata shop=true) or hidden (shop=false). */
+  visible: boolean;
+  description: string;
 };
 
 type ProductLike = Pick<Stripe.Product, "id" | "active" | "name" | "metadata"> &
+  Partial<Pick<Stripe.Product, "description">> &
   Partial<Pick<Stripe.Product, "images">>;
 type PriceLike = Pick<
   Stripe.Price,
@@ -67,7 +71,12 @@ const sizeRank = (v: string | null) => {
 export function buildInventoryRows(products: ProductLike[], prices: PriceLike[]): InventoryRow[] {
   const shop = new Map(
     products
-      .filter((p) => p.active && p.metadata?.[SHOP_FLAG_KEY] === "true")
+      // Listed (shop=true) and hidden (shop=false) products are both managed here.
+      .filter(
+        (p) =>
+          p.active &&
+          (p.metadata?.[SHOP_FLAG_KEY] === "true" || p.metadata?.[SHOP_FLAG_KEY] === "false"),
+      )
       .map((p) => [p.id, p]),
   );
   const rows: InventoryRow[] = [];
@@ -86,6 +95,8 @@ export function buildInventoryRows(products: ProductLike[], prices: PriceLike[])
       color: product.metadata?.[COLOR_KEY]?.trim() || null,
       colorHex: normalizeHex(product.metadata?.[COLOR_HEX_KEY]) ?? null,
       image: product.images?.[0] ?? null,
+      visible: product.metadata?.[SHOP_FLAG_KEY] === "true",
+      description: product.description ?? "",
       priceId: price.id,
       variant,
       price: price.unit_amount,

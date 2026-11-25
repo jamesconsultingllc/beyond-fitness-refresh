@@ -31,6 +31,8 @@ const row = (
   color: null,
   colorHex: null,
   image: null,
+  visible: true,
+  description: "",
 });
 
 const rows = [

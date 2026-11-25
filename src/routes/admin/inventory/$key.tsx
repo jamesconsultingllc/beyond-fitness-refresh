@@ -12,9 +12,15 @@ import {
   useStockEditor,
   type StockEditor,
 } from "@/components/admin/stock-editing";
+import {
+  AddSizeRow,
+  ItemDetails,
+  PhotoField,
+  PriceEditor,
+  RetireSizeButton,
+} from "@/components/admin/product-editing";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
 import { groupInventory, groupStatusText, type ColorStock } from "@/lib/admin-inventory-view";
-import { formatMoney } from "@/lib/checkout";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/inventory/$key")({
@@ -67,8 +73,8 @@ function ProductStock({ rows, groupKey }: { rows: InventoryRow[]; groupKey: stri
       <div>
         <BackLink />
         <p className="mt-6 rounded-xl border border-border bg-card p-8 text-center text-muted-foreground">
-          This product isn't in the shop any more. It may have been archived or had its shop tag
-          removed in Stripe.
+          This product isn't managed by the shop admin any more. It may have been archived or had
+          its shop tag removed in Stripe.
         </p>
       </div>
     );
@@ -107,6 +113,10 @@ function ProductStock({ rows, groupKey }: { rows: InventoryRow[]; groupKey: stri
           </button>
         </div>
       )}
+
+      <div className="mt-6">
+        <ItemDetails group={group} />
+      </div>
 
       <div className="mt-6 space-y-6">
         {group.colors.map((c) => (
@@ -238,30 +248,34 @@ function ColorSection({
           </div>
         )}
       </div>
-      <ul id={bodyId} hidden={!expanded} className="divide-y divide-border">
-        {c.rows.map((r) => {
-          const label = `In stock, ${name}${c.color ? `, ${c.color}` : ""}${r.variant ? `, size ${r.variant}` : ""}`;
-          return (
-            <li
-              key={r.priceId}
-              className={cn(
-                "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3",
-                isEdited(r, editor.drafts) && "bg-copper/5",
-              )}
-            >
-              <div className="min-w-24 flex-1">
-                <p className="font-semibold">{r.variant ?? "One size"}</p>
-                <p className="text-sm text-muted-foreground">
-                  {formatMoney(r.price)}
-                  {r.total !== null && r.inStock !== null && ` · ${r.inStock} of ${r.total} left`}
-                </p>
-              </div>
-              <RowStatus row={r} editor={editor} />
-              <StockInput row={r} editor={editor} label={label} />
-            </li>
-          );
-        })}
-      </ul>
+      <div id={bodyId} hidden={!expanded} className="divide-y divide-border">
+        <ul className="divide-y divide-border">
+          {c.rows.map((r) => {
+            const label = `In stock, ${name}${c.color ? `, ${c.color}` : ""}${r.variant ? `, size ${r.variant}` : ""}`;
+            return (
+              <li
+                key={r.priceId}
+                className={cn(
+                  "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3",
+                  isEdited(r, editor.drafts) && "bg-copper/5",
+                )}
+              >
+                <div className="min-w-24 flex-1">
+                  <p className="font-semibold">{r.variant ?? "One size"}</p>
+                  <p className="text-sm text-muted-foreground">
+                    <PriceEditor row={r} itemName={name} />
+                  </p>
+                </div>
+                <RowStatus row={r} editor={editor} />
+                <StockInput row={r} editor={editor} label={label} />
+                {c.rows.length > 1 && <RetireSizeButton row={r} itemName={name} />}
+              </li>
+            );
+          })}
+        </ul>
+        {c.rows.some((r) => r.variant) && <AddSizeRow color={c} />}
+        <PhotoField color={c} />
+      </div>
     </section>
   );
 }

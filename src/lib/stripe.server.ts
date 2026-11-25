@@ -42,8 +42,8 @@ export function getStripe(): Stripe {
 
 /** True for Stripe's "No such price/session" errors. */
 export function isMissingResource(error: unknown) {
+  const e = error as { code?: unknown; statusCode?: unknown } | null;
   return (
-    error instanceof Stripe.errors.StripeError &&
-    (error.code === "resource_missing" || error.statusCode === 404)
+    typeof e === "object" && e !== null && (e.code === "resource_missing" || e.statusCode === 404)
   );
 }

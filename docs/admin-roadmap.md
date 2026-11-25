@@ -107,7 +107,25 @@ changes the sizes and sold-out states; adding Black M puts "BPF Training Tee –
 cart. In the admin, the tee is one row; its page has both colors; "Set all sizes to" + Save
 updates them.
 
-## Coming in milestone 3
+## Milestone 3a (done): products in the admin
+
+- **New product** (Inventory → New product): name, description, type (sets the tax code),
+  one size or sizes (S–XXL quick picks plus custom), a price for every size or per size,
+  optional stock per size, optional photo link, and "Show in the shop now" (off by default).
+- On an item's page: **Details** (name, description, show/hide in the shop; applies to every
+  color), **change a size's price** (pencil; creates the new Stripe price, moves stock and
+  lookup key, archives the old one, moves the default price first), **retire a size** (bin;
+  never the last one), **Add size**, and a **photo link** per color.
+- Hidden products (metadata `shop` = `false`) stay in the admin with a "Hidden" badge.
+- The admin shows only "In stock"; the Stockly-style total is still kept in Stripe metadata.
+- API: `POST /api/admin/catalog` (one validated action per request), same Access + JWT check.
+- Key permission needed: **Products: Write**.
+
+Test (Preview): create a product with sizes, hidden → not in the shop; show it → appears;
+change a size's price → shop and checkout charge the new price; add and retire a size; set a
+photo link → shop card shows it.
+
+## Coming in milestone 3b
 
 - "Add another color" (copies the item's name, description, price and sizes as a new color)
   and a "Style" choice on each product's page, so `style` / `color` never have to be typed.

@@ -182,8 +182,10 @@ Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPIN
 
 ## Managing products
 
-Until the admin portal exists, products are managed in the **Stripe Dashboard** (or the
-Stripe mobile app). Changes show in the shop within about a minute.
+Products are created and edited in the **admin** (`/admin/inventory` → New product, and each
+item's page: details, prices, sizes, photo link). The Stripe Dashboard steps below still
+work and are how colors are set up until milestone 3b. Changes show in the shop within about a
+minute.
 
 **Add a product**
 

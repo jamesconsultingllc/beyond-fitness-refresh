@@ -15,6 +15,10 @@ export const Route = createFileRoute("/checkout/success")({
     meta: [
       { title: "Order confirmation | Beyond Physical Fitness" },
       { name: "description", content: "Your Beyond Physical Fitness order confirmation." },
+      { property: "og:title", content: "Order confirmation | Beyond Physical Fitness" },
+      { property: "og:description", content: "Your Beyond Physical Fitness order confirmation." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),

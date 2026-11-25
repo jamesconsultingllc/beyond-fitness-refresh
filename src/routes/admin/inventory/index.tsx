@@ -18,6 +18,15 @@ import { inventoryConfig } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/inventory/")({
+  head: () => ({ meta: [
+      { title: "Inventory | Beyond Physical Fitness" },
+      { name: "description", content: "View Beyond Physical Fitness product inventory." },
+      { property: "og:title", content: "Inventory | Beyond Physical Fitness" },
+      { property: "og:description", content: "View Beyond Physical Fitness product inventory." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
+  ] }),
   component: () => <InventoryGate>{(rows) => <InventoryList rows={rows} />}</InventoryGate>,
 });
 

@@ -87,6 +87,7 @@
 }
 @utility bg-copper-gradient { background: var(--gradient-copper); }
 @utility shadow-copper { box-shadow: var(--shadow-copper); }
+.gallery-strip { scrollbar-color: var(--copper) var(--card); scrollbar-width: auto; }
 @utility eyebrow {
   font-family: var(--font-sans);
   font-size: 0.8rem;

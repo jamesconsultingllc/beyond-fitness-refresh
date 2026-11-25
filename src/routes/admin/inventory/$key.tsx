@@ -33,6 +33,15 @@ import {
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/inventory/$key")({
+  head: () => ({ meta: [
+      { title: "Product inventory | Beyond Physical Fitness" },
+      { name: "description", content: "Manage a Beyond Physical Fitness product and its stock." },
+      { property: "og:title", content: "Product inventory | Beyond Physical Fitness" },
+      { property: "og:description", content: "Manage a Beyond Physical Fitness product and its stock." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
+  ] }),
   component: ProductStockPage,
 });
 

@@ -10,7 +10,7 @@ export const Route = createFileRoute("/")({
 const offers = [
   { icon: GraduationCap, title: "Certified trainers", text: "Personal trainers with kinesiology degrees." },
   { icon: Dumbbell, title: "All fitness levels", text: "From first-timers to athletes, youth to seniors." },
-  { icon: Laptop, title: "Online training", text: "On-demand workouts — whenever, wherever." },
+  { icon: Laptop, title: "Online & in person training", text: "On-demand workouts — whenever, wherever." },
   { icon: Users, title: "Senior & group discounts", text: "Train together and save." },
 ];
 
@@ -21,8 +21,8 @@ function Index() {
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-2">
           <div>
             <p className="eyebrow">Your body is a temple</p>
-            <h1 className="mt-4 text-6xl font-bold uppercase md:text-8xl">
-              On-demand workouts. <span className="text-copper-gradient">Whenever, wherever.</span>
+            <h1 className="mt-4 text-5xl font-bold uppercase md:text-7xl">
+              On-demand workouts. <span className="text-copper-gradient">All packages & meal plans.</span>
             </h1>
             <p className="mt-6 max-w-xl text-lg text-muted-foreground">
               Physical, mental and spiritual health taken to the next level — with customized programs built around your goals since 2004.
@@ -37,7 +37,6 @@ function Index() {
             </div>
           </div>
           <div className="relative mx-auto w-full max-w-lg">
-            <div className="absolute -inset-6 rounded-full bg-copper-gradient opacity-20 blur-3xl" aria-hidden="true" />
             <img src={site.logo} alt="Beyond Physical Fitness emblem, established 2004" className="relative aspect-square w-full rounded-full object-cover shadow-copper" />
           </div>
         </div>
@@ -66,7 +65,8 @@ function Index() {
           <p className="mt-5 text-lg text-muted-foreground">
             Our dynamic workout programs are customized to each client's needs and goals and often include nutritional guidance, accountability, cardio assignments, strength and core training, flexibility, range of motion improvement, fitness boxing and more.
           </p>
-          <Link to="/about" className="btn-copper mt-8">Meet our trainers</Link>
+           <p className="mt-5 font-semibold">Want to know more about our trainers and packages?</p>
+           <Link to="/about" className="btn-copper mt-6">Find out more</Link>
         </div>
       </section>
 

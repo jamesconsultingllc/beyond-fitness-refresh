@@ -63,10 +63,13 @@ dropdown.
    - Policy: **Allow**, Include → Emails → `rudy@jamesconsulting.biz` (add the client's email
      for testing on `develop`, Natasha's for production).
    - Create, then copy the **Application Audience (AUD) Tag** from the application's settings.
-3. Variables, on each deployment that serves the admin (the `feature/storefront-ui` Preview
-   now; the dev Worker's own deployment after merging to `develop`):
-   - `CF_ACCESS_TEAM_DOMAIN` = `https://jamesconsulting.cloudflareaccess.com`
-   - `CF_ACCESS_AUD` = the AUD tag (comma-separate several if more than one app)
+3. Variables `CF_ACCESS_TEAM_DOMAIN` (`https://jamesconsulting.cloudflareaccess.com`) and
+   `CF_ACCESS_AUD` (the AUD tag; comma-separate several apps):
+   - **Previews:** already set in `wrangler.jsonc` → `previews.vars`. Dashboard variables on a
+     Preview don't survive its next build (each `wrangler preview` resets vars to that block;
+     only secrets persist), so change them there if the Access app is ever recreated.
+   - **Dev Worker itself (`develop`) and production:** set them in the dashboard (Settings →
+     Variables and secrets). `keep_vars: true` in `wrangler.jsonc` keeps them across deploys.
 4. Key permissions: the Inventory page needs **Prices: Write** and **Products: Read** on the
    restricted key (Prices: Write is the same one the webhook needs).
 

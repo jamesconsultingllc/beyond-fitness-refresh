@@ -22,8 +22,11 @@ import { Route as CheckoutSuccessRouteImport } from './routes/checkout/success'
 import { Route as AdminInventoryIndexRouteImport } from './routes/admin/inventory/index'
 import { Route as AdminInventoryKeyRouteImport } from './routes/admin/inventory/$key'
 import { Route as AdminInventoryNewRouteImport } from './routes/admin/inventory/new'
+import { Route as AdminOrdersIndexRouteImport } from './routes/admin/orders/index'
+import { Route as AdminOrdersIdRouteImport } from './routes/admin/orders/$id'
 import { Route as ApiAdminCatalogRouteImport } from './routes/api/admin/catalog'
 import { Route as ApiAdminInventoryRouteImport } from './routes/api/admin/inventory'
+import { Route as ApiAdminOrdersRouteImport } from './routes/api/admin/orders'
 import { Route as ApiAdminPhotoRouteImport } from './routes/api/admin/photo'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 
@@ -92,6 +95,16 @@ const AdminInventoryNewRoute = AdminInventoryNewRouteImport.update({
   path: '/inventory/new',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminOrdersIndexRoute = AdminOrdersIndexRouteImport.update({
+  id: '/orders/',
+  path: '/orders/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminOrdersIdRoute = AdminOrdersIdRouteImport.update({
+  id: '/orders/$id',
+  path: '/orders/$id',
+  getParentRoute: () => AdminRoute,
+} as any)
 const ApiAdminCatalogRoute = ApiAdminCatalogRouteImport.update({
   id: '/api/admin/catalog',
   path: '/api/admin/catalog',
@@ -100,6 +113,11 @@ const ApiAdminCatalogRoute = ApiAdminCatalogRouteImport.update({
 const ApiAdminInventoryRoute = ApiAdminInventoryRouteImport.update({
   id: '/api/admin/inventory',
   path: '/api/admin/inventory',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminOrdersRoute = ApiAdminOrdersRouteImport.update({
+  id: '/api/admin/orders',
+  path: '/api/admin/orders',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAdminPhotoRoute = ApiAdminPhotoRouteImport.update({
@@ -126,11 +144,14 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/admin/inventory/$key': typeof AdminInventoryKeyRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
+  '/api/admin/orders': typeof ApiAdminOrdersRoute
   '/api/admin/photo': typeof ApiAdminPhotoRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
+  '/admin/orders/': typeof AdminOrdersIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -144,11 +165,14 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/admin/inventory/$key': typeof AdminInventoryKeyRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
+  '/api/admin/orders': typeof ApiAdminOrdersRoute
   '/api/admin/photo': typeof ApiAdminPhotoRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/admin/inventory': typeof AdminInventoryIndexRoute
+  '/admin/orders': typeof AdminOrdersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -164,11 +188,14 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/admin/inventory/$key': typeof AdminInventoryKeyRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
+  '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
+  '/api/admin/orders': typeof ApiAdminOrdersRoute
   '/api/admin/photo': typeof ApiAdminPhotoRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
+  '/admin/orders/': typeof AdminOrdersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -185,11 +212,14 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/admin/inventory/$key'
     | '/admin/inventory/new'
+    | '/admin/orders/$id'
     | '/api/admin/catalog'
     | '/api/admin/inventory'
+    | '/api/admin/orders'
     | '/api/admin/photo'
     | '/api/stripe/webhook'
     | '/admin/inventory/'
+    | '/admin/orders/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -203,11 +233,14 @@ export interface FileRouteTypes {
     | '/admin'
     | '/admin/inventory/$key'
     | '/admin/inventory/new'
+    | '/admin/orders/$id'
     | '/api/admin/catalog'
     | '/api/admin/inventory'
+    | '/api/admin/orders'
     | '/api/admin/photo'
     | '/api/stripe/webhook'
     | '/admin/inventory'
+    | '/admin/orders'
   id:
     | '__root__'
     | '/'
@@ -222,11 +255,14 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/admin/inventory/$key'
     | '/admin/inventory/new'
+    | '/admin/orders/$id'
     | '/api/admin/catalog'
     | '/api/admin/inventory'
+    | '/api/admin/orders'
     | '/api/admin/photo'
     | '/api/stripe/webhook'
     | '/admin/inventory/'
+    | '/admin/orders/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -241,6 +277,7 @@ export interface RootRouteChildren {
   CheckoutSuccessRoute: typeof CheckoutSuccessRoute
   ApiAdminCatalogRoute: typeof ApiAdminCatalogRoute
   ApiAdminInventoryRoute: typeof ApiAdminInventoryRoute
+  ApiAdminOrdersRoute: typeof ApiAdminOrdersRoute
   ApiAdminPhotoRoute: typeof ApiAdminPhotoRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
 }
@@ -338,6 +375,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminInventoryNewRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/orders/': {
+      id: '/admin/orders/'
+      path: '/orders'
+      fullPath: '/admin/orders/'
+      preLoaderRoute: typeof AdminOrdersIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/orders/$id': {
+      id: '/admin/orders/$id'
+      path: '/orders/$id'
+      fullPath: '/admin/orders/$id'
+      preLoaderRoute: typeof AdminOrdersIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/api/admin/catalog': {
       id: '/api/admin/catalog'
       path: '/api/admin/catalog'
@@ -350,6 +401,13 @@ declare module '@tanstack/react-router' {
       path: '/api/admin/inventory'
       fullPath: '/api/admin/inventory'
       preLoaderRoute: typeof ApiAdminInventoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/orders': {
+      id: '/api/admin/orders'
+      path: '/api/admin/orders'
+      fullPath: '/api/admin/orders'
+      preLoaderRoute: typeof ApiAdminOrdersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/admin/photo': {
@@ -373,14 +431,18 @@ interface AdminRouteChildren {
   AdminIndexRoute: typeof AdminIndexRoute
   AdminInventoryKeyRoute: typeof AdminInventoryKeyRoute
   AdminInventoryNewRoute: typeof AdminInventoryNewRoute
+  AdminOrdersIdRoute: typeof AdminOrdersIdRoute
   AdminInventoryIndexRoute: typeof AdminInventoryIndexRoute
+  AdminOrdersIndexRoute: typeof AdminOrdersIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminIndexRoute: AdminIndexRoute,
   AdminInventoryKeyRoute: AdminInventoryKeyRoute,
   AdminInventoryNewRoute: AdminInventoryNewRoute,
+  AdminOrdersIdRoute: AdminOrdersIdRoute,
   AdminInventoryIndexRoute: AdminInventoryIndexRoute,
+  AdminOrdersIndexRoute: AdminOrdersIndexRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
@@ -397,6 +459,7 @@ const rootRouteChildren: RootRouteChildren = {
   CheckoutSuccessRoute: CheckoutSuccessRoute,
   ApiAdminCatalogRoute: ApiAdminCatalogRoute,
   ApiAdminInventoryRoute: ApiAdminInventoryRoute,
+  ApiAdminOrdersRoute: ApiAdminOrdersRoute,
   ApiAdminPhotoRoute: ApiAdminPhotoRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
 }

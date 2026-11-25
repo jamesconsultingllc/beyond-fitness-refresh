@@ -15,7 +15,10 @@ export const Route = createFileRoute("/admin")({
   component: AdminLayout,
 });
 
-const tabs = [{ to: "/admin/inventory", label: "Inventory" }] as const;
+const tabs = [
+  { to: "/admin/inventory", label: "Inventory" },
+  { to: "/admin/orders", label: "Orders" },
+] as const;
 
 function AdminLayout() {
   // Same query the Inventory page uses; here only for the signed-in email.

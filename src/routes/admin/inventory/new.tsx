@@ -8,6 +8,7 @@ import { catalogAction, centsToInput, parseDollars } from "@/lib/admin-api";
 import { MAX_SIZES, type TaxCategory } from "@/lib/admin-catalog-core";
 import { parseStockInput } from "@/lib/admin-inventory-view";
 import { Choice, Field, fieldClass } from "@/components/admin/form";
+import { STANDARD_SIZES } from "@/lib/admin-catalog-core";
 import { NewProductPhoto } from "@/components/admin/photo-upload";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +16,7 @@ export const Route = createFileRoute("/admin/inventory/new")({
   component: NewProductPage,
 });
 
-const QUICK_SIZES = ["XS", "S", "M", "L", "XL", "XXL"];
+const QUICK_SIZES = STANDARD_SIZES;
 
 type SizeDraft = { label: string; price: string; stock: string };
 

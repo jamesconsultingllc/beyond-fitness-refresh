@@ -3,11 +3,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { Field, fieldClass } from "@/components/admin/form";
+import { Choice, Field, fieldClass } from "@/components/admin/form";
 import { NewProductPhoto } from "@/components/admin/photo-upload";
 import { INVENTORY_QUERY_KEY } from "@/components/admin/stock-editing";
 import { catalogAction, centsToInput, parseDollars } from "@/lib/admin-api";
-import type { CatalogAction } from "@/lib/admin-catalog-core";
+import { STANDARD_SIZES, type CatalogAction } from "@/lib/admin-catalog-core";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
 import type { ColorStock, InventoryGroup } from "@/lib/admin-inventory-view";
 import { parseStockInput } from "@/lib/admin-inventory-view";
@@ -268,6 +268,9 @@ export function AddSizeRow({ color }: { color: ColorStock }) {
   const [label, setLabel] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("");
+  const taken = new Set(color.rows.map((r) => (r.variant ?? "").toUpperCase()));
+  const choices = STANDARD_SIZES.filter((s) => !taken.has(s));
+  const isChoice = (choices as readonly string[]).includes(label.trim().toUpperCase());
   const add = async () => {
     const cents = price.trim() ? parseDollars(price) : basePrice;
     const inStock = parseStockInput(stock);
@@ -308,14 +311,26 @@ export function AddSizeRow({ color }: { color: ColorStock }) {
   }
   return (
     <div className="flex flex-wrap items-center gap-3 bg-muted/30 px-4 py-3">
+      {choices.length > 0 && (
+        <div className="flex w-full flex-wrap gap-2" role="radiogroup" aria-label="Standard sizes">
+          {choices.map((s) => (
+            <Choice
+              key={s}
+              checked={label.trim().toUpperCase() === s}
+              onClick={() => setLabel(label.trim().toUpperCase() === s ? "" : s)}
+            >
+              {s}
+            </Choice>
+          ))}
+        </div>
+      )}
       <input
-        value={label}
+        value={isChoice ? "" : label}
         onChange={(e) => setLabel(e.target.value)}
         onKeyDown={onEnter(() => void add())}
-        placeholder="Size, e.g. XXL"
+        placeholder="Other size"
         maxLength={12}
-        autoFocus
-        aria-label="New size"
+        aria-label="Other size"
         className={cn(fieldClass, "h-10 w-32")}
       />
       <label className="flex items-center gap-1.5 text-sm text-muted-foreground">

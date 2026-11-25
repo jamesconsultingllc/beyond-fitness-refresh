@@ -47,6 +47,9 @@ const colorHex = z
   .nullable();
 const styleSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/);
 
+/** Sizes offered as one-click choices when creating a product or adding a size. */
+export const STANDARD_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
+
 export const catalogActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("createProduct"),

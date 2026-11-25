@@ -16,8 +16,8 @@ export const Route = createFileRoute("/admin")({
 });
 
 const tabs = [
-  { to: "/admin/inventory", label: "Inventory" },
   { to: "/admin/orders", label: "Orders" },
+  { to: "/admin/inventory", label: "Inventory" },
 ] as const;
 
 function AdminLayout() {

@@ -158,52 +158,6 @@ export function ItemDetails({ group }: { group: InventoryGroup }) {
   );
 }
 
-/** The color's photo link (https), until uploads arrive in milestone 4. */
-export function PhotoField({ color }: { color: ColorStock }) {
-  const id = useId();
-  const { run, pending } = useCatalogAction();
-  const [value, setValue] = useState(color.image ?? "");
-  useEffect(() => setValue(color.image ?? ""), [color.image]);
-  const changed = value.trim() !== (color.image ?? "");
-  const invalid = Boolean(value.trim()) && !/^https:\/\/\S+$/.test(value.trim());
-  const save = () => {
-    if (invalid) {
-      toast.error("Photo links start with https://");
-      return;
-    }
-    void run(
-      { action: "updatePhoto", productId: color.productId, imageUrl: value.trim() || null },
-      value.trim() ? "Photo saved" : "Photo removed",
-    );
-  };
-  return (
-    <div className="flex flex-wrap items-end gap-2 px-4 py-3">
-      <div className="min-w-56 flex-1">
-        <label htmlFor={id} className="text-sm font-semibold">
-          Photo link
-        </label>
-        <input
-          id={id}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={onEnter(save)}
-          placeholder="https://…"
-          aria-invalid={invalid}
-          className={cn(fieldClass, "mt-1 h-10")}
-        />
-      </div>
-      <button
-        type="button"
-        onClick={save}
-        disabled={!changed || pending}
-        className="btn-outline !px-3 !py-2 text-sm disabled:opacity-40"
-      >
-        Save photo
-      </button>
-    </div>
-  );
-}
-
 /** Price shown with an Edit button; saving creates the new Stripe price. */
 export function PriceEditor({ row, itemName }: { row: InventoryRow; itemName: string }) {
   const { run, pending } = useCatalogAction();

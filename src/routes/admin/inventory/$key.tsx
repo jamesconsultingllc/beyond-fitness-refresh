@@ -19,10 +19,10 @@ import {
   ColorActions,
   ColorEditor,
   ItemDetails,
-  PhotoField,
   PriceEditor,
   RetireSizeButton,
 } from "@/components/admin/product-editing";
+import { PhotoEditor } from "@/components/admin/photo-upload";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
 import {
   groupInventory,
@@ -302,7 +302,11 @@ function ColorSection({
           })}
         </ul>
         {c.rows.some((r) => r.variant) && <AddSizeRow color={c} />}
-        <PhotoField color={c} />
+        <PhotoEditor
+          productId={c.productId}
+          image={c.image}
+          label={`${name}${c.color ? ` – ${c.color}` : ""}`}
+        />
         <ColorActions color={c} group={group} groups={groups} onMoved={onMoved} />
       </div>
     </section>

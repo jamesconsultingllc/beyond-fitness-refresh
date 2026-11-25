@@ -24,6 +24,7 @@ import { Route as AdminInventoryKeyRouteImport } from './routes/admin/inventory/
 import { Route as AdminInventoryNewRouteImport } from './routes/admin/inventory/new'
 import { Route as ApiAdminCatalogRouteImport } from './routes/api/admin/catalog'
 import { Route as ApiAdminInventoryRouteImport } from './routes/api/admin/inventory'
+import { Route as ApiAdminPhotoRouteImport } from './routes/api/admin/photo'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -101,6 +102,11 @@ const ApiAdminInventoryRoute = ApiAdminInventoryRouteImport.update({
   path: '/api/admin/inventory',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminPhotoRoute = ApiAdminPhotoRouteImport.update({
+  id: '/api/admin/photo',
+  path: '/api/admin/photo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   id: '/api/stripe/webhook',
   path: '/api/stripe/webhook',
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
+  '/api/admin/photo': typeof ApiAdminPhotoRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
 }
@@ -139,6 +146,7 @@ export interface FileRoutesByTo {
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
+  '/api/admin/photo': typeof ApiAdminPhotoRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/admin/inventory': typeof AdminInventoryIndexRoute
 }
@@ -158,6 +166,7 @@ export interface FileRoutesById {
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
+  '/api/admin/photo': typeof ApiAdminPhotoRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
 }
@@ -178,6 +187,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/new'
     | '/api/admin/catalog'
     | '/api/admin/inventory'
+    | '/api/admin/photo'
     | '/api/stripe/webhook'
     | '/admin/inventory/'
   fileRoutesByTo: FileRoutesByTo
@@ -195,6 +205,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/new'
     | '/api/admin/catalog'
     | '/api/admin/inventory'
+    | '/api/admin/photo'
     | '/api/stripe/webhook'
     | '/admin/inventory'
   id:
@@ -213,6 +224,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/new'
     | '/api/admin/catalog'
     | '/api/admin/inventory'
+    | '/api/admin/photo'
     | '/api/stripe/webhook'
     | '/admin/inventory/'
   fileRoutesById: FileRoutesById
@@ -229,6 +241,7 @@ export interface RootRouteChildren {
   CheckoutSuccessRoute: typeof CheckoutSuccessRoute
   ApiAdminCatalogRoute: typeof ApiAdminCatalogRoute
   ApiAdminInventoryRoute: typeof ApiAdminInventoryRoute
+  ApiAdminPhotoRoute: typeof ApiAdminPhotoRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
 }
 
@@ -339,6 +352,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminInventoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/photo': {
+      id: '/api/admin/photo'
+      path: '/api/admin/photo'
+      fullPath: '/api/admin/photo'
+      preLoaderRoute: typeof ApiAdminPhotoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/stripe/webhook': {
       id: '/api/stripe/webhook'
       path: '/api/stripe/webhook'
@@ -377,6 +397,7 @@ const rootRouteChildren: RootRouteChildren = {
   CheckoutSuccessRoute: CheckoutSuccessRoute,
   ApiAdminCatalogRoute: ApiAdminCatalogRoute,
   ApiAdminInventoryRoute: ApiAdminInventoryRoute,
+  ApiAdminPhotoRoute: ApiAdminPhotoRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
 }
 export const routeTree = rootRouteImport

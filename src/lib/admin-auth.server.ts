@@ -150,13 +150,16 @@ const deny = (status: number, error: string) =>
 export async function requireAdmin(
   request: Request,
   config: AdminAuthConfig = adminAuthConfig(),
+  /** Content types accepted for writes (JSON by default; uploads pass multipart). */
+  writeContentTypes: readonly string[] = ["application/json"],
 ): Promise<AdminUser | Response> {
   const url = new URL(request.url);
   if (request.method !== "GET" && request.method !== "HEAD") {
     const origin = request.headers.get("origin");
     if (origin !== url.origin) return deny(403, "Cross-site request rejected");
-    if (!(request.headers.get("content-type") ?? "").startsWith("application/json")) {
-      return deny(415, "Expected JSON");
+    const contentType = request.headers.get("content-type") ?? "";
+    if (!writeContentTypes.some((t) => contentType.startsWith(t))) {
+      return deny(415, "Unsupported content type");
     }
   }
 

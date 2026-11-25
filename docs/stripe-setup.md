@@ -71,8 +71,9 @@ The Worker reads them from the request env (`globalThis.__env__`, set by Nitro) 
 `process.env` for local `vite dev`.
 
 Restricted key permissions (Dashboard → Developers → API keys → Create restricted key):
-**Checkout Sessions: Write**, **Prices: Write** (stock deduction), **Products: Read**,
-**PaymentIntents: Write**
+**Checkout Sessions: Write**, **Prices: Write** (stock, prices), **Products: Write** (admin
+product editing), **PaymentIntents: Write**, **Files: Write** and **File Links: Write** (photo
+uploads)
 (webhook fulfillment tags). Everything else: None.
 
 ```sh
@@ -183,7 +184,8 @@ Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPIN
 ## Managing products
 
 Products are created and edited in the **admin** (`/admin/inventory` → New product, and each
-item's page: details, prices, sizes, colors, photo link, archive). The Stripe Dashboard steps
+item's page: details, prices, sizes, colors, photo upload, archive). Photos are uploaded into
+Stripe (Files API) and shrunk in the browser first. The Stripe Dashboard steps
 below still work and explain the metadata the admin writes. Changes show in the shop within about a
 minute.
 

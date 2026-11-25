@@ -147,7 +147,7 @@ describe("Accessible selection controls", () => {
     await move(green, "ArrowUp", blue);
   });
 
-  it("supports single-choice admin groups and independent size toggles", async () => {
+  it("supports single-choice admin groups and independent size actions", async () => {
     const Page = NewProductRoute.options.component!;
     render(
       <QueryClientProvider client={new QueryClient()}>
@@ -159,23 +159,31 @@ describe("Accessible selection controls", () => {
     const other = within(type).getByRole("radio", { name: "Other goods" });
     await move(clothing, "ArrowRight", other);
     await move(other, "ArrowRight", clothing);
-    const small = screen.getByRole("button", { name: "S" });
-    const medium = screen.getByRole("button", { name: "M" });
-    fireEvent.click(small);
-    fireEvent.click(medium);
-    expect(small).toHaveAttribute("aria-pressed", "true");
-    expect(medium).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(small);
-    expect(small).toHaveAttribute("aria-pressed", "false");
-    expect(medium).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Add size S to this product" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add size M to this product" }));
+    expect(
+      screen.getByRole("textbox", { name: /Price, this product, size S/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: /Price, this product, size M/ }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Remove size S from this product" }));
+    expect(
+      screen.queryByRole("textbox", { name: /Price, this product, size S/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: /Price, this product, size M/ }),
+    ).toBeInTheDocument();
     const sizes = screen.getByRole("radiogroup", { name: "Sizes" });
     await move(
       within(sizes).getByRole("radio", { name: "Comes in sizes" }),
       "ArrowRight",
       within(sizes).getByRole("radio", { name: "One size" }),
     );
-    expect(screen.queryByRole("button", { name: "M" })).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "In stock" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: /Price, this product, size M/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /In stock, this product/ })).toBeInTheDocument();
   });
 
   it("changes inventory filters with arrow keys and preserves the focused filter", async () => {
@@ -206,16 +214,14 @@ describe("Accessible selection controls", () => {
     const name = screen.getByRole("textbox", { name: "Name" });
     await waitFor(() => expect(name).toHaveFocus());
     expect(name).toHaveAccessibleDescription("Enter a name");
-    expect(screen.getByRole("textbox", { name: "Other size" })).toHaveAccessibleDescription(
-      "Add at least one size",
-    );
-    expect(screen.getAllByRole("alert")).toHaveLength(2);
-    fireEvent.click(screen.getByRole("button", { name: "S" }));
-    fireEvent.click(screen.getByRole("button", { name: "Create product" }));
     expect(
-      screen.getByRole("textbox", { name: "Price for every size" }),
-    ).toHaveAccessibleDescription(
-      "You can give a size its own price below. Enter a price of $0.50 or more",
+      screen.getByRole("textbox", { name: "Other size for this product" }),
+    ).toHaveAccessibleDescription("Add at least one size.");
+    expect(screen.getAllByRole("alert")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Add size S to this product" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create product" }));
+    expect(screen.getByRole("textbox", { name: "Default price ($)" })).toHaveAccessibleDescription(
+      "Used for every size unless you give a size its own price below. Enter a price of $0.50 or more",
     );
   });
 
@@ -229,12 +235,12 @@ describe("Accessible selection controls", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
       target: { value: "Training Tee" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "S" }));
-    fireEvent.click(screen.getByRole("button", { name: "M" }));
-    const price = screen.getByRole("textbox", { name: "Price for size S" });
-    const stock = screen.getByRole("textbox", { name: "In stock for size S" });
-    const otherPrice = screen.getByRole("textbox", { name: "Price for size M" });
-    const otherStock = screen.getByRole("textbox", { name: "In stock for size M" });
+    fireEvent.click(screen.getByRole("button", { name: "Add size S to this product" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add size M to this product" }));
+    const price = screen.getByRole("textbox", { name: /Price, this product, size S/ });
+    const stock = screen.getByRole("textbox", { name: /In stock, this product, size S/ });
+    const otherPrice = screen.getByRole("textbox", { name: /Price, this product, size M/ });
+    const otherStock = screen.getByRole("textbox", { name: /In stock, this product, size M/ });
     fireEvent.change(price, { target: { value: "0.10" } });
     fireEvent.change(stock, { target: { value: "-1" } });
     fireEvent.change(otherPrice, { target: { value: "1.00" } });
@@ -242,20 +248,67 @@ describe("Accessible selection controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create product" }));
 
     expect(price).toHaveAttribute("aria-invalid", "true");
-    expect(price).toHaveAccessibleDescription("Price must be $0.50 or more");
+    expect(price).toHaveAccessibleDescription("Price must be $0.50 or more.");
     expect(stock).toHaveAttribute("aria-invalid", "true");
-    expect(stock).toHaveAccessibleDescription("Stock must be a whole number");
+    expect(stock).toHaveAccessibleDescription(
+      "Stock must be a whole number, or empty for unlimited.",
+    );
     expect(otherPrice).toHaveAttribute("aria-invalid", "false");
     expect(otherPrice).not.toHaveAttribute("aria-describedby");
-    expect(otherStock).toHaveAccessibleDescription("Stock must be a whole number");
+    expect(otherStock).toHaveAccessibleDescription(
+      "Stock must be a whole number, or empty for unlimited.",
+    );
 
     fireEvent.change(stock, { target: { value: "2" } });
     expect(stock).toHaveAttribute("aria-invalid", "false");
     expect(stock).not.toHaveAttribute("aria-describedby");
-    expect(price).toHaveAccessibleDescription("Price must be $0.50 or more");
+    expect(price).toHaveAccessibleDescription("Price must be $0.50 or more.");
     fireEvent.change(price, { target: { value: "1.00" } });
     expect(price).toHaveAttribute("aria-invalid", "false");
     expect(price).not.toHaveAttribute("aria-describedby");
-    expect(otherStock).toHaveAccessibleDescription("Stock must be a whole number");
+    expect(otherStock).toHaveAccessibleDescription(
+      "Stock must be a whole number, or empty for unlimited.",
+    );
+  });
+
+  it("keeps validation descriptions separate across colors and one-size rows", async () => {
+    const Page = NewProductRoute.options.component!;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Page />
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
+      target: { value: "Training Tee" },
+    });
+    fireEvent.click(screen.getByRole("radio", { name: "One size" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add another color" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Color 1 name" }), {
+      target: { value: "Red" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Color 2 name" }), {
+      target: { value: "Blue" },
+    });
+    const redPrice = screen.getByRole("textbox", { name: /Price, Red/ });
+    const redStock = screen.getByRole("textbox", { name: /In stock, Red/ });
+    const bluePrice = screen.getByRole("textbox", { name: /Price, Blue/ });
+    const blueStock = screen.getByRole("textbox", { name: /In stock, Blue/ });
+    fireEvent.change(redPrice, { target: { value: "0.10" } });
+    fireEvent.change(redStock, { target: { value: "-1" } });
+    fireEvent.change(bluePrice, { target: { value: "1.00" } });
+    fireEvent.change(blueStock, { target: { value: "-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create product" }));
+    await waitFor(() => expect(redPrice).toHaveFocus());
+    expect(redPrice).toHaveAccessibleDescription("Price must be $0.50 or more.");
+    expect(redStock).toHaveAccessibleDescription(
+      "Stock must be a whole number, or empty for unlimited.",
+    );
+    expect(bluePrice).not.toHaveAttribute("aria-describedby");
+    expect(blueStock).toHaveAccessibleDescription(
+      "Stock must be a whole number, or empty for unlimited.",
+    );
+    expect(redStock.getAttribute("aria-describedby")).not.toBe(
+      blueStock.getAttribute("aria-describedby"),
+    );
   });
 });

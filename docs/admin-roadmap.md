@@ -10,7 +10,7 @@ on its own and manually tested on the Preview before the next one starts.
 | 2 ✅ | **Admin shell + Inventory** | `/admin` behind **Cloudflare Access** (one-time email code / Google; Worker also verifies the Access JWT). Inventory page: every item and size, "In stock" editable, Available / Low / Sold out, Save writes to Stripe and restores sold-out. | Incognito can't reach `/admin` or `/api/admin/*`; signed in, change stock → `stock.sh list` and the shop agree; restock a sold-out size → buyable again. |
 | 3 ✅ | **Products**                | Create / edit products in the admin: name, description, photo URL, sizes, prices, visible in shop, order. Price changes create a new Stripe price and archive the old one. Product **Archive**.                                               | Create a product with sizes in the admin → appears in the shop → buy it; change a price → new price charged, old one archived; hide → disappears.        |
 | 4    | **Photo uploads**           | Upload product photos from the admin **into Stripe** (Files API, purpose `product_image`, plus a public File Link) and set them as the product image. No extra storage service; same as uploading in the Dashboard.                           | Upload a photo → shows in the shop and on Stripe Checkout.                                                                                               |
-| 5    | **Orders**                  | Orders page: paid orders with items, ship-to address (admin only), `fulfillment_status`; **Mark shipped** (optional tracking number).                                                                                                         | Buy → order shows "Ready to ship" → mark shipped → status updates in Stripe metadata.                                                                    |
+| 5 ✅ | **Orders**                  | Orders page: paid orders with items, ship-to address (admin only), `fulfillment_status`; **Mark shipped** (optional tracking number).                                                                                                         | Buy → order shows "Ready to ship" → mark shipped → status updates in Stripe metadata.                                                                    |
 
 ## Admin sign-in (Cloudflare Access) — set up before testing milestone 2
 
@@ -164,3 +164,30 @@ buyable. Rename a color and change its swatch → shop updates. Move a color to 
 Test (Preview): upload a phone photo on a product → it shows in the admin and, within a
 minute, on the shop card and on Stripe Checkout. Replace it, remove it, try a PDF (refused).
 Create a new product with a photo.
+
+## Milestone 5 (done): orders
+
+- **Orders** tab (`/admin/orders`): paid orders (completed, paid Checkout Sessions), newest first,
+  with **To ship** / **Shipped** / **All**, search by name, email or order number, and Load more.
+  Fully refunded orders only show under All.
+- Order page: ship-to address with **Copy address**, customer email and phone, items with color
+  and size, totals, refunds, and a link to the payment in Stripe.
+- **Mark shipped**: carrier (USPS, UPS, FedEx, Other) and an optional tracking number (linked to
+  the carrier's tracking page). **Undo** puts it back in To ship. Stored on the PaymentIntent's
+  metadata: `fulfillment_status=shipped`, `carrier`, `tracking_number`, `shipped_at`,
+  `shipped_by`. The webhook never moves a shipped order back to ready to ship.
+- New product form: **Add colors** creates the item in several colors at once, each with its
+  own photo and stock; prices are shared. Add color on a product page also takes a photo.
+- Accessibility pass: chips are toggle buttons (`aria-pressed`), field hints and errors are
+  linked to their inputs, loading and errors are announced, new-tab links say so, photo buttons
+  name the color, and focus moves to the result after marking shipped.
+
+Test (Preview):
+
+1. Buy something with card 4242 4242 4242 4242. It shows under **To ship**.
+2. Open it: check the address, items and totals; **Copy address**.
+3. **Mark shipped** with USPS and a tracking number. It moves to **Shipped** and the tracking
+   number links to USPS. **Undo** moves it back.
+4. Refund it in Stripe. It shows **Refunded** under All only.
+5. New product: add sizes M and L, **Add colors** Black and Red with photos and stock, create.
+   The product page shows both colors with their stock; the shop shows the swatches.

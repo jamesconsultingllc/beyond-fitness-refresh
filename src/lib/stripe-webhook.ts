@@ -53,6 +53,8 @@ export function webhookAction(event: Stripe.Event): WebhookAction | null {
  */
 export function shouldUpdateStatus(current: string | undefined, next: FulfillmentStatus) {
   if (current === next) return false;
+  // Marked shipped in the admin: a retried or late event must not reopen the order.
+  if (current === "shipped") return false;
   if (next === "awaiting_payment") return current === undefined || current === "";
   return true;
 }

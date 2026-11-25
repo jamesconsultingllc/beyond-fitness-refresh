@@ -223,9 +223,12 @@ export function PhotoEditor({
 export function NewProductPhoto({
   value,
   onChange,
+  label,
 }: {
   value: string;
   onChange: (url: string) => void;
+  /** What the photo is of, for screen readers when there are several (e.g. a color name). */
+  label?: string | undefined;
 }) {
   const [busy, setBusy] = useState(false);
   const upload = async (file: File) => {
@@ -244,7 +247,7 @@ export function NewProductPhoto({
           <div className="relative">
             <ProductImage
               src={value || undefined}
-              alt={value ? "New product photo" : ""}
+              alt={value ? `Photo of ${label ?? "the new product"}` : ""}
               className="size-20 rounded-md"
             />
             {busy && (
@@ -258,6 +261,7 @@ export function NewProductPhoto({
               type="button"
               onClick={open}
               disabled={busy}
+              aria-label={label ? `${value ? "Replace" : "Upload"} photo of ${label}` : undefined}
               className="btn-outline !px-3 !py-2 text-sm disabled:opacity-60"
             >
               <ImagePlus className="size-4" aria-hidden="true" />{" "}
@@ -267,6 +271,7 @@ export function NewProductPhoto({
               <button
                 type="button"
                 onClick={() => onChange("")}
+                aria-label={label ? `Remove photo of ${label}` : undefined}
                 className="inline-flex min-h-10 items-center gap-1.5 px-2 text-sm text-muted-foreground hover:text-destructive"
               >
                 <X className="size-4" aria-hidden="true" /> Remove

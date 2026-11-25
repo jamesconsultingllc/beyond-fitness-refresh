@@ -1,6 +1,7 @@
 /** Browser-side helpers for the admin API (same-origin JSON; Access cookie goes along). */
 import type { CatalogAction } from "./admin-catalog-core";
 import type { InventoryRow, StockUpdate } from "./admin-inventory-core";
+import type { OrderAction, OrderDetail, OrderListItem, OrderView } from "./admin-orders-core";
 
 export class AdminApiError extends Error {
   constructor(
@@ -44,6 +45,20 @@ export const saveStock = (update: StockUpdate) =>
 /** One admin product edit (see src/lib/admin-catalog-core.ts for the actions). */
 export const catalogAction = (action: CatalogAction) =>
   call<{ key?: string; ok?: true }>("/api/admin/catalog", {
+    method: "POST",
+    body: JSON.stringify(action),
+  });
+
+export const fetchOrders = (view: OrderView, cursor?: string) =>
+  call<{ orders: OrderListItem[]; nextCursor: string | null }>(
+    `/api/admin/orders?view=${view}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+  );
+
+export const fetchOrder = (id: string) =>
+  call<{ order: OrderDetail }>(`/api/admin/orders?id=${encodeURIComponent(id)}`);
+
+export const orderAction = (action: OrderAction) =>
+  call<{ order: OrderDetail }>("/api/admin/orders", {
     method: "POST",
     body: JSON.stringify(action),
   });

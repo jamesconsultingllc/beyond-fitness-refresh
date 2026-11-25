@@ -2,6 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useId, useMemo, useState } from "react";
 import { ChevronRight, Plus, Search } from "lucide-react";
 import { ProductImage } from "@/components/ProductImage";
+import { Choice } from "@/components/admin/form";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { ColorDot, InventoryGate, STATUS_STYLE, Tile } from "@/components/admin/stock-editing";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
 import {
@@ -18,7 +20,8 @@ import { inventoryConfig } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/inventory/")({
-  head: () => ({ meta: [
+  head: () => ({
+    meta: [
       { title: "Inventory | Beyond Physical Fitness" },
       { name: "description", content: "View Beyond Physical Fitness product inventory." },
       { property: "og:title", content: "Inventory | Beyond Physical Fitness" },
@@ -26,7 +29,8 @@ export const Route = createFileRoute("/admin/inventory/")({
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex, nofollow" },
-  ] }),
+    ],
+  }),
   component: () => <InventoryGate>{(rows) => <InventoryList rows={rows} />}</InventoryGate>,
 });
 
@@ -93,24 +97,21 @@ function InventoryList({ rows }: { rows: InventoryRow[] }) {
             className="h-11 w-full rounded-md border border-border bg-background pl-9 pr-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
-        <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+        <RadioGroup
+          aria-label="Show"
+          value={filter}
+          onValueChange={(value) => {
+            const option = FILTERS.find((f) => f.id === value);
+            if (option) setFilter(option.id);
+          }}
+          className="flex flex-wrap gap-2"
+        >
           {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              aria-pressed={filter === f.id}
-              onClick={() => setFilter(f.id)}
-              className={cn(
-                "min-h-11 rounded-md border px-3 text-sm font-semibold transition-colors",
-                filter === f.id
-                  ? "border-copper bg-copper/15 text-copper"
-                  : "border-border text-muted-foreground hover:text-foreground",
-              )}
-            >
+            <Choice key={f.id} value={f.id}>
               {f.label} <span className="ml-1 tabular-nums opacity-80">{counts[f.id]}</span>
-            </button>
+            </Choice>
           ))}
-        </div>
+        </RadioGroup>
       </div>
 
       {visible.length === 0 ? (

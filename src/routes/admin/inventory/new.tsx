@@ -5,6 +5,7 @@ import { ArrowLeft, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { ProductImage } from "@/components/ProductImage";
 import { Choice, Field, fieldClass } from "@/components/admin/form";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { NewProductPhoto } from "@/components/admin/photo-upload";
 import { SwatchInput } from "@/components/admin/product-editing";
 import { INVENTORY_QUERY_KEY } from "@/components/admin/stock-editing";
@@ -20,7 +21,8 @@ import { parseStockInput } from "@/lib/admin-inventory-view";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/inventory/new")({
-  head: () => ({ meta: [
+  head: () => ({
+    meta: [
       { title: "New product | Beyond Physical Fitness" },
       { name: "description", content: "Add a product to the Beyond Physical Fitness shop." },
       { property: "og:title", content: "New product | Beyond Physical Fitness" },
@@ -28,7 +30,8 @@ export const Route = createFileRoute("/admin/inventory/new")({
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex, nofollow" },
-  ] }),
+    ],
+  }),
   component: NewProductPage,
 });
 
@@ -167,7 +170,13 @@ function NewProductPage() {
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
+        const form = e.currentTarget;
         void submit();
+        if (!valid) {
+          requestAnimationFrame(() =>
+            form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+          );
+        }
       }}
     >
       <Link
@@ -188,6 +197,7 @@ function NewProductPage() {
             placeholder="BPF Hoodie"
             maxLength={100}
             aria-invalid={Boolean(show(nameError))}
+            aria-describedby={show(nameError) ? `${ids.name}-error` : undefined}
             className={fieldClass}
           />
         </Field>
@@ -197,6 +207,7 @@ function NewProductPage() {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}
+            aria-describedby={`${ids.description}-hint`}
             maxLength={500}
             className={cn(fieldClass, "h-auto py-2")}
           />
@@ -221,34 +232,38 @@ function NewProductPage() {
           <fieldset>
             <legend className="text-sm font-semibold">Type</legend>
             <p className="text-sm text-muted-foreground">Sets the sales-tax category.</p>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <RadioGroup
+              aria-label="Type"
+              value={taxCategory}
+              onValueChange={(value) => {
+                if (value === "clothing" || value === "general") setTaxCategory(value);
+              }}
+              className="mt-2 flex flex-wrap gap-2"
+            >
               {(
                 [
                   ["clothing", "Clothing"],
                   ["general", "Other goods"],
                 ] as const
               ).map(([value, label]) => (
-                <Choice
-                  key={value}
-                  checked={taxCategory === value}
-                  onClick={() => setTaxCategory(value)}
-                >
+                <Choice key={value} value={value}>
                   {label}
                 </Choice>
               ))}
-            </div>
+            </RadioGroup>
           </fieldset>
           <fieldset>
             <legend className="text-sm font-semibold">Sizes</legend>
             <p className="text-sm text-muted-foreground">You add the sizes below.</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Choice checked={sized} onClick={() => setSized(true)}>
-                Comes in sizes
-              </Choice>
-              <Choice checked={!sized} onClick={() => setSized(false)}>
-                One size
-              </Choice>
-            </div>
+            <RadioGroup
+              aria-label="Sizes"
+              value={sized ? "sized" : "one-size"}
+              onValueChange={(value) => setSized(value === "sized")}
+              className="mt-2 flex flex-wrap gap-2"
+            >
+              <Choice value="sized">Comes in sizes</Choice>
+              <Choice value="one-size">One size</Choice>
+            </RadioGroup>
           </fieldset>
         </div>
         <label className="flex items-center gap-3">
@@ -278,6 +293,7 @@ function NewProductPage() {
             sized={sized}
             defaultPrice={defaultPrice}
             errors={submitted ? colorErrors[i]! : []}
+            submitted={submitted}
             onChange={(patch) => updateColor(c.id, patch)}
             onRemove={() => setColors((list) => list.filter((x) => x.id !== c.id))}
           />
@@ -318,6 +334,7 @@ function ColorCard({
   sized,
   defaultPrice,
   errors,
+  submitted,
   onChange,
   onRemove,
 }: {
@@ -327,6 +344,7 @@ function ColorCard({
   sized: boolean;
   defaultPrice: number | undefined;
   errors: string[];
+  submitted: boolean;
   onChange: (patch: Partial<ColorDraft>) => void;
   onRemove: () => void;
 }) {
@@ -337,6 +355,10 @@ function ColorCard({
   const named = Boolean(c.color.trim());
   const cardName = c.color.trim() || (multi ? `Color ${index + 1}` : "this product");
   const pricePlaceholder = defaultPrice !== undefined ? centsToInput(defaultPrice) : "Default";
+  const colorError = errors.find(
+    (e) => e === "Enter the color's name." || e === "Each color needs a different name.",
+  );
+  const sizeError = errors.includes("Add at least one size.");
 
   const hasSize = (label: string) =>
     c.sizes.some((s) => s.label.toUpperCase() === label.toUpperCase());
@@ -367,8 +389,8 @@ function ColorCard({
           placeholder={multi ? "Color name, e.g. Black" : "Color (optional), e.g. Black"}
           maxLength={30}
           aria-label={multi ? `Color ${index + 1} name` : "Color (optional)"}
-          aria-invalid={errors.length > 0 && multi && !named}
-          aria-describedby={errors.length ? errorId : undefined}
+          aria-invalid={Boolean(colorError)}
+          aria-describedby={colorError ? `${errorId}-color` : undefined}
           className={cn(fieldClass, "h-10 w-56 font-semibold")}
         />
         {(multi || named) && (
@@ -392,10 +414,13 @@ function ColorCard({
 
       {rows.length > 0 && (
         <ul className="divide-y divide-border">
-          {rows.map((s) => {
+          {rows.map((s, i) => {
             const what = `${cardName}${s.label ? `, size ${s.label}` : ""}`;
             const setRow = (patch: Partial<SizeDraft>) =>
               sized ? updateSize(s.label, patch) : onChange({ one: { ...c.one, ...patch } });
+            const priceError =
+              submitted && Boolean(s.price.trim()) && (parseDollars(s.price) ?? 0) < MIN_PRICE;
+            const stockError = submitted && parseStockInput(s.stock) === undefined;
             return (
               <li
                 key={s.label || "one"}
@@ -411,6 +436,8 @@ function ColorCard({
                       onChange={(e) => setRow({ price: e.target.value })}
                       placeholder={pricePlaceholder}
                       aria-label={`Price, ${what} (empty uses the default price)`}
+                      aria-invalid={priceError}
+                      aria-describedby={priceError ? `${errorId}-${i}-price` : undefined}
                       className={cn(fieldClass, "h-9 w-20 px-2")}
                     />
                   </label>
@@ -423,6 +450,8 @@ function ColorCard({
                     onChange={(e) => setRow({ stock: e.target.value })}
                     placeholder="∞"
                     aria-label={`In stock, ${what} (empty for unlimited)`}
+                    aria-invalid={stockError}
+                    aria-describedby={stockError ? `${errorId}-${i}-stock` : undefined}
                     className={cn(fieldClass, "h-10 w-20 text-right font-semibold tabular-nums")}
                   />
                 </label>
@@ -436,6 +465,24 @@ function ColorCard({
                     <X className="size-4" aria-hidden="true" />
                   </button>
                 )}
+                {priceError && (
+                  <p
+                    id={`${errorId}-${i}-price`}
+                    role="alert"
+                    className="w-full text-sm text-destructive"
+                  >
+                    Price must be $0.50 or more.
+                  </p>
+                )}
+                {stockError && (
+                  <p
+                    id={`${errorId}-${i}-stock`}
+                    role="alert"
+                    className="w-full text-sm text-destructive"
+                  >
+                    Stock must be a whole number, or empty for unlimited.
+                  </p>
+                )}
               </li>
             );
           })}
@@ -448,6 +495,8 @@ function ColorCard({
             <button
               type="button"
               onClick={() => setPicking(true)}
+              aria-invalid={sizeError}
+              aria-describedby={sizeError ? `${errorId}-size` : undefined}
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-copper"
             >
               <Plus className="size-4" aria-hidden="true" /> Add size
@@ -468,6 +517,8 @@ function ColorCard({
               </label>
               <input
                 id={customId}
+                aria-invalid={sizeError}
+                aria-describedby={sizeError ? `${errorId}-size` : undefined}
                 value={custom}
                 onChange={(e) => setCustom(e.target.value)}
                 onKeyDown={(e) => {
@@ -512,12 +563,23 @@ function ColorCard({
         />
       </div>
 
-      {errors.length > 0 && (
-        <ul id={errorId} className="border-t border-border px-4 py-3 text-sm text-destructive">
-          {errors.map((e) => (
-            <li key={e}>{e}</li>
-          ))}
-        </ul>
+      {colorError && (
+        <p
+          id={`${errorId}-color`}
+          role="alert"
+          className="border-t border-border px-4 py-3 text-sm text-destructive"
+        >
+          {colorError}
+        </p>
+      )}
+      {sizeError && (
+        <p
+          id={`${errorId}-size`}
+          role="alert"
+          className="border-t border-border px-4 py-3 text-sm text-destructive"
+        >
+          Add at least one size.
+        </p>
       )}
     </section>
   );

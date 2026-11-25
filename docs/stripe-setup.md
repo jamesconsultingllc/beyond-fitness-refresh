@@ -144,10 +144,11 @@ breaks the Search API).
 ```sh
 stripe login                      # once; pick the account / sandbox to use
 bash scripts/stripe-setup.sh      # test mode (default)
-LIVE=1 bash scripts/stripe-setup.sh   # live mode, at launch only
+LIVE=1 bash scripts/stripe-setup.sh   # live mode, at launch only (no starter products)
 ```
 
-It seeds the three starter products (and marks existing ones `shop=true`, `sort=n`). After
+In test mode it seeds the three starter products (and marks existing ones `shop=true`,
+`sort=n`); `SEED=0` skips them. Live runs skip them unless you pass `SEED=1`. After
 that, products are managed in Stripe (see [Managing products](#managing-products)); the
 script's `PRODUCTS` / `PRICES` arrays are only for seeding a new account. The only ID still
 pasted into `src/lib/site.ts` is `checkoutConfig.shippingRateIds`.
@@ -341,8 +342,8 @@ WORKER_NAME=beyond-fitness-refresh LIVE=1 bash scripts/stripe-setup.sh`).
 - Decide how Natasha hears about new orders: Stripe's own Dashboard email notifications
   (Settings → Personal → Communication preferences → Successful payments) work with no code;
   a custom email would be added in `recordFulfillment`.
-- Live-mode objects on the business's own Stripe account (`LIVE=1` run, or create products in
-  the live Dashboard with `shop=true`), the live shipping rate ID in `site.ts`, live `STRIPE_SECRET_KEY` on the production Worker, and a real Texas tax
+- Live-mode objects on the business's own Stripe account (`LIVE=1` run for shipping, tax and
+  the webhook; products are added in the admin), the live shipping rate ID in `site.ts`, live `STRIPE_SECRET_KEY` on the production Worker, and a real Texas tax
   registration.
 - Level 2 (only if needed): Cloudflare D1 stock table with reserve-on-session-create and
   release on `checkout.session.expired`.

@@ -15,6 +15,8 @@
 # Output:  the Price / Shipping Rate IDs to paste into src/lib/site.ts.
 #
 # It only ever runs in TEST mode unless you pass LIVE=1 (then it adds --live to every call).
+# Starter products: seeded in test mode; skipped with LIVE=1 unless you also pass SEED=1
+# (a live shop gets its real products from the admin). SEED=0 skips them in test mode too.
 # Docs: docs/stripe-setup.md
 set -euo pipefail
 export MSYS_NO_PATHCONV=1 # Git Bash on Windows: don't rewrite /v1/... paths
@@ -71,6 +73,13 @@ command -v stripe >/dev/null || fail "Stripe CLI not found (https://docs.stripe.
 command -v node >/dev/null || fail "node not found"
 who=$(stripe whoami --format json ${STRIPE_PROFILE:+--project-name "$STRIPE_PROFILE"} 2>/dev/null) || fail "run 'stripe login' first"
 echo "Account: $(echo "$who" | json 'd.display_name + " (" + d.account_id + ", " + d.mode + ")"')"
+
+# Live runs don't seed unless asked: the starter products would show up in the real shop.
+if [[ "${LIVE:-}" == "1" ]]; then SEED="${SEED:-0}"; else SEED="${SEED:-1}"; fi
+if [[ "$SEED" != "1" ]]; then
+  PRODUCTS=(); PRICES=()
+  echo "Skipping starter products (SEED=1 to seed them)."
+fi
 
 # ---------------------------------------------------------------- products
 declare -A PRODUCT_ID

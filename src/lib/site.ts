@@ -81,11 +81,60 @@ export const site = {
 export const nav = [
   { to: "/", label: "Home" },
   { to: "/about", label: "About" },
+  { to: "/pricing", label: "Pricing" },
   { to: "/testimonials", label: "Testimonials" },
   { to: "/gallery", label: "Gallery" },
   { to: "/shop", label: "Shop" },
   { to: "/contact", label: "Contact" },
 ] as const;
+
+export const trainingPricing = {
+  packages: [
+    {
+      id: "individual",
+      title: "Individual",
+      description: "One-on-one personal training.",
+      costLabel: "Monthly cost",
+      plans: [
+        { sessions: 4, frequency: "Once", halfHour: "$175", hour: "$313" },
+        { sessions: 8, frequency: "Twice", halfHour: "$304", hour: "$548" },
+        { sessions: 12, frequency: "Three times", halfHour: "$391", hour: "$705" },
+      ],
+    },
+    {
+      id: "partner",
+      title: "Partner",
+      description: "Personal training with a partner.",
+      costLabel: "Monthly cost per person",
+      plans: [
+        { sessions: 8, frequency: "Twice", halfHour: "$218", hour: "$391" },
+        { sessions: 12, frequency: "Three times", halfHour: "$288", hour: "$517" },
+      ],
+    },
+    {
+      id: "group",
+      title: "Group",
+      description: "Personal training together as a group.",
+      costLabel: "Monthly cost per person",
+      plans: [
+        { sessions: 8, frequency: "Twice", halfHour: "$191", hour: "$345" },
+        { sessions: 12, frequency: "Three times", halfHour: "$248", hour: "$446" },
+      ],
+    },
+  ],
+  singleSession: "A single individual personal training session is $49 (30 minutes only).",
+  notes: [
+    { title: "Measurement consultations", text: "Measurement consultations are $60." },
+    {
+      title: "Youth & senior savings",
+      text: "Take 10% off personal training for children under 18 and seniors over 64.",
+    },
+    {
+      title: "Off-site training",
+      text: "Add a minimum $10 premium per session, per person for off-site training.",
+    },
+  ],
+};
 
 export type ClientTestimonial = {
   name: string;

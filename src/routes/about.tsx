@@ -124,25 +124,6 @@ function About() {
               Watch on YouTube<span className="sr-only"> (opens in new tab)</span>
             </a>
           </section>
-          <section
-            aria-labelledby="packages"
-            className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3 lg:flex-1"
-          >
-            <div>
-              <h2 id="packages" className="text-3xl font-bold uppercase">
-                Price packages
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">BPF Price Packages (PDF)</p>
-            </div>
-            <a
-              href={site.packages}
-              className="btn-copper"
-              aria-label="Download price packages (PDF)"
-              download
-            >
-              Download (PDF)
-            </a>
-          </section>
         </div>
         <section aria-labelledby="read-about" className="min-w-0 lg:self-start">
           <h2 id="read-about" className="mb-8 text-4xl font-bold uppercase">

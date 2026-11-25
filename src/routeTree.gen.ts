@@ -18,6 +18,7 @@ import { Route as ContactUsRouteImport } from './routes/contact-us'
 import { Route as EquipmentRouteImport } from './routes/equipment'
 import { Route as GalleryRouteImport } from './routes/gallery'
 import { Route as HomePageRouteImport } from './routes/home-page'
+import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ShopRouteImport } from './routes/shop'
 import { Route as TestimonialsRouteImport } from './routes/testimonials'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
@@ -74,6 +75,11 @@ const GalleryRoute = GalleryRouteImport.update({
 const HomePageRoute = HomePageRouteImport.update({
   id: '/home-page',
   path: '/home-page',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShopRoute = ShopRouteImport.update({
@@ -147,6 +153,7 @@ export interface FileRoutesByFullPath {
   '/equipment': typeof EquipmentRoute
   '/gallery': typeof GalleryRoute
   '/home-page': typeof HomePageRoute
+  '/pricing': typeof PricingRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
@@ -169,6 +176,7 @@ export interface FileRoutesByTo {
   '/equipment': typeof EquipmentRoute
   '/gallery': typeof GalleryRoute
   '/home-page': typeof HomePageRoute
+  '/pricing': typeof PricingRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
@@ -193,6 +201,7 @@ export interface FileRoutesById {
   '/equipment': typeof EquipmentRoute
   '/gallery': typeof GalleryRoute
   '/home-page': typeof HomePageRoute
+  '/pricing': typeof PricingRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
@@ -218,6 +227,7 @@ export interface FileRouteTypes {
     | '/equipment'
     | '/gallery'
     | '/home-page'
+    | '/pricing'
     | '/shop'
     | '/testimonials'
     | '/checkout/cancel'
@@ -240,6 +250,7 @@ export interface FileRouteTypes {
     | '/equipment'
     | '/gallery'
     | '/home-page'
+    | '/pricing'
     | '/shop'
     | '/testimonials'
     | '/checkout/cancel'
@@ -263,6 +274,7 @@ export interface FileRouteTypes {
     | '/equipment'
     | '/gallery'
     | '/home-page'
+    | '/pricing'
     | '/shop'
     | '/testimonials'
     | '/checkout/cancel'
@@ -287,6 +299,7 @@ export interface RootRouteChildren {
   EquipmentRoute: typeof EquipmentRoute
   GalleryRoute: typeof GalleryRoute
   HomePageRoute: typeof HomePageRoute
+  PricingRoute: typeof PricingRoute
   ShopRoute: typeof ShopRoute
   TestimonialsRoute: typeof TestimonialsRoute
   CheckoutCancelRoute: typeof CheckoutCancelRoute
@@ -360,6 +373,13 @@ declare module '@tanstack/react-router' {
       path: '/home-page'
       fullPath: '/home-page'
       preLoaderRoute: typeof HomePageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/shop': {
@@ -475,6 +495,7 @@ const rootRouteChildren: RootRouteChildren = {
   EquipmentRoute: EquipmentRoute,
   GalleryRoute: GalleryRoute,
   HomePageRoute: HomePageRoute,
+  PricingRoute: PricingRoute,
   ShopRoute: ShopRoute,
   TestimonialsRoute: TestimonialsRoute,
   CheckoutCancelRoute: CheckoutCancelRoute,

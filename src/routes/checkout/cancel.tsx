@@ -6,6 +6,10 @@ export const Route = createFileRoute("/checkout/cancel")({
     meta: [
       { title: "Checkout canceled | Beyond Physical Fitness" },
       { name: "description", content: "Your checkout was canceled. Your cart is saved." },
+      { property: "og:title", content: "Checkout canceled | Beyond Physical Fitness" },
+      { property: "og:description", content: "Your checkout was canceled. Your cart is saved." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),

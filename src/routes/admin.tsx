@@ -9,6 +9,11 @@ export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
       { title: "Shop admin | Beyond Physical Fitness" },
+      { name: "description", content: "Manage the Beyond Physical Fitness shop." },
+      { property: "og:title", content: "Shop admin | Beyond Physical Fitness" },
+      { property: "og:description", content: "Manage the Beyond Physical Fitness shop." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),

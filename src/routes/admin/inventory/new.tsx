@@ -12,6 +12,15 @@ import { NewProductPhoto } from "@/components/admin/photo-upload";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/inventory/new")({
+  head: () => ({ meta: [
+      { title: "New product | Beyond Physical Fitness" },
+      { name: "description", content: "Add a product to the Beyond Physical Fitness shop." },
+      { property: "og:title", content: "New product | Beyond Physical Fitness" },
+      { property: "og:description", content: "Add a product to the Beyond Physical Fitness shop." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex, nofollow" },
+  ] }),
   component: NewProductPage,
 });
 

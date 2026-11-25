@@ -229,6 +229,7 @@ export async function applyCatalogAction(
         name: source.name,
         ...(source.description ? { description: source.description } : {}),
         ...(taxCode ? { tax_code: taxCode } : {}),
+        ...(action.imageUrl ? { images: [action.imageUrl] } : {}),
         metadata: {
           [SHOP_FLAG_KEY]: source.metadata?.[SHOP_FLAG_KEY] ?? "false",
           ...(source.metadata?.["sort"] ? { sort: source.metadata["sort"] } : {}),

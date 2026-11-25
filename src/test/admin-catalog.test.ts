@@ -463,6 +463,20 @@ describe("colors and archiving", () => {
     ]);
   });
 
+  it("sets the new color's photo when one is given", async () => {
+    await run({
+      action: "addColor",
+      sourceProductId: "prod_w",
+      color: "Navy",
+      colorHex: "#1f2a44",
+      sourceColor: null,
+      sourceColorHex: null,
+      imageUrl: "https://files.stripe.com/links/navy",
+    });
+    const navy = productsOf("bpf-training-tee").find((p) => p.metadata["color"] === "Navy")!;
+    expect(navy.images).toEqual(["https://files.stripe.com/links/navy"]);
+  });
+
   it("turns a one-color product into an item when its first extra color is added", async () => {
     hoodie();
     await expect(

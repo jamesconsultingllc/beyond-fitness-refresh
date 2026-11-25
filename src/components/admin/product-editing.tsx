@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Field, fieldClass } from "@/components/admin/form";
+import { NewProductPhoto } from "@/components/admin/photo-upload";
 import { INVENTORY_QUERY_KEY } from "@/components/admin/stock-editing";
 import { catalogAction, centsToInput, parseDollars } from "@/lib/admin-api";
 import type { CatalogAction } from "@/lib/admin-catalog-core";
@@ -464,6 +465,7 @@ export function AddColorForm({
   const [currentHex, setCurrentHex] = useState("#f4f1ea");
   const [name, setName] = useState("");
   const [hex, setHex] = useState(DEFAULT_SWATCH);
+  const [photo, setPhoto] = useState("");
 
   const add = async () => {
     if (needsCurrent && !current.trim()) return void toast.error("Name the current color first");
@@ -477,11 +479,13 @@ export function AddColorForm({
         colorHex: hex,
         sourceColor: needsCurrent ? current.trim() : null,
         sourceColorHex: needsCurrent ? currentHex : null,
+        imageUrl: photo || null,
       });
       await queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY });
       toast.success(`${name.trim()} added. Set its stock to start selling it.`);
       setOpen(false);
       setName("");
+      setPhoto("");
       onAdded(key ?? group.key);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't add the color");
@@ -542,6 +546,9 @@ export function AddColorForm({
             />
             <SwatchInput value={hex} onChange={setHex} label="New color swatch" />
           </span>
+        </Field>
+        <Field label="Photo of the new color (optional)" hint="You can also add it later.">
+          <NewProductPhoto value={photo} onChange={setPhoto} />
         </Field>
       </div>
       <div className="mt-4 flex gap-2">

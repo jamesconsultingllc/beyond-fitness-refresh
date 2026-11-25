@@ -81,6 +81,8 @@ export const catalogActionSchema = z.discriminatedUnion("action", [
     /** Required when the item has no colors yet: the existing product's color. */
     sourceColor: colorName.nullable(),
     sourceColorHex: colorHex,
+    /** The new color's photo (uploaded or a link); optional. */
+    imageUrl: imageUrl.optional(),
   }),
   z.object({ action: z.literal("updateColor"), productId, color: colorName, colorHex }),
   /** Move a color into another item (`style`), or split it off on its own (null). */

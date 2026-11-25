@@ -334,6 +334,9 @@ describe("adminStripeErrorMessage", () => {
     expect(adminStripeErrorMessage({ type: "StripeAuthenticationError", statusCode: 401 })).toMatch(
       /key was rejected/,
     );
+    expect(adminStripeErrorMessage(new Error("STRIPE_SECRET_KEY is not configured"))).toMatch(
+      /no Stripe key/,
+    );
     expect(adminStripeErrorMessage(new Error("socket hang up"))).toBe(
       "Stripe is unavailable right now. Try again in a moment.",
     );

@@ -30,6 +30,9 @@ export function adminStripeErrorMessage(error: unknown): string {
   if (e?.type === "StripePermissionError" || e?.statusCode === 403) {
     return `The shop's Stripe key is missing a permission for this action (the Inventory page needs Prices: Write and Products: Read). Stripe said: ${e?.message ?? "permission denied"}`;
   }
+  if (e?.message === "STRIPE_SECRET_KEY is not configured") {
+    return "This deployment has no Stripe key. Set STRIPE_SECRET_KEY in its Cloudflare variables and secrets.";
+  }
   if (e?.type === "StripeAuthenticationError" || e?.statusCode === 401) {
     return "The shop's Stripe key was rejected (revoked, rolled or mistyped). Update STRIPE_SECRET_KEY on this deployment.";
   }
@@ -86,8 +89,9 @@ export async function handleInventory(
 ): Promise<Response> {
   const user = await (deps.auth ?? requireAdmin)(request);
   if (user instanceof Response) return user;
-  const stripe = deps.stripe ?? getStripe();
   try {
+    // Inside the try: a missing key must answer with JSON, not crash the request.
+    const stripe = deps.stripe ?? getStripe();
     if (request.method === "GET") {
       return json({ user: user.email, rows: await listInventory(stripe) });
     }

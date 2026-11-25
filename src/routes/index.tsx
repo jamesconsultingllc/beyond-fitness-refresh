@@ -66,17 +66,20 @@ function Index() {
             Our dynamic workout programs are customized to each client's needs and goals and often include nutritional guidance, accountability, cardio assignments, strength and core training, flexibility, range of motion improvement, fitness boxing and more.
           </p>
            <p className="mt-5 font-semibold">Want to know more about our trainers and packages?</p>
-           <Link to="/about" className="btn-copper mt-6">Find out more</Link>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link to="/about" className="btn-outline">Meet the trainers</Link>
+            <Link to="/pricing" className="btn-copper">View pricing & packages</Link>
+          </div>
         </div>
       </section>
 
       <section aria-labelledby="docs" className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="rounded-2xl border border-border bg-card p-8 md:p-12">
           <h2 id="docs" className="text-3xl font-bold uppercase md:text-4xl">Personal training documents</h2>
-          <p className="mt-2 text-muted-foreground">Download, complete and bring these to your first session.</p>
+          <p className="mt-2 text-muted-foreground">Open these PDFs in a new tab to download or print, then complete and bring them to your first session.</p>
           <ul className="mt-6 flex flex-wrap gap-3">
-            <li><a href={site.waiver} className="btn-outline" download><Download className="size-4" aria-hidden="true" /> Liability waiver (PDF)</a></li>
-            <li><a href={site.intake} className="btn-outline" download><Download className="size-4" aria-hidden="true" /> BPF application (PDF)</a></li>
+            <li><a href={site.waiver} className="btn-outline" target="_blank" rel="noopener noreferrer"><Download className="size-4" aria-hidden="true" /> Liability waiver (PDF)<span className="sr-only"> (opens in new tab)</span></a></li>
+            <li><a href={site.intake} className="btn-outline" target="_blank" rel="noopener noreferrer"><Download className="size-4" aria-hidden="true" /> BPF application (PDF)<span className="sr-only"> (opens in new tab)</span></a></li>
           </ul>
         </div>
       </section>

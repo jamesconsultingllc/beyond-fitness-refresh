@@ -256,7 +256,7 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
               type="button"
               onClick={addToCart}
               disabled={soldOut}
-              className="btn-copper flex-1 justify-center disabled:cursor-not-allowed disabled:opacity-50"
+              className="btn-copper min-w-36 flex-1 justify-center whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
             >
               {soldOut ? (
                 "Sold out"

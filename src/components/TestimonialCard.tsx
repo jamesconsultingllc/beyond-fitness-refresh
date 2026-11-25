@@ -1,4 +1,5 @@
 import { Play } from "lucide-react";
+import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,6 +12,7 @@ import type { ClientTestimonial } from "@/lib/site";
 
 export function TestimonialCard({ testimonial: t }: { testimonial: ClientTestimonial }) {
   const videoId = t.id ?? t.relatedVideoId;
+  const opener = useRef<HTMLButtonElement>(null);
   return (
     <Dialog>
       <article className="overflow-hidden rounded-lg border border-border bg-card">
@@ -20,6 +22,9 @@ export function TestimonialCard({ testimonial: t }: { testimonial: ClientTestimo
               variant="ghost"
               className="relative block aspect-video h-auto w-full overflow-hidden rounded-none p-0"
               aria-label={`Play ${t.name}'s testimonial`}
+              onClick={(event) => {
+                opener.current = event.currentTarget;
+              }}
             >
               <img
                 src={`https://i.ytimg.com/vi/${t.id}/hqdefault.jpg`}
@@ -48,6 +53,9 @@ export function TestimonialCard({ testimonial: t }: { testimonial: ClientTestimo
                   <Button
                     variant="link"
                     className="mt-3 h-auto min-h-11 whitespace-normal px-0 text-left text-copper"
+                    onClick={(event) => {
+                      opener.current = event.currentTarget;
+                    }}
                   >
                     Read {t.name}&apos;s full testimonial
                   </Button>
@@ -61,7 +69,15 @@ export function TestimonialCard({ testimonial: t }: { testimonial: ClientTestimo
         </div>
       </article>
       {(videoId || t.quote) && (
-        <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto p-4 pt-12 sm:p-6 sm:pt-12">
+        <DialogContent
+          className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto p-4 pt-12 sm:p-6 sm:pt-12"
+          onCloseAutoFocus={(event) => {
+            if (opener.current?.isConnected) {
+              event.preventDefault();
+              opener.current.focus();
+            }
+          }}
+        >
           <DialogTitle className="text-3xl uppercase">{t.name}</DialogTitle>
           <DialogDescription>{t.kind}</DialogDescription>
           {videoId && (

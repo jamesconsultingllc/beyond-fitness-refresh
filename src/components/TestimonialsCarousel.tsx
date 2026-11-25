@@ -98,6 +98,7 @@ export function TestimonialsCarousel({
       setApi={setApi}
       aria-label={`${title} carousel`}
       onKeyDownCapture={(event) => {
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
         if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
         event.preventDefault();
         stopMotion();

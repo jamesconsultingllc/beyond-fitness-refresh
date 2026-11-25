@@ -47,6 +47,27 @@ describe("Migrated site content", () => {
     expect(document.querySelector("iframe")).not.toBeInTheDocument();
   });
 
+  it.each(["Play Yolanda M.'s testimonial", "Read Yolanda M.'s full testimonial"])(
+    "restores focus to the actual paired-story opener: %s",
+    async (label) => {
+      render(<TestimonialCard testimonial={testimonials.find((t) => t.name === "Yolanda M.")!} />);
+      const trigger = screen.getByRole("button", { name: label });
+      trigger.focus();
+      fireEvent.click(trigger);
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(trigger).toHaveFocus());
+    },
+  );
+
+  it("does not intercept arrow keys from a testimonial dialog", () => {
+    const Page = TestimonialsRoute.options.component!;
+    const { container } = render(<Page />);
+    const trigger = container.querySelector("button[aria-label=\"Play Kelvin T.'s testimonial\"]")!;
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog");
+    expect(fireEvent.keyDown(dialog, { key: "ArrowRight", cancelable: true })).toBe(true);
+  });
+
   it("plays the About video in an overlay instead of inline", () => {
     const Page = AboutRoute.options.component!;
     const { container } = render(<Page />);
@@ -196,7 +217,7 @@ describe("Migrated site content", () => {
     expect(screen.getByText("I Corinthians 9:24")).toBeInTheDocument();
   });
 
-  it("enlarges photos and navigates within only the selected collection", () => {
+  it("enlarges photos and restores focus after navigating the collection", async () => {
     render(
       <GalleryStrip
         title="The Results"
@@ -206,7 +227,9 @@ describe("Migrated site content", () => {
         ]}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Enlarge First transformation, photo 1" }));
+    const trigger = screen.getByRole("button", { name: "Enlarge First transformation, photo 1" });
+    trigger.focus();
+    fireEvent.click(trigger);
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "Previous photo" })).toBeDisabled();
     expect(within(dialog).getByRole("img")).toHaveAttribute("src", "/first.jpg");
@@ -216,6 +239,7 @@ describe("Migrated site content", () => {
     expect(within(dialog).getByRole("button", { name: "Next photo" })).toBeDisabled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(trigger).toHaveFocus());
   });
 
   it("preserves the shout-out and original source when Twitter cannot load", () => {

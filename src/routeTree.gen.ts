@@ -11,9 +11,13 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as AboutUsRouteImport } from './routes/about-us'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as ContactUsRouteImport } from './routes/contact-us'
+import { Route as EquipmentRouteImport } from './routes/equipment'
 import { Route as GalleryRouteImport } from './routes/gallery'
+import { Route as HomePageRouteImport } from './routes/home-page'
 import { Route as ShopRouteImport } from './routes/shop'
 import { Route as TestimonialsRouteImport } from './routes/testimonials'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
@@ -36,6 +40,11 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AboutUsRoute = AboutUsRouteImport.update({
+  id: '/about-us',
+  path: '/about-us',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
@@ -46,9 +55,24 @@ const ContactRoute = ContactRouteImport.update({
   path: '/contact',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContactUsRoute = ContactUsRouteImport.update({
+  id: '/contact-us',
+  path: '/contact-us',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EquipmentRoute = EquipmentRouteImport.update({
+  id: '/equipment',
+  path: '/equipment',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GalleryRoute = GalleryRouteImport.update({
   id: '/gallery',
   path: '/gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HomePageRoute = HomePageRouteImport.update({
+  id: '/home-page',
+  path: '/home-page',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShopRoute = ShopRouteImport.update({
@@ -110,9 +134,13 @@ const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/about-us': typeof AboutUsRoute
   '/admin': typeof AdminRouteWithChildren
   '/contact': typeof ContactRoute
+  '/contact-us': typeof ContactUsRoute
+  '/equipment': typeof EquipmentRoute
   '/gallery': typeof GalleryRoute
+  '/home-page': typeof HomePageRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
@@ -128,8 +156,12 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/about-us': typeof AboutUsRoute
   '/contact': typeof ContactRoute
+  '/contact-us': typeof ContactUsRoute
+  '/equipment': typeof EquipmentRoute
   '/gallery': typeof GalleryRoute
+  '/home-page': typeof HomePageRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
@@ -146,9 +178,13 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/about-us': typeof AboutUsRoute
   '/admin': typeof AdminRouteWithChildren
   '/contact': typeof ContactRoute
+  '/contact-us': typeof ContactUsRoute
+  '/equipment': typeof EquipmentRoute
   '/gallery': typeof GalleryRoute
+  '/home-page': typeof HomePageRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
@@ -166,9 +202,13 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/about-us'
     | '/admin'
     | '/contact'
+    | '/contact-us'
+    | '/equipment'
     | '/gallery'
+    | '/home-page'
     | '/shop'
     | '/testimonials'
     | '/checkout/cancel'
@@ -184,8 +224,12 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/about-us'
     | '/contact'
+    | '/contact-us'
+    | '/equipment'
     | '/gallery'
+    | '/home-page'
     | '/shop'
     | '/testimonials'
     | '/checkout/cancel'
@@ -201,9 +245,13 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/about'
+    | '/about-us'
     | '/admin'
     | '/contact'
+    | '/contact-us'
+    | '/equipment'
     | '/gallery'
+    | '/home-page'
     | '/shop'
     | '/testimonials'
     | '/checkout/cancel'
@@ -220,9 +268,13 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  AboutUsRoute: typeof AboutUsRoute
   AdminRoute: typeof AdminRouteWithChildren
   ContactRoute: typeof ContactRoute
+  ContactUsRoute: typeof ContactUsRoute
+  EquipmentRoute: typeof EquipmentRoute
   GalleryRoute: typeof GalleryRoute
+  HomePageRoute: typeof HomePageRoute
   ShopRoute: typeof ShopRoute
   TestimonialsRoute: typeof TestimonialsRoute
   CheckoutCancelRoute: typeof CheckoutCancelRoute
@@ -248,6 +300,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/about-us': {
+      id: '/about-us'
+      path: '/about-us'
+      fullPath: '/about-us'
+      preLoaderRoute: typeof AboutUsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin': {
       id: '/admin'
       path: '/admin'
@@ -262,11 +321,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ContactRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contact-us': {
+      id: '/contact-us'
+      path: '/contact-us'
+      fullPath: '/contact-us'
+      preLoaderRoute: typeof ContactUsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/equipment': {
+      id: '/equipment'
+      path: '/equipment'
+      fullPath: '/equipment'
+      preLoaderRoute: typeof EquipmentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/gallery': {
       id: '/gallery'
       path: '/gallery'
       fullPath: '/gallery'
       preLoaderRoute: typeof GalleryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/home-page': {
+      id: '/home-page'
+      path: '/home-page'
+      fullPath: '/home-page'
+      preLoaderRoute: typeof HomePageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/shop': {
@@ -368,9 +448,13 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  AboutUsRoute: AboutUsRoute,
   AdminRoute: AdminRouteWithChildren,
   ContactRoute: ContactRoute,
+  ContactUsRoute: ContactUsRoute,
+  EquipmentRoute: EquipmentRoute,
   GalleryRoute: GalleryRoute,
+  HomePageRoute: HomePageRoute,
   ShopRoute: ShopRoute,
   TestimonialsRoute: TestimonialsRoute,
   CheckoutCancelRoute: CheckoutCancelRoute,

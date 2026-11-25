@@ -17,11 +17,11 @@ export function SiteHeader() {
             height={44}
             className="size-11 rounded-full object-cover"
           />
-          <span className="font-display text-2xl font-bold uppercase tracking-wide">
+          <span className="hidden font-display text-2xl font-bold uppercase tracking-wide min-[440px]:block">
             Beyond <span className="text-copper">Physical</span> Fitness
           </span>
         </Link>
-        <nav aria-label="Main" className="hidden lg:block">
+        <nav aria-label="Main" className="hidden xl:block">
           <ul className="flex items-center gap-1">
             {nav.map((n) => (
               <li key={n.to}>
@@ -44,7 +44,7 @@ export function SiteHeader() {
           <CartButton />
           <button
             type="button"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border lg:hidden"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border xl:hidden"
             aria-expanded={open}
             aria-controls="mobile-nav"
             aria-label={open ? "Close menu" : "Open menu"}
@@ -55,7 +55,7 @@ export function SiteHeader() {
         </div>
       </div>
       {open && (
-        <nav id="mobile-nav" aria-label="Mobile" className="border-t border-border lg:hidden">
+        <nav id="mobile-nav" aria-label="Mobile" className="border-t border-border xl:hidden">
           <ul className="mx-auto max-w-7xl px-4 py-2">
             {nav.map((n) => (
               <li key={n.to}>

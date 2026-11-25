@@ -31,6 +31,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// Radix tabs switch on mouse down (and on keyboard focus), not on click.
+const showTab = (name: RegExp) => {
+  fireEvent.mouseDown(screen.getByRole("tab", { name }));
+  return screen.getByRole("tabpanel");
+};
+const VIDEOS = /^Videos/;
+const WRITTEN = /^Written/;
+const playButtons = (panel: HTMLElement) =>
+  within(panel).queryAllByRole("button", { name: /^Play .* testimonial$/ });
+
 describe("Migrated site content", () => {
   it.each(testimonials)("opens $name's video in an overlay and removes it on close", (story) => {
     const { container } = render(<TestimonialCard testimonial={story} />);
@@ -90,22 +100,14 @@ describe("Migrated site content", () => {
   it("renders all client videos and written stories, pairing Yolanda's words with her video", () => {
     const Page = TestimonialsRoute.options.component!;
     render(<Page />);
-    fireEvent.click(
-      within(screen.getByRole("region", { name: "Client videos" })).getByRole("button", {
-        name: "Show all",
-      }),
-    );
-    fireEvent.click(
-      within(screen.getByRole("region", { name: "Written testimonials" })).getByRole("button", {
-        name: "Show all",
-      }),
-    );
-
-    expect(screen.getAllByRole("button", { name: /^Play .* testimonial$/ })).toHaveLength(14);
+    const videoCount = playButtons(showTab(VIDEOS)).length;
+    const written = showTab(WRITTEN);
+    expect(videoCount + playButtons(written).length).toBe(14);
     for (const { name } of writtenTestimonials) {
-      expect(screen.getAllByRole("heading", { name }).length).toBeGreaterThan(0);
+      expect(within(written).getAllByRole("heading", { name }).length).toBeGreaterThan(0);
     }
 
+    showTab(VIDEOS);
     const play = screen.getByRole("button", { name: "Play Yolanda M.'s testimonial" });
     expect(document.querySelector("iframe")).not.toBeInTheDocument();
     fireEvent.click(play);
@@ -126,11 +128,7 @@ describe("Migrated site content", () => {
   it("opens long written-only stories in an overlay without expanding the card", async () => {
     const Page = TestimonialsRoute.options.component!;
     render(<Page />);
-    fireEvent.click(
-      within(screen.getByRole("region", { name: "Written testimonials" })).getByRole("button", {
-        name: "Show all",
-      }),
-    );
+    showTab(WRITTEN);
     const trigger = screen.getByRole("button", { name: "Read Byron B.'s full testimonial" });
     const card = trigger.closest("article")!;
     const quote = writtenTestimonials.find((t) => t.name === "Byron B.")!.quote;
@@ -147,13 +145,12 @@ describe("Migrated site content", () => {
     await waitFor(() => expect(trigger).toHaveFocus());
   });
 
-  it.each(["Client videos", "Written testimonials"])(
-    "opens paired stories in %s in a video-and-quote overlay instead of expanding the card",
-    (section) => {
+  it.each([VIDEOS, WRITTEN])(
+    "opens paired stories in the %s tab in a video-and-quote overlay instead of expanding the card",
+    (tab) => {
       const Page = TestimonialsRoute.options.component!;
       render(<Page />);
-      const written = screen.getByRole("region", { name: section });
-      fireEvent.click(within(written).getByRole("button", { name: "Show all" }));
+      const written = showTab(tab);
       fireEvent.click(
         within(written).getByRole("button", { name: "Read Yolanda M.'s full testimonial" }),
       );
@@ -172,34 +169,27 @@ describe("Migrated site content", () => {
     },
   );
 
-  it("toggles videos and written stories independently without removing any stories", () => {
+  it("shows videos first in a grid and switches to written stories with the tabs", () => {
     const Page = TestimonialsRoute.options.component!;
     render(<Page />);
-    const videos = screen.getByRole("region", { name: "Client videos" });
-    const written = screen.getByRole("region", { name: "Written testimonials" });
-    expect(screen.getByRole("region", { name: "Client videos carousel" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("region", { name: "Written testimonials carousel" }),
-    ).toBeInTheDocument();
-    expect(within(videos).getByRole("button", { name: "Show all" })).toBeInTheDocument();
-    expect(within(videos).queryByRole("button", { name: "Carousel view" })).not.toBeInTheDocument();
-    fireEvent.click(within(written).getByRole("button", { name: "Show all" }));
-    expect(
-      screen.queryByRole("region", { name: "Written testimonials carousel" }),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Client videos carousel" })).toBeInTheDocument();
+    expect(screen.getByRole("tablist", { name: "Testimonials" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: VIDEOS })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: VIDEOS })).toHaveTextContent("(14)");
+    expect(screen.getByRole("tab", { name: WRITTEN })).toHaveTextContent("(20)");
+    expect(screen.queryByRole("region", { name: /carousel/ })).not.toBeInTheDocument();
+
+    const videos = screen.getByRole("tabpanel");
+    expect(within(videos).getByRole("heading", { level: 2, name: "Client videos" })).toBeInTheDocument();
+    expect(playButtons(videos)).toHaveLength(14);
+
+    const written = showTab(WRITTEN);
+    expect(screen.getByRole("tab", { name: WRITTEN })).toHaveAttribute("aria-selected", "true");
     expect(within(written).getAllByRole("heading", { level: 3 })).toHaveLength(20);
-    fireEvent.click(within(videos).getByRole("button", { name: "Show all" }));
-    expect(within(videos).getAllByRole("button", { name: /^Play .* testimonial$/ })).toHaveLength(
-      14,
-    );
-    fireEvent.click(within(written).getByRole("button", { name: "Carousel view" }));
-    expect(
-      screen.getByRole("region", { name: "Written testimonials carousel" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("region", { name: "Client videos carousel" }),
-    ).not.toBeInTheDocument();
+    // Only the selected tab's stories are on the page.
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+    expect(playButtons(written)).toHaveLength(0);
+
+    expect(playButtons(showTab(VIDEOS))).toHaveLength(14);
   });
 
   it("renders every original gallery photo in its own collection", () => {

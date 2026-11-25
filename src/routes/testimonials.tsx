@@ -1,10 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useId, useState } from "react";
 import { PageHero } from "@/components/PageHero";
 import { TestimonialCard } from "@/components/TestimonialCard";
 import { Scripture } from "@/components/Scripture";
-import { TestimonialsCarousel } from "@/components/TestimonialsCarousel";
-import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { site, testimonials, writtenStories, type ClientTestimonial } from "@/lib/site";
 
 export const Route = createFileRoute("/testimonials")({
@@ -29,46 +27,29 @@ export const Route = createFileRoute("/testimonials")({
   component: Testimonials,
 });
 
-function TestimonialSection({ title, stories }: { title: string; stories: ClientTestimonial[] }) {
-  const [view, setView] = useState<"carousel" | "all">("carousel");
-  const headingId = useId();
+function StoryGrid({ stories }: { stories: ClientTestimonial[] }) {
   return (
-    <section aria-labelledby={headingId} className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-5">
-        <h2 id={headingId} className="text-3xl font-bold uppercase">
-          {title}
-        </h2>
-        <Button
-          variant="outline"
-          className="min-h-11"
-          aria-controls={`${headingId}-stories`}
-          onClick={() => setView((current) => (current === "carousel" ? "all" : "carousel"))}
-        >
-          {view === "carousel" ? "Show all" : "Carousel view"}
-        </Button>
-      </div>
-      <div id={`${headingId}-stories`}>
-        {view === "carousel" ? (
-          <TestimonialsCarousel title={title} stories={stories} />
-        ) : (
-          <ul
-            className={
-              stories.some((story) => story.id)
-                ? "grid items-start gap-8 md:grid-cols-2 lg:grid-cols-3"
-                : "columns-1 gap-8 md:columns-2 lg:columns-3"
-            }
-          >
-            {stories.map((story) => (
-              <li key={story.name} className="mb-8 break-inside-avoid">
-                <TestimonialCard testimonial={story} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
+    <ul
+      className={
+        stories.some((story) => story.id)
+          ? "grid items-start gap-8 md:grid-cols-2 lg:grid-cols-3"
+          : // Written stories vary in length: columns keep the cards packed.
+            "columns-1 gap-8 md:columns-2 lg:columns-3"
+      }
+    >
+      {stories.map((story) => (
+        <li key={story.name} className="mb-8 break-inside-avoid">
+          <TestimonialCard testimonial={story} />
+        </li>
+      ))}
+    </ul>
   );
 }
+
+const tabs = [
+  { value: "videos", tab: "Videos", label: "Client videos", stories: testimonials },
+  { value: "written", tab: "Written", label: "Written testimonials", stories: writtenStories },
+] as const;
 
 function Testimonials() {
   return (
@@ -76,10 +57,28 @@ function Testimonials() {
       <PageHero
         eyebrow="Real people, real results"
         title="Testimonials"
-        intro="Hear from clients who trained with us in person and on demand. Explore their videos and written stories below."
+        intro="Hear from clients who trained with us in person and on demand. Watch their videos or read their stories."
       />
-      <TestimonialSection title="Client videos" stories={testimonials} />
-      <TestimonialSection title="Written testimonials" stories={writtenStories} />
+      <Tabs defaultValue="videos" className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
+        <TabsList aria-label="Testimonials" className="mb-8 flex h-auto w-full sm:inline-flex sm:w-auto">
+          {tabs.map((tab) => (
+            <TabsTrigger
+              key={tab.value}
+              value={tab.value}
+              className="min-h-11 flex-1 px-6 text-base sm:flex-none"
+            >
+              {tab.tab}
+              <span className="ml-2 text-muted-foreground">({tab.stories.length})</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {tabs.map((tab) => (
+          <TabsContent key={tab.value} value={tab.value} className="mt-0">
+            <h2 className="sr-only">{tab.label}</h2>
+            <StoryGrid stories={tab.stories} />
+          </TabsContent>
+        ))}
+      </Tabs>
       <div className="mt-10 text-center">
         <a href={site.trainerize} target="_blank" rel="noopener noreferrer" className="btn-copper">
           Subscribe now<span className="sr-only"> on Trainerize (opens in new tab)</span>

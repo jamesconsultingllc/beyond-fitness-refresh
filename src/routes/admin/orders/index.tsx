@@ -47,13 +47,16 @@ function OrdersPage() {
       </p>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label="Orders" className="flex gap-1 rounded-lg bg-muted/40 p-1">
+        <div
+          role="group"
+          aria-label="Show orders"
+          className="flex gap-1 rounded-lg bg-muted/40 p-1"
+        >
           {VIEWS.map((v) => (
             <button
               key={v.id}
               type="button"
-              role="tab"
-              aria-selected={view === v.id}
+              aria-pressed={view === v.id}
               onClick={() => setView(v.id)}
               className={cn(
                 "rounded-md px-3 py-1.5 text-sm font-semibold",
@@ -84,11 +87,11 @@ function OrdersPage() {
 
       <div className="mt-4">
         {isPending ? (
-          <p className="flex items-center gap-2 text-muted-foreground">
+          <p role="status" className="flex items-center gap-2 text-muted-foreground">
             <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Loading orders…
           </p>
         ) : error ? (
-          <div className="rounded-lg border border-destructive/40 p-4">
+          <div role="alert" className="rounded-lg border border-destructive/40 p-4">
             <p className="text-destructive">{error.message}</p>
             <button
               type="button"

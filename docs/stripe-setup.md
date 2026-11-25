@@ -71,7 +71,7 @@ The Worker reads them from the request env (`globalThis.__env__`, set by Nitro) 
 `process.env` for local `vite dev`.
 
 Restricted key permissions (Dashboard → Developers → API keys → Create restricted key):
-**Checkout Sessions: Write**, **Prices: Write** (stock, prices), **Products: Write** (admin
+**Checkout Sessions: Write** (also lists orders in the admin), **Prices: Write** (stock, prices), **Products: Write** (admin
 product editing), **PaymentIntents: Write**, **Files: Write** and **File Links: Write** (photo
 uploads)
 (webhook fulfillment tags). Everything else: None.

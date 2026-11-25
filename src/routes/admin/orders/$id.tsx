@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, Copy, ExternalLink, Loader2, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { Field, fieldClass } from "@/components/admin/form";
@@ -30,11 +30,11 @@ function OrderPage() {
         <ArrowLeft className="size-4" aria-hidden="true" /> Orders
       </Link>
       {isPending ? (
-        <p className="mt-6 flex items-center gap-2 text-muted-foreground">
+        <p role="status" className="mt-6 flex items-center gap-2 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Loading order…
         </p>
       ) : error ? (
-        <div className="mt-6 rounded-lg border border-destructive/40 p-4">
+        <div role="alert" className="mt-6 rounded-lg border border-destructive/40 p-4">
           <p className="text-destructive">{error.message}</p>
           <button
             type="button"
@@ -75,6 +75,7 @@ function OrderView({ order }: { order: OrderDetail }) {
               className="inline-flex items-center gap-1 text-copper hover:underline"
             >
               View payment in Stripe <ExternalLink className="size-3.5" aria-hidden="true" />
+              <span className="sr-only">(opens in a new tab)</span>
             </a>
           </>
         )}
@@ -183,6 +184,15 @@ function Shipping({ order }: { order: OrderDetail }) {
   const [carrier, setCarrier] = useState<Carrier>("USPS");
   const [tracking, setTracking] = useState("");
   const [saving, setSaving] = useState(false);
+  // After marking shipped (or undoing), move focus to the section that replaced the form.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusNext = useRef(false);
+  useEffect(() => {
+    if (focusNext.current) {
+      focusNext.current = false;
+      heading.current?.focus();
+    }
+  });
   const trackingInvalid = tracking.trim() !== "" && !/^[A-Za-z0-9 -]{4,40}$/.test(tracking.trim());
 
   const save = async (action: Parameters<typeof orderAction>[0], message: string) => {
@@ -190,7 +200,11 @@ function Shipping({ order }: { order: OrderDetail }) {
     try {
       const { order: updated } = await orderAction(action);
       queryClient.setQueryData([...ORDERS_QUERY_KEY, "detail", order.id], { order: updated });
-      await queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY, exact: false });
+      await queryClient.invalidateQueries({
+        queryKey: ORDERS_QUERY_KEY,
+        predicate: (q) => q.queryKey[2] !== "detail",
+      });
+      focusNext.current = true;
       toast.success(message);
       setTracking("");
     } catch (err) {
@@ -212,7 +226,11 @@ function Shipping({ order }: { order: OrderDetail }) {
     const s = order.shipment;
     return (
       <section className="mt-4 rounded-xl border border-emerald-400/40 bg-card p-5">
-        <h2 className="flex items-center gap-2 text-xl font-bold uppercase">
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          className="flex items-center gap-2 text-xl font-bold uppercase focus:outline-none"
+        >
           <Truck className="size-5" aria-hidden="true" /> Shipped
         </h2>
         <p className="mt-2">
@@ -228,6 +246,7 @@ function Shipping({ order }: { order: OrderDetail }) {
                   className="text-copper hover:underline"
                 >
                   {s.trackingNumber}
+                  <span className="sr-only"> (track on {s.carrier}, opens in a new tab)</span>
                 </a>
               ) : (
                 s.trackingNumber
@@ -259,7 +278,9 @@ function Shipping({ order }: { order: OrderDetail }) {
 
   return (
     <section className="mt-4 rounded-xl border border-copper/50 bg-card p-5">
-      <h2 className="text-xl font-bold uppercase">Mark as shipped</h2>
+      <h2 ref={heading} tabIndex={-1} className="text-xl font-bold uppercase focus:outline-none">
+        Mark as shipped
+      </h2>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <Field label="Carrier" htmlFor={ids.carrier}>
           <select

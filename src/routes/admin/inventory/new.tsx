@@ -5,11 +5,12 @@ import { ArrowLeft, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { INVENTORY_QUERY_KEY } from "@/components/admin/stock-editing";
 import { catalogAction, centsToInput, parseDollars } from "@/lib/admin-api";
-import { MAX_SIZES, type TaxCategory } from "@/lib/admin-catalog-core";
+import { MAX_COLORS, MAX_SIZES, type TaxCategory } from "@/lib/admin-catalog-core";
 import { parseStockInput } from "@/lib/admin-inventory-view";
 import { Choice, Field, fieldClass } from "@/components/admin/form";
 import { STANDARD_SIZES } from "@/lib/admin-catalog-core";
 import { NewProductPhoto } from "@/components/admin/photo-upload";
+import { SwatchInput } from "@/components/admin/product-editing";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/inventory/new")({
@@ -19,6 +20,15 @@ export const Route = createFileRoute("/admin/inventory/new")({
 const QUICK_SIZES = STANDARD_SIZES;
 
 type SizeDraft = { label: string; price: string; stock: string };
+/** A color on the New product form; `stock` is keyed by size label ("" for one size). */
+type ColorDraft = {
+  id: number;
+  name: string;
+  hex: string;
+  photo: string;
+  stock: Record<string, string>;
+};
+let nextColorId = 1;
 
 function NewProductPage() {
   const navigate = useNavigate();
@@ -40,6 +50,7 @@ function NewProductPage() {
   const [custom, setCustom] = useState("");
   const [picking, setPicking] = useState(false);
   const [photo, setPhoto] = useState("");
+  const [colors, setColors] = useState<ColorDraft[]>([]);
   const [visible, setVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -58,6 +69,26 @@ function NewProductPage() {
       : addSize(label);
   const updateSize = (i: number, patch: Partial<SizeDraft>) =>
     setSizes((s) => s.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const addColor = () =>
+    setColors((c) =>
+      c.length >= MAX_COLORS
+        ? c
+        : [
+            ...c,
+            // The first color takes over the photo already chosen.
+            {
+              id: nextColorId++,
+              name: "",
+              hex: "#888888",
+              photo: c.length ? "" : photo,
+              stock: {},
+            },
+          ],
+    );
+  const updateColor = (id: number, patch: Partial<ColorDraft>) =>
+    setColors((c) => c.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  const sizeKeys = sized ? sizes.map((s) => s.label) : [""];
+  const colored = colors.length > 0;
 
   // Validation (shown after the first submit).
   const nameError = !name.trim() ? "Enter a name" : null;
@@ -70,7 +101,16 @@ function NewProductPage() {
   const sizeErrors = sizes.map((s) => {
     const p = priceOf(s);
     if (s.price.trim() && (p === undefined || p < 50)) return "Price must be $0.50 or more";
-    if (parseStockInput(s.stock) === undefined) return "Stock must be a whole number";
+    if (!colored && parseStockInput(s.stock) === undefined) return "Stock must be a whole number";
+    return null;
+  });
+  const colorErrors = colors.map((c, i) => {
+    const nm = c.name.trim().toUpperCase();
+    if (!nm) return "Enter the color's name";
+    if (colors.some((o, j) => j < i && o.name.trim().toUpperCase() === nm))
+      return "Each color needs a different name";
+    if (sizeKeys.some((k) => parseStockInput(c.stock[k] ?? "") === undefined))
+      return "Stock must be a whole number";
     return null;
   });
   const sizesError = sized && sizes.length === 0 ? "Add at least one size" : null;
@@ -79,14 +119,17 @@ function NewProductPage() {
       ? "Photo links start with https://"
       : null;
   const stockError =
-    !sized && parseStockInput(oneSizeStock) === undefined ? "Stock must be a whole number" : null;
+    !sized && !colored && parseStockInput(oneSizeStock) === undefined
+      ? "Stock must be a whole number"
+      : null;
   const valid =
     !nameError &&
     !priceError &&
     !sizesError &&
     !photoError &&
     !stockError &&
-    sizeErrors.every((e) => !e);
+    sizeErrors.every((e) => !e) &&
+    colorErrors.every((e) => !e);
 
   async function submit() {
     setSubmitted(true);
@@ -107,6 +150,16 @@ function NewProductPage() {
               inStock: parseStockInput(s.stock) ?? null,
             }))
           : [{ label: null, price: defaultPrice!, inStock: parseStockInput(oneSizeStock) ?? null }],
+        ...(colored
+          ? {
+              colors: colors.map((c) => ({
+                color: c.name.trim(),
+                colorHex: c.hex,
+                imageUrl: c.photo || null,
+                stock: sizeKeys.map((k) => parseStockInput(c.stock[k] ?? "") ?? null),
+              })),
+            }
+          : {}),
       });
       await queryClient.invalidateQueries({ queryKey: INVENTORY_QUERY_KEY });
       toast.success(`${name.trim()} created${visible ? "" : " (hidden from the shop)"}`);
@@ -232,7 +285,7 @@ function NewProductPage() {
             ) : (
               <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-muted/30 p-3">
                 {QUICK_SIZES.filter((s) => !hasSize(s)).map((s) => (
-                  <Choice key={s} checked={false} onClick={() => toggleQuick(s)}>
+                  <Choice key={s} label={`Add size ${s}`} onClick={() => toggleQuick(s)}>
                     + {s}
                   </Choice>
                 ))}
@@ -293,17 +346,19 @@ function NewProductPage() {
                         className={cn(fieldClass, "h-10 w-20")}
                       />
                     </label>
-                    <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                      In stock
-                      <input
-                        inputMode="numeric"
-                        value={s.stock}
-                        onChange={(e) => updateSize(i, { stock: e.target.value })}
-                        placeholder="∞"
-                        aria-label={`In stock for size ${s.label}`}
-                        className={cn(fieldClass, "h-10 w-20 text-right")}
-                      />
-                    </label>
+                    {!colored && (
+                      <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                        In stock
+                        <input
+                          inputMode="numeric"
+                          value={s.stock}
+                          onChange={(e) => updateSize(i, { stock: e.target.value })}
+                          placeholder="∞"
+                          aria-label={`In stock for size ${s.label}`}
+                          className={cn(fieldClass, "h-10 w-20 text-right")}
+                        />
+                      </label>
+                    )}
                     <button
                       type="button"
                       onClick={() => setSizes((x) => x.filter((_, j) => j !== i))}
@@ -320,7 +375,7 @@ function NewProductPage() {
               </ul>
             )}
           </div>
-        ) : (
+        ) : colored ? null : (
           <Field label="In stock" hint="Leave empty for unlimited." error={show(stockError)}>
             <input
               inputMode="numeric"
@@ -335,9 +390,96 @@ function NewProductPage() {
       </div>
 
       <div className="mt-5 space-y-5 rounded-xl border border-border bg-card p-5">
-        <Field label="Photo (optional)" hint="Upload now or add it later from the product's page.">
-          <NewProductPhoto value={photo} onChange={setPhoto} />
-        </Field>
+        {!colored && (
+          <Field
+            label="Photo (optional)"
+            hint="Upload now or add it later from the product's page."
+          >
+            <NewProductPhoto value={photo} onChange={setPhoto} />
+          </Field>
+        )}
+        <div>
+          <p className="text-sm font-semibold">Colors (optional)</p>
+          <p className="text-sm text-muted-foreground">
+            {colored
+              ? "Each color has its own photo and stock. Prices are shared."
+              : "Sell it in several colors? Add them here, or later from the product's page."}
+          </p>
+          {colors.map((c, i) => (
+            <div key={c.id} className="mt-3 space-y-3 rounded-lg border border-border p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={c.name}
+                  onChange={(e) => updateColor(c.id, { name: e.target.value })}
+                  placeholder={i === 0 ? "Black" : "Color name"}
+                  maxLength={30}
+                  aria-label={`Color ${i + 1} name`}
+                  aria-invalid={Boolean(submitted && colorErrors[i])}
+                  aria-describedby={submitted && colorErrors[i] ? `color-error-${c.id}` : undefined}
+                  className={cn(fieldClass, "h-10 w-44")}
+                />
+                <SwatchInput
+                  value={c.hex}
+                  onChange={(hex) => updateColor(c.id, { hex })}
+                  label={`Color ${i + 1} swatch`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setColors((x) => x.filter((o) => o.id !== c.id))}
+                  className="ml-auto inline-flex min-h-10 min-w-10 items-center justify-center text-muted-foreground hover:text-destructive"
+                  aria-label={`Remove color ${c.name || i + 1}`}
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                {sizeKeys.map((k) => (
+                  <label
+                    key={k}
+                    className="flex items-center gap-1.5 text-sm text-muted-foreground"
+                  >
+                    {k || "In stock"}
+                    <input
+                      inputMode="numeric"
+                      value={c.stock[k] ?? ""}
+                      onChange={(e) =>
+                        updateColor(c.id, { stock: { ...c.stock, [k]: e.target.value } })
+                      }
+                      placeholder="∞"
+                      aria-label={`${c.name || `Color ${i + 1}`} ${k ? `size ${k} ` : ""}in stock`}
+                      className={cn(fieldClass, "h-10 w-16 text-right")}
+                    />
+                  </label>
+                ))}
+                {sized && sizes.length === 0 && (
+                  <span className="text-sm text-muted-foreground">
+                    Add sizes above to set stock.
+                  </span>
+                )}
+              </div>
+              <NewProductPhoto
+                value={c.photo}
+                onChange={(url) => updateColor(c.id, { photo: url })}
+                label={c.name.trim() || `color ${i + 1}`}
+              />
+              {submitted && colorErrors[i] && (
+                <p id={`color-error-${c.id}`} className="text-sm text-destructive">
+                  {colorErrors[i]}
+                </p>
+              )}
+            </div>
+          ))}
+          {colors.length < MAX_COLORS && (
+            <button
+              type="button"
+              onClick={addColor}
+              className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-copper"
+            >
+              <Plus className="size-4" aria-hidden="true" />{" "}
+              {colored ? "Add another color" : "Add colors"}
+            </button>
+          )}
+        </div>
         <label className="flex items-center gap-3">
           <input
             type="checkbox"

@@ -15,6 +15,7 @@ import { SHOP_FLAG_KEY } from "./catalog-core";
 export const MIN_PRICE_CENTS = 50;
 export const MAX_PRICE_CENTS = 1_000_000;
 export const MAX_SIZES = 12;
+export const MAX_COLORS = 12;
 
 export const TAX_CODES = {
   clothing: "txcd_30011000",
@@ -47,6 +48,17 @@ const colorHex = z
   .nullable();
 const styleSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/);
 
+/** Why a createProduct color list can't be used, or null. */
+export function colorsProblem(
+  colors: { color: string; stock: unknown[] }[],
+  sizeCount: number,
+): string | null {
+  const names = colors.map((c) => c.color.trim().toUpperCase());
+  if (new Set(names).size !== names.length) return "Each color needs a different name.";
+  if (colors.some((c) => c.stock.length !== sizeCount)) return "Enter stock for every size.";
+  return null;
+}
+
 /** Sizes offered as one-click choices when creating a product or adding a size. */
 export const STANDARD_SIZES = ["XS", "S", "M", "L", "XL", "XXL", "3XL"] as const;
 
@@ -63,6 +75,21 @@ export const catalogActionSchema = z.discriminatedUnion("action", [
       .array(z.object({ label: sizeLabel.nullable(), price, inStock: stock }))
       .min(1)
       .max(MAX_SIZES),
+    /**
+     * Optional: create the item in several colors at once. Each color gets its own photo and
+     * stock (one entry per size, same order as `sizes`); prices are shared.
+     */
+    colors: z
+      .array(
+        z.object({
+          color: colorName,
+          colorHex,
+          imageUrl,
+          stock: z.array(stock).max(MAX_SIZES),
+        }),
+      )
+      .max(MAX_COLORS)
+      .optional(),
   }),
   z.object({
     action: z.literal("updateItem"),

@@ -312,7 +312,7 @@ export function AddSizeRow({ color }: { color: ColorStock }) {
   return (
     <div className="flex flex-wrap items-center gap-3 bg-muted/30 px-4 py-3">
       {choices.length > 0 && (
-        <div className="flex w-full flex-wrap gap-2" role="radiogroup" aria-label="Standard sizes">
+        <div className="flex w-full flex-wrap gap-2" role="group" aria-label="Standard sizes">
           {choices.map((s) => (
             <Choice
               key={s}
@@ -378,7 +378,7 @@ export function AddSizeRow({ color }: { color: ColorStock }) {
 
 const DEFAULT_SWATCH = "#888888";
 
-function SwatchInput({
+export function SwatchInput({
   value,
   onChange,
   label,

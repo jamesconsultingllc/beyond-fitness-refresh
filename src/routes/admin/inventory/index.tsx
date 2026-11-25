@@ -84,13 +84,12 @@ function InventoryList({ rows }: { rows: InventoryRow[] }) {
             className="h-11 w-full rounded-md border border-border bg-background pl-9 pr-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
-        <div role="radiogroup" aria-label="Show" className="flex flex-wrap gap-2">
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
           {FILTERS.map((f) => (
             <button
               key={f.id}
               type="button"
-              role="radio"
-              aria-checked={filter === f.id}
+              aria-pressed={filter === f.id}
               onClick={() => setFilter(f.id)}
               className={cn(
                 "min-h-11 rounded-md border px-3 text-sm font-semibold transition-colors",

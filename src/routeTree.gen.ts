@@ -11,9 +11,13 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as AboutUsRouteImport } from './routes/about-us'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ContactRouteImport } from './routes/contact'
+import { Route as ContactUsRouteImport } from './routes/contact-us'
+import { Route as EquipmentRouteImport } from './routes/equipment'
 import { Route as GalleryRouteImport } from './routes/gallery'
+import { Route as HomePageRouteImport } from './routes/home-page'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ShopRouteImport } from './routes/shop'
 import { Route as TestimonialsRouteImport } from './routes/testimonials'
@@ -25,6 +29,7 @@ import { Route as AdminInventoryKeyRouteImport } from './routes/admin/inventory/
 import { Route as AdminInventoryNewRouteImport } from './routes/admin/inventory/new'
 import { Route as ApiAdminCatalogRouteImport } from './routes/api/admin/catalog'
 import { Route as ApiAdminInventoryRouteImport } from './routes/api/admin/inventory'
+import { Route as ApiAdminPhotoRouteImport } from './routes/api/admin/photo'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -37,6 +42,11 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AboutUsRoute = AboutUsRouteImport.update({
+  id: '/about-us',
+  path: '/about-us',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
@@ -47,9 +57,24 @@ const ContactRoute = ContactRouteImport.update({
   path: '/contact',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ContactUsRoute = ContactUsRouteImport.update({
+  id: '/contact-us',
+  path: '/contact-us',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EquipmentRoute = EquipmentRouteImport.update({
+  id: '/equipment',
+  path: '/equipment',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GalleryRoute = GalleryRouteImport.update({
   id: '/gallery',
   path: '/gallery',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HomePageRoute = HomePageRouteImport.update({
+  id: '/home-page',
+  path: '/home-page',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PricingRoute = PricingRouteImport.update({
@@ -107,6 +132,11 @@ const ApiAdminInventoryRoute = ApiAdminInventoryRouteImport.update({
   path: '/api/admin/inventory',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminPhotoRoute = ApiAdminPhotoRouteImport.update({
+  id: '/api/admin/photo',
+  path: '/api/admin/photo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   id: '/api/stripe/webhook',
   path: '/api/stripe/webhook',
@@ -116,9 +146,13 @@ const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/about-us': typeof AboutUsRoute
   '/admin': typeof AdminRouteWithChildren
   '/contact': typeof ContactRoute
+  '/contact-us': typeof ContactUsRoute
+  '/equipment': typeof EquipmentRoute
   '/gallery': typeof GalleryRoute
+  '/home-page': typeof HomePageRoute
   '/pricing': typeof PricingRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
@@ -129,14 +163,19 @@ export interface FileRoutesByFullPath {
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
+  '/api/admin/photo': typeof ApiAdminPhotoRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/about-us': typeof AboutUsRoute
   '/contact': typeof ContactRoute
+  '/contact-us': typeof ContactUsRoute
+  '/equipment': typeof EquipmentRoute
   '/gallery': typeof GalleryRoute
+  '/home-page': typeof HomePageRoute
   '/pricing': typeof PricingRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
@@ -147,6 +186,7 @@ export interface FileRoutesByTo {
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
+  '/api/admin/photo': typeof ApiAdminPhotoRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/admin/inventory': typeof AdminInventoryIndexRoute
 }
@@ -154,9 +194,13 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/about-us': typeof AboutUsRoute
   '/admin': typeof AdminRouteWithChildren
   '/contact': typeof ContactRoute
+  '/contact-us': typeof ContactUsRoute
+  '/equipment': typeof EquipmentRoute
   '/gallery': typeof GalleryRoute
+  '/home-page': typeof HomePageRoute
   '/pricing': typeof PricingRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
@@ -167,6 +211,7 @@ export interface FileRoutesById {
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
+  '/api/admin/photo': typeof ApiAdminPhotoRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
 }
@@ -175,9 +220,13 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/about-us'
     | '/admin'
     | '/contact'
+    | '/contact-us'
+    | '/equipment'
     | '/gallery'
+    | '/home-page'
     | '/pricing'
     | '/shop'
     | '/testimonials'
@@ -188,14 +237,19 @@ export interface FileRouteTypes {
     | '/admin/inventory/new'
     | '/api/admin/catalog'
     | '/api/admin/inventory'
+    | '/api/admin/photo'
     | '/api/stripe/webhook'
     | '/admin/inventory/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/about'
+    | '/about-us'
     | '/contact'
+    | '/contact-us'
+    | '/equipment'
     | '/gallery'
+    | '/home-page'
     | '/pricing'
     | '/shop'
     | '/testimonials'
@@ -206,15 +260,20 @@ export interface FileRouteTypes {
     | '/admin/inventory/new'
     | '/api/admin/catalog'
     | '/api/admin/inventory'
+    | '/api/admin/photo'
     | '/api/stripe/webhook'
     | '/admin/inventory'
   id:
     | '__root__'
     | '/'
     | '/about'
+    | '/about-us'
     | '/admin'
     | '/contact'
+    | '/contact-us'
+    | '/equipment'
     | '/gallery'
+    | '/home-page'
     | '/pricing'
     | '/shop'
     | '/testimonials'
@@ -225,6 +284,7 @@ export interface FileRouteTypes {
     | '/admin/inventory/new'
     | '/api/admin/catalog'
     | '/api/admin/inventory'
+    | '/api/admin/photo'
     | '/api/stripe/webhook'
     | '/admin/inventory/'
   fileRoutesById: FileRoutesById
@@ -232,9 +292,13 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  AboutUsRoute: typeof AboutUsRoute
   AdminRoute: typeof AdminRouteWithChildren
   ContactRoute: typeof ContactRoute
+  ContactUsRoute: typeof ContactUsRoute
+  EquipmentRoute: typeof EquipmentRoute
   GalleryRoute: typeof GalleryRoute
+  HomePageRoute: typeof HomePageRoute
   PricingRoute: typeof PricingRoute
   ShopRoute: typeof ShopRoute
   TestimonialsRoute: typeof TestimonialsRoute
@@ -242,6 +306,7 @@ export interface RootRouteChildren {
   CheckoutSuccessRoute: typeof CheckoutSuccessRoute
   ApiAdminCatalogRoute: typeof ApiAdminCatalogRoute
   ApiAdminInventoryRoute: typeof ApiAdminInventoryRoute
+  ApiAdminPhotoRoute: typeof ApiAdminPhotoRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
 }
 
@@ -261,6 +326,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/about-us': {
+      id: '/about-us'
+      path: '/about-us'
+      fullPath: '/about-us'
+      preLoaderRoute: typeof AboutUsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin': {
       id: '/admin'
       path: '/admin'
@@ -275,11 +347,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ContactRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/contact-us': {
+      id: '/contact-us'
+      path: '/contact-us'
+      fullPath: '/contact-us'
+      preLoaderRoute: typeof ContactUsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/equipment': {
+      id: '/equipment'
+      path: '/equipment'
+      fullPath: '/equipment'
+      preLoaderRoute: typeof EquipmentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/gallery': {
       id: '/gallery'
       path: '/gallery'
       fullPath: '/gallery'
       preLoaderRoute: typeof GalleryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/home-page': {
+      id: '/home-page'
+      path: '/home-page'
+      fullPath: '/home-page'
+      preLoaderRoute: typeof HomePageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pricing': {
@@ -359,6 +452,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminInventoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/photo': {
+      id: '/api/admin/photo'
+      path: '/api/admin/photo'
+      fullPath: '/api/admin/photo'
+      preLoaderRoute: typeof ApiAdminPhotoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/stripe/webhook': {
       id: '/api/stripe/webhook'
       path: '/api/stripe/webhook'
@@ -388,9 +488,13 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  AboutUsRoute: AboutUsRoute,
   AdminRoute: AdminRouteWithChildren,
   ContactRoute: ContactRoute,
+  ContactUsRoute: ContactUsRoute,
+  EquipmentRoute: EquipmentRoute,
   GalleryRoute: GalleryRoute,
+  HomePageRoute: HomePageRoute,
   PricingRoute: PricingRoute,
   ShopRoute: ShopRoute,
   TestimonialsRoute: TestimonialsRoute,
@@ -398,6 +502,7 @@ const rootRouteChildren: RootRouteChildren = {
   CheckoutSuccessRoute: CheckoutSuccessRoute,
   ApiAdminCatalogRoute: ApiAdminCatalogRoute,
   ApiAdminInventoryRoute: ApiAdminInventoryRoute,
+  ApiAdminPhotoRoute: ApiAdminPhotoRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
 }
 export const routeTree = rootRouteImport

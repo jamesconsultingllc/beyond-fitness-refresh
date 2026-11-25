@@ -8,6 +8,7 @@ import { catalogAction, centsToInput, parseDollars } from "@/lib/admin-api";
 import { MAX_SIZES, type TaxCategory } from "@/lib/admin-catalog-core";
 import { parseStockInput } from "@/lib/admin-inventory-view";
 import { Choice, Field, fieldClass } from "@/components/admin/form";
+import { NewProductPhoto } from "@/components/admin/photo-upload";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/inventory/new")({
@@ -321,20 +322,8 @@ function NewProductPage() {
       </div>
 
       <div className="mt-5 space-y-5 rounded-xl border border-border bg-card p-5">
-        <Field
-          label="Photo link (optional)"
-          htmlFor={ids.photo}
-          hint="An https:// link to the image. Photo uploads come in the next update."
-          error={show(photoError)}
-        >
-          <input
-            id={ids.photo}
-            value={photo}
-            onChange={(e) => setPhoto(e.target.value)}
-            placeholder="https://…"
-            aria-invalid={Boolean(show(photoError))}
-            className={fieldClass}
-          />
+        <Field label="Photo (optional)" hint="Upload now or add it later from the product's page.">
+          <NewProductPhoto value={photo} onChange={setPhoto} />
         </Field>
         <label className="flex items-center gap-3">
           <input

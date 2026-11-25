@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageHero } from "@/components/PageHero";
-import { trainingPricing } from "@/lib/site";
+import { site, trainingPricing } from "@/lib/site";
 
 const title = "Pricing | Beyond Physical Fitness";
 const description =
@@ -33,6 +33,14 @@ function Pricing() {
         <h2 id="packages" className="mt-3 text-4xl font-bold uppercase md:text-5xl">
           Find your fit
         </h2>
+        <a
+          href={site.packages}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-outline mt-6"
+        >
+          Price packages (PDF)<span className="sr-only"> (opens in new tab)</span>
+        </a>
         <div className="mt-10 grid grid-cols-1 gap-10">
           {trainingPricing.packages.map((pkg) => (
             <section

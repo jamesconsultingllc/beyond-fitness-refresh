@@ -25,6 +25,10 @@ describe("Personal training pricing", () => {
   it("shows all monthly packages with the correct session durations and per-person labels", () => {
     renderPage(PricingRoute);
 
+    expect(screen.getByRole("link", { name: /Price packages \(PDF\)/ })).toHaveAttribute(
+      "target",
+      "_blank",
+    );
     const tables = screen.getAllByRole("table");
     const expectedRows = [
       [
@@ -80,5 +84,6 @@ describe("Personal training pricing", () => {
     expect(screen.getByRole("heading", { name: "Meet the trainers" })).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByText(/Monthly cost/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /price packages/i })).not.toBeInTheDocument();
   });
 });

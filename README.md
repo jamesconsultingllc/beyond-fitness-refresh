@@ -22,3 +22,37 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## Legacy content
+
+Public content from all six pages in the original site's sitemap is represented in
+`src/lib/site.ts`: Home, About, Testimonials, Gallery, Contact, and Equipment.
+The testimonials retain all 14 videos and 20 complete written stories. Matching
+names link to the same video and full quote in an overlay instead of expanding
+the card. Written-only stories also open in an overlay, keeping both sections
+compact without moving the surrounding page.
+Videos and written testimonials each have a separate continuously gliding carousel
+with pause, previous/next, swipe, and their own button that switches between
+**Show all** and **Carousel view** to reveal that section's
+complete grid. All 20 quotes appear in the written section, including the quote
+also paired with its video. Automatic movement stops on
+interaction and is off by default for reduced-motion preferences.
+Gallery collections preserve the original order: The Results (15), The Community
+(38), and The Trainers (16). Equipment has its own 10-image collection.
+As on the original site, Equipment is hidden from navigation but remains
+available at `/equipment`.
+Legacy `/home-page`, `/about-us`, and `/contact-us` links redirect permanently to
+their refreshed pages.
+
+The About page includes the original YouTube video, The Baby Spot's Twitter/X
+post (with readable text and a source link if the embed is blocked), full trainer
+biographies, and the price-packages PDF. Every video opens in an overlay and
+stops playing when it is closed. Each scripture remains on its original
+page. Images and downloads continue to use the original GoDaddy CDN.
+The large home-page workout banner and Herbalife image are intentionally omitted;
+the existing training and nutrition buttons remain.
+
+The old chat is GoDaddy Website Builder's native messaging form, configured for
+email notifications, with no Re:amaze brand configured. Its builder scripts are
+not a standalone embed. Chat is intentionally deferred; no replacement or
+unsupported GoDaddy submission endpoint is installed.

@@ -57,3 +57,28 @@ export function parseDollars(text: string): number | undefined {
 
 export const centsToInput = (cents: number) =>
   cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
+
+/**
+ * Uploads a photo into Stripe; with a productId it also becomes that product's photo.
+ * Multipart, so it doesn't go through `call` (the browser sets the boundary header).
+ */
+export async function uploadPhoto(photo: Blob, productId?: string): Promise<{ url: string }> {
+  const form = new FormData();
+  form.append("photo", photo, "photo");
+  if (productId) form.append("productId", productId);
+  let res: Response;
+  try {
+    res = await fetch("/api/admin/photo", {
+      method: "POST",
+      body: form,
+      credentials: "same-origin",
+    });
+  } catch {
+    throw new AdminApiError("Your admin sign-in expired. Reload to sign in again.", 401);
+  }
+  const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+  if (!res.ok || !body.url) {
+    throw new AdminApiError(body.error ?? `Upload failed (${res.status})`, res.status);
+  }
+  return { url: body.url };
+}

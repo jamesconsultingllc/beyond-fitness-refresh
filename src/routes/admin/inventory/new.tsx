@@ -18,6 +18,10 @@ export const Route = createFileRoute("/admin/inventory/new")({
 });
 
 const QUICK_SIZES = STANDARD_SIZES;
+const sizeRank = (label: string) => {
+  const i = (STANDARD_SIZES as readonly string[]).indexOf(label.toUpperCase());
+  return i === -1 ? STANDARD_SIZES.length : i;
+};
 
 type SizeDraft = { label: string; price: string };
 /**
@@ -69,7 +73,10 @@ function NewProductPage() {
   const addSize = (label: string) => {
     const l = label.trim();
     if (!l || hasSize(l) || sizes.length >= MAX_SIZES) return;
-    setSizes((s) => [...s, { label: l, price: "" }]);
+    // Stable sort: standard sizes small to large, custom sizes after in the order added.
+    setSizes((s) =>
+      [...s, { label: l, price: "" }].sort((a, b) => sizeRank(a.label) - sizeRank(b.label)),
+    );
   };
   const toggleQuick = (label: string) =>
     hasSize(label)
@@ -361,7 +368,7 @@ function NewProductPage() {
           <p className="text-sm text-muted-foreground">
             {colors.length > 1
               ? "Each color has its own photo and stock. Prices are shared."
-              : "Leave stock empty for unlimited. Sell it in several colors? Add another color."}
+              : "Sell it in several colors? Add another color for each one."}
           </p>
           {colors.map((c, i) => {
             const cardName =
@@ -399,42 +406,43 @@ function NewProductPage() {
                     </button>
                   )}
                 </div>
-                <div className="mt-3 flex flex-wrap items-start gap-5">
+                <div className="mt-3">
                   <NewProductPhoto
                     value={c.photo}
                     onChange={(url) => updateColor(c.id, { photo: url })}
                     label={cardName}
                   />
-                  <fieldset className="min-w-0 flex-1">
-                    <legend className="text-sm font-semibold">In stock</legend>
-                    {sized && sizes.length === 0 ? (
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        Add sizes above, then enter how many you have.
-                      </p>
-                    ) : (
-                      <div className="mt-1.5 flex flex-wrap gap-3">
-                        {sizeKeys.map((k) => (
-                          <label
-                            key={k}
-                            className="flex flex-col gap-1 text-sm text-muted-foreground"
-                          >
-                            {k || "Quantity"}
-                            <input
-                              inputMode="numeric"
-                              value={c.stock[k] ?? ""}
-                              onChange={(e) =>
-                                updateColor(c.id, { stock: { ...c.stock, [k]: e.target.value } })
-                              }
-                              placeholder="∞"
-                              aria-label={`${cardName}${k ? ` size ${k}` : ""} in stock`}
-                              className={cn(fieldClass, "h-10 w-16 text-right")}
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </fieldset>
                 </div>
+                <fieldset className="mt-3">
+                  <legend className="text-sm font-semibold">In stock</legend>
+                  <p className="text-sm text-muted-foreground">Leave empty for unlimited.</p>
+                  {sized && sizes.length === 0 ? (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Add sizes above, then enter how many you have.
+                    </p>
+                  ) : (
+                    <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
+                      {sizeKeys.map((k) => (
+                        <li key={k} className="flex items-center gap-3 px-3 py-2">
+                          <label htmlFor={`stock-${c.id}-${k}`} className="w-20 font-semibold">
+                            {k || "Quantity"}
+                            <span className="sr-only"> in stock for {cardName}</span>
+                          </label>
+                          <input
+                            id={`stock-${c.id}-${k}`}
+                            inputMode="numeric"
+                            value={c.stock[k] ?? ""}
+                            onChange={(e) =>
+                              updateColor(c.id, { stock: { ...c.stock, [k]: e.target.value } })
+                            }
+                            placeholder="∞"
+                            className={cn(fieldClass, "h-10 w-20 text-right")}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </fieldset>
                 {submitted && colorErrors[i] && (
                   <p id={`color-error-${c.id}`} className="mt-2 text-sm text-destructive">
                     {colorErrors[i]}

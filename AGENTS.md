@@ -37,4 +37,6 @@ use the editor.
   use semantic markup, accessible names, keyboard support, visible focus,
   sufficient contrast, reduced-motion support, and accessible media.
 - Follow the current OWASP Top 10 for web applications when designing,
-  implementing, and reviewing website features.
+  implementing, and reviewing website features, and use the
+  [OWASP Web Security Testing Guide](https://github.com/OWASP/wstg) to guide
+  security testing.

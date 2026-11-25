@@ -16,11 +16,11 @@ side from scratch (by a person or an agent).
      quantity 1–10, Price ID must belong to a product listed in the shop (allowlist built
      from Stripe, never from the browser).
   2. Retrieves each Price (with its Product) fresh from Stripe and checks availability
-     (`assertAvailable`): an inactive Price/Product or Stockly stock of 0 → "Sorry,
-     _Item (Size)_ is sold out"; a quantity above Stockly's remaining stock → "Sorry, only 4 of
-     _Item_ left". Stockly keeps stock in Price metadata `st_remaining_stock_quantity` /
-     `st_total_stock_quantity`; Prices without it are not limited. This is best effort: two
-     shoppers can both pass before Stockly decrements after payment (Level 2 would reserve).
+     (`assertAvailable`): an inactive Price/Product or stock of 0 → "Sorry, _Item (Size)_ is
+     sold out"; a quantity above what's left → "Sorry, only 4 of _Item_ left". Stock is Price
+     metadata `st_remaining_stock_quantity`; Prices without it are not limited. Best effort:
+     two shoppers can both pass before the webhook deducts after payment (Level 2 would
+     reserve).
   3. Creates a Checkout Session: `mode: payment`, US shipping address, the shipping rates in
      `checkoutConfig.shippingRateIds`, `automatic_tax`, expires in 30 min (+1 min skew
      buffer), success/cancel URLs built from the request's origin.
@@ -71,8 +71,9 @@ The Worker reads them from the request env (`globalThis.__env__`, set by Nitro) 
 `process.env` for local `vite dev`.
 
 Restricted key permissions (Dashboard → Developers → API keys → Create restricted key):
-**Checkout Sessions: Write**, **Prices: Write** (stock deduction), **Products: Read**,
-**PaymentIntents: Write**
+**Checkout Sessions: Write**, **Prices: Write** (stock, prices), **Products: Write** (admin
+product editing), **PaymentIntents: Write**, **Files: Write** and **File Links: Write** (photo
+uploads)
 (webhook fulfillment tags). Everything else: None.
 
 ```sh
@@ -182,8 +183,11 @@ Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPIN
 
 ## Managing products
 
-Until the admin portal exists, products are managed in the **Stripe Dashboard** (or the
-Stripe mobile app). Changes show in the shop within about a minute.
+Products are created and edited in the **admin** (`/admin/inventory` → New product, and each
+item's page: details, prices, sizes, colors, photo upload, archive). Photos are uploaded into
+Stripe (Files API) and shrunk in the browser first. The Stripe Dashboard steps
+below still work and explain the metadata the admin writes. Changes show in the shop within about a
+minute.
 
 **Add a product**
 
@@ -211,8 +215,7 @@ photos, sizes and stock. Give every color of an item the same product metadata:
 Name every color product the item's name **without** the color (`BPF Training Tee`); the color
 is added from `color`. Colors appear in the order they were created unless `sort` says
 otherwise. The admin Inventory list shows the item as one row; its details page has every
-color's sizes. (Milestone 3 adds "Add another color" in the admin so this metadata never has to
-be typed by hand.) `scripts/stripe-setup.sh` seeds the tee in White and Black this way.
+color's sizes. (The admin's "Add another color", color editing and "Move to" write this metadata for you.) `scripts/stripe-setup.sh` seeds the tee in White and Black this way.
 
 **Change** a name, description or photo: edit the product. **Change a price**: Stripe prices
 can't be edited, so add a new price (same `variant` metadata) and archive the old one.
@@ -221,9 +224,11 @@ price. A price archived because it sold out (stock 0) stays listed as "sold out"
 
 ## Stock tracking and alerts
 
-Stock lives on each Stripe Price's metadata, using the keys the Stockly app uses
-(`st_remaining_stock_quantity` / `st_total_stock_quantity`). A Price without them is
-unlimited. `inventoryConfig` in `src/lib/site.ts` holds the settings.
+Stock is one number per size, **how many are left**: Stripe Price metadata
+`st_remaining_stock_quantity` (the key name is left over from the Stockly app, kept so
+existing data didn't need moving). A Price without it is unlimited. `inventoryConfig` in
+`src/lib/site.ts` holds the settings. The old Stockly running total
+(`st_total_stock_quantity`) is no longer used and is cleared whenever stock is written.
 
 - **At checkout** `startCheckout` rejects sold-out items and quantities above what's left.
 - **After payment** the webhook (`ready_to_ship`) deducts each line's quantity
@@ -236,18 +241,16 @@ unlimited. `inventoryConfig` in `src/lib/site.ts` holds the settings.
 
   ```sh
   bash scripts/stock.sh list                      # stock for every price
-  bash scripts/stock.sh set bpf-shaker 15         # 15 left (total raised if needed); re-activates
-  bash scripts/stock.sh set bpf-tee-m 8 20        # 8 left of 20
+  bash scripts/stock.sh set bpf-shaker 15         # 15 in stock; re-activates a sold-out size
   bash scripts/stock.sh untrack bpf-tee-m         # unlimited again
   ```
 
-  Editing the metadata in the Dashboard also works but doesn't re-activate an archived
-  price; the script does.
+  The admin's Inventory pages are the everyday way; editing the metadata in the Dashboard
+  also works but doesn't re-activate an archived price.
 
-- **Stockly**: tested in the sandbox, it recorded the sale but never deducted stock, so the
-  app does it (`inventoryConfig.tracking: "app"`). Its screens still show the same numbers.
-  If Stockly is ever confirmed to deduct in live mode, set `tracking: "stockly"` so stock
-  isn't deducted twice. Limits of this approach: two orders finishing in the same instant
+- **Stockly: uninstall it.** It deducts stock too (in the sandbox it took a long while), so
+  with both running every sale would be counted twice. The app's webhook does the counting.
+  Limits of this approach: two orders finishing in the same instant
   can both read the same count; refunds don't restock automatically (use the script).
 
 ### Alert email setup (Cloudflare Email Service, free)
@@ -315,7 +318,7 @@ On the dev preview (after the secret is set):
 3. Start another checkout and click back / cancel → `/checkout/cancel`, cart still intact.
 4. Archive a price (`stripe prices update <price_…> -d active=false`) → checkout with it shows
    "Sorry, BPF Training Tee (M) is sold out." Re-activate with `-d active=true`. Put more of a
-   stock-tracked item in the cart than Stockly has left (e.g. 5 band sets with 4 left) →
+   stock-tracked item in the cart than is left (e.g. 5 band sets with 4 left) →
    "Sorry, only 4 of Resistance Band Set left."
 5. Try a bogus `/checkout/success?session_id=cs_test_nope` → generic "Thanks for your order!".
 6. Async payment test: pay with a delayed method (for example US bank account test details)
@@ -342,4 +345,4 @@ WORKER_NAME=beyond-fitness-refresh LIVE=1 bash scripts/stripe-setup.sh`).
   the live Dashboard with `shop=true`), the live shipping rate ID in `site.ts`, live `STRIPE_SECRET_KEY` on the production Worker, and a real Texas tax
   registration.
 - Level 2 (only if needed): Cloudflare D1 stock table with reserve-on-session-create and
-  release on `checkout.session.expired`, replacing Stockly.
+  release on `checkout.session.expired`.

@@ -72,7 +72,7 @@ export async function updateInventory(
     (typeof defaultPrice === "string" ? defaultPrice : defaultPrice?.id) === price.id;
   const updated = await stripe.prices.update(
     update.priceId,
-    stockUpdateParams(update, { total: rowBefore.total, isDefault }),
+    stockUpdateParams(update, { isDefault }),
   );
   invalidateCatalog();
   const row = buildInventoryRows(

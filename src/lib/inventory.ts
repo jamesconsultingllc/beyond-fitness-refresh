@@ -1,13 +1,12 @@
 /**
- * Pure inventory logic: our own replacement for Stockly's "deduct stock after a sale".
- * Stock lives on each Stripe Price's metadata using Stockly's keys, so the Stockly app (if
- * installed) and the Dashboard keep showing the same numbers. No Stripe client here.
+ * Pure inventory logic: deduct stock after a sale, archive at zero, low-stock alerts.
+ * Stock lives on each Stripe Price's metadata (`st_remaining_stock_quantity`, a key name kept
+ * from the Stockly app the shop used to try). No Stripe client here.
  */
 import type Stripe from "stripe";
 import { STOCK_REMAINING_KEY, itemLabel, remainingStock, type indexCatalog } from "./checkout-core";
 import { inventoryConfig } from "./site";
 
-export const STOCK_TOTAL_KEY = "st_total_stock_quantity";
 /** PaymentIntent metadata flag: this order's stock has been deducted (makes retries safe). */
 export const STOCK_DEDUCTED_KEY = "stock_deducted";
 

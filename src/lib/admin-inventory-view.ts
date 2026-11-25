@@ -104,6 +104,9 @@ export type InventoryGroup = {
   /** Style slug, or the product ID for a product on its own. Used in the details URL. */
   key: string;
   name: string;
+  description: string;
+  /** Listed in the shop (false when every color is hidden). */
+  visible: boolean;
   image: string | null;
   colors: ColorStock[];
   rows: InventoryRow[];
@@ -122,6 +125,8 @@ export function groupInventory(rows: InventoryRow[]): InventoryGroup[] {
       group = {
         key,
         name: row.productName,
+        description: row.description,
+        visible: row.visible,
         image: row.image,
         colors: [],
         rows: [],
@@ -145,6 +150,7 @@ export function groupInventory(rows: InventoryRow[]): InventoryGroup[] {
     color.rows.push(row);
     group.rows.push(row);
     group.image ??= row.image;
+    group.visible ||= row.visible;
     if (row.status === "low") group.low += 1;
     if (row.status === "sold_out") group.soldOut += 1;
     if (row.status === "untracked") group.untracked += 1;

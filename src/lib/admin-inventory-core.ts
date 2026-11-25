@@ -8,7 +8,8 @@ import { COLOR_HEX_KEY, COLOR_KEY, SHOP_FLAG_KEY, STYLE_KEY, normalizeHex } from
 import { inventoryConfig } from "./site";
 
 const REMAINING = "st_remaining_stock_quantity";
-const TOTAL = "st_total_stock_quantity";
+/** Old running total (Stockly). No longer used; cleared whenever stock is written. */
+const LEGACY_TOTAL = "st_total_stock_quantity";
 
 export type StockStatus = "available" | "low" | "sold_out" | "untracked";
 
@@ -23,7 +24,6 @@ export type InventoryRow = {
   active: boolean;
   /** null = not tracked (unlimited). */
   inStock: number | null;
-  total: number | null;
   status: StockStatus;
   /** Style slug shared by an item's colors (metadata `style`), if any. */
   style: string | null;
@@ -32,9 +32,13 @@ export type InventoryRow = {
   colorHex: string | null;
   /** The product's first photo. */
   image: string | null;
+  /** Listed in the shop (metadata shop=true) or hidden (shop=false). */
+  visible: boolean;
+  description: string;
 };
 
 type ProductLike = Pick<Stripe.Product, "id" | "active" | "name" | "metadata"> &
+  Partial<Pick<Stripe.Product, "description">> &
   Partial<Pick<Stripe.Product, "images">>;
 type PriceLike = Pick<
   Stripe.Price,
@@ -67,7 +71,12 @@ const sizeRank = (v: string | null) => {
 export function buildInventoryRows(products: ProductLike[], prices: PriceLike[]): InventoryRow[] {
   const shop = new Map(
     products
-      .filter((p) => p.active && p.metadata?.[SHOP_FLAG_KEY] === "true")
+      // Listed (shop=true) and hidden (shop=false) products are both managed here.
+      .filter(
+        (p) =>
+          p.active &&
+          (p.metadata?.[SHOP_FLAG_KEY] === "true" || p.metadata?.[SHOP_FLAG_KEY] === "false"),
+      )
       .map((p) => [p.id, p]),
   );
   const rows: InventoryRow[] = [];
@@ -86,12 +95,13 @@ export function buildInventoryRows(products: ProductLike[], prices: PriceLike[])
       color: product.metadata?.[COLOR_KEY]?.trim() || null,
       colorHex: normalizeHex(product.metadata?.[COLOR_HEX_KEY]) ?? null,
       image: product.images?.[0] ?? null,
+      visible: product.metadata?.[SHOP_FLAG_KEY] === "true",
+      description: product.description ?? "",
       priceId: price.id,
       variant,
       price: price.unit_amount,
       active: price.active,
       inStock,
-      total: intOrNull(price.metadata?.[TOTAL]),
       status: stockStatus(inStock),
     });
   }
@@ -115,18 +125,17 @@ export type StockUpdate = z.infer<typeof stockUpdateSchema>;
  * The Stripe price update for a stock edit. Setting stock above 0 re-activates a price that
  * sold out; setting it to 0 archives it (shown as sold out; a product's default price stays
  * active, which Stripe requires, and is still sold out); untracking clears the metadata
- * and keeps it buyable. The total is raised when the new count exceeds it.
+ * and keeps it buyable. Any old running total (Stockly) is cleared.
  */
 export function stockUpdateParams(
   update: StockUpdate,
-  current: { total: number | null; isDefault?: boolean },
+  current: { isDefault?: boolean },
 ): Stripe.PriceUpdateParams {
   if (update.inStock === null) {
-    return { metadata: { [REMAINING]: "", [TOTAL]: "" }, active: true };
+    return { metadata: { [REMAINING]: "", [LEGACY_TOTAL]: "" }, active: true };
   }
-  const total = Math.max(update.inStock, current.total ?? 0);
   return {
-    metadata: { [REMAINING]: String(update.inStock), [TOTAL]: String(total) },
+    metadata: { [REMAINING]: String(update.inStock), [LEGACY_TOTAL]: "" },
     // Stripe can't archive a product's default price; stock 0 alone already shows it sold out.
     ...(update.inStock === 0 && current.isDefault ? {} : { active: update.inStock > 0 }),
   };

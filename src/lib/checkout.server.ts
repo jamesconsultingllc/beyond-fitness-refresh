@@ -33,7 +33,7 @@ export async function createCheckoutSession(input: unknown): Promise<{ url: stri
     const lines = parseCheckoutLines(input, catalog);
     const stripe = getStripe();
 
-    // Fresh reads every time: Stripe is the source of truth for active state and Stockly stock.
+    // Fresh reads every time: Stripe is the source of truth for active state and stock.
     const prices = await Promise.all(lines.map((l) => retrievePrice(stripe, l.priceId)));
     assertAvailable(lines, prices, indexCatalog(catalog));
 

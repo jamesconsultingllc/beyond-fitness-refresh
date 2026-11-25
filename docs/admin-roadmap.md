@@ -8,7 +8,7 @@ on its own and manually tested on the Preview before the next one starts.
 | ---- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 ✅ | **Catalog from Stripe**     | Shop, cart and checkout read products from Stripe (`shop=true` products, cached ~60 s). Hardcoded products removed from `site.ts`. Products managed in the Stripe Dashboard.                                                                  | Edit a product in the Dashboard → shop updates within a minute; hide/show via `shop` metadata; sold-out size; full checkout still works.                 |
 | 2 ✅ | **Admin shell + Inventory** | `/admin` behind **Cloudflare Access** (one-time email code / Google; Worker also verifies the Access JWT). Inventory page: every item and size, "In stock" editable, Available / Low / Sold out, Save writes to Stripe and restores sold-out. | Incognito can't reach `/admin` or `/api/admin/*`; signed in, change stock → `stock.sh list` and the shop agree; restock a sold-out size → buyable again. |
-| 3    | **Products**                | Create / edit products in the admin: name, description, photo URL, sizes, prices, visible in shop, order. Price changes create a new Stripe price and archive the old one. Product **Archive**.                                               | Create a product with sizes in the admin → appears in the shop → buy it; change a price → new price charged, old one archived; hide → disappears.        |
+| 3 ✅ | **Products**                | Create / edit products in the admin: name, description, photo URL, sizes, prices, visible in shop, order. Price changes create a new Stripe price and archive the old one. Product **Archive**.                                               | Create a product with sizes in the admin → appears in the shop → buy it; change a price → new price charged, old one archived; hide → disappears.        |
 | 4    | **Photo uploads**           | Upload product photos from the admin **into Stripe** (Files API, purpose `product_image`, plus a public File Link) and set them as the product image. No extra storage service; same as uploading in the Dashboard.                           | Upload a photo → shows in the shop and on Stripe Checkout.                                                                                               |
 | 5    | **Orders**                  | Orders page: paid orders with items, ship-to address (admin only), `fulfillment_status`; **Mark shipped** (optional tracking number).                                                                                                         | Buy → order shows "Ready to ship" → mark shipped → status updates in Stripe metadata.                                                                    |
 
@@ -107,15 +107,60 @@ changes the sizes and sold-out states; adding Black M puts "BPF Training Tee –
 cart. In the admin, the tee is one row; its page has both colors; "Set all sizes to" + Save
 updates them.
 
-## Coming in milestone 3
+## Milestone 3a (done): products in the admin
 
-- "Add another color" (copies the item's name, description, price and sizes as a new color)
-  and a "Style" choice on each product's page, so `style` / `color` never have to be typed.
+- **New product** (Inventory → New product): name, description, type (sets the tax code),
+  one size or sizes (S–XXL quick picks plus custom), a price for every size or per size,
+  optional stock per size, optional photo link, and "Show in the shop now" (off by default).
+- On an item's page: **Details** (name, description, show/hide in the shop; applies to every
+  color), **change a size's price** (pencil; creates the new Stripe price, moves stock and
+  lookup key, archives the old one, moves the default price first), **retire a size** (bin;
+  never the last one), **Add size**, and a **photo link** per color.
+- Hidden products (metadata `shop` = `false`) stay in the admin with a "Hidden" badge.
+- Stock is one number per size (how many are left); the old Stockly total is no longer
+  saved, and Stockly should be uninstalled (with both, sales would count twice).
+- API: `POST /api/admin/catalog` (one validated action per request), same Access + JWT check.
+- Key permission needed: **Products: Write**.
 
-- Stripe key permission **Products: Write**.
+Test (Preview): create a product with sizes, hidden → not in the shop; show it → appears;
+change a size's price → shop and checkout charge the new price; add and retire a size; set a
+photo link → shop card shows it.
+
+## Milestone 3b (done): colors and archiving in the admin
+
+- **Add another color** (item page): copies name, description, tax code, sizes and prices into
+  a new color product with the same `style`; the new color's stock starts at **0** (sold out)
+  until it's set. On a product without colors it also asks for the current color, then turns
+  it into an item (style slug from the name, made unique).
+- **Edit color** (pencil next to a color): rename and pick a swatch; duplicates are refused.
+- **Move to**: put a color into another item (it takes that item's name and description) or
+  split it off as its own product.
+- **Archive this color** / **Archive product** (whole item), with confirmations. Archived
+  products leave the shop and the admin; past orders keep working.
+
+Test (Preview): on the shaker, Add another color → name the current one and the new one →
+page shows both, the shop card shows two swatches with the new one sold out → set its stock →
+buyable. Rename a color and change its swatch → shop updates. Move a color to its own product
+→ two cards in the shop. Archive a color, then a product.
 
 ## Open setup from earlier work (not blocking milestone 1)
 
 - Webhook endpoint for the Preview: `WEBHOOK_URL=https://<preview-name>.bpf.jamesconsulting.biz/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev PREVIEW=1 PREVIEW_NAME=feature/storefront-ui bash scripts/stripe-setup.sh`.
 - **Prices: Write** on the restricted key (webhook stock deduction).
 - Email Routing for `bpf.jamesconsulting.biz`, verified alert address, `STOCK_ALERT_TO` (see `docs/stripe-setup.md`).
+
+## Milestone 4 (done): photo uploads
+
+- Each color's photo row: **Upload / Replace photo**, drag-and-drop, **Remove**, or **Use a
+  link**. The New product form uploads too (before the product exists; the link is attached
+  on create).
+- The browser shrinks photos first (longest side 1600 px, JPEG 85%; PNGs with transparency stay
+  PNG), so phone pictures upload as a few hundred KB.
+- `POST /api/admin/photo` (multipart): Access + JWT check and same-origin, ≤ 5 MB, type checked
+  from the file's bytes (JPEG / PNG / WebP only), stored in Stripe (Files API, purpose
+  `product_image`, with a public File Link) and set as the product's image.
+- Key permissions needed: **Files: Write** and **File Links: Write**.
+
+Test (Preview): upload a phone photo on a product → it shows in the admin and, within a
+minute, on the shop card and on Stripe Checkout. Replace it, remove it, try a PDF (refused).
+Create a new product with a photo.

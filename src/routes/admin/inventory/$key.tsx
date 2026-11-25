@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useId, useMemo, useState } from "react";
 import { ArrowLeft, ChevronDown } from "lucide-react";
 import { ProductImage } from "@/components/ProductImage";
@@ -12,9 +12,24 @@ import {
   useStockEditor,
   type StockEditor,
 } from "@/components/admin/stock-editing";
+import {
+  AddColorForm,
+  AddSizeRow,
+  ArchiveItem,
+  ColorActions,
+  ColorEditor,
+  ItemDetails,
+  PriceEditor,
+  RetireSizeButton,
+} from "@/components/admin/product-editing";
+import { PhotoEditor } from "@/components/admin/photo-upload";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
-import { groupInventory, groupStatusText, type ColorStock } from "@/lib/admin-inventory-view";
-import { formatMoney } from "@/lib/checkout";
+import {
+  groupInventory,
+  groupStatusText,
+  type ColorStock,
+  type InventoryGroup,
+} from "@/lib/admin-inventory-view";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/inventory/$key")({
@@ -38,10 +53,12 @@ function BackLink() {
 }
 
 function ProductStock({ rows, groupKey }: { rows: InventoryRow[]; groupKey: string }) {
-  const group = useMemo(
-    () => groupInventory(rows).find((g) => g.key === groupKey),
-    [rows, groupKey],
-  );
+  const navigate = useNavigate();
+  const groups = useMemo(() => groupInventory(rows), [rows]);
+  const group = groups.find((g) => g.key === groupKey);
+  const goTo = (key: string) => {
+    if (key !== groupKey) void navigate({ to: "/admin/inventory/$key", params: { key } });
+  };
   const editor = useStockEditor(group?.rows ?? []);
   // Colors that need attention start open (all of them when there's only one color).
   const [open, setOpen] = useState<Set<string>>(() => {
@@ -67,8 +84,8 @@ function ProductStock({ rows, groupKey }: { rows: InventoryRow[]; groupKey: stri
       <div>
         <BackLink />
         <p className="mt-6 rounded-xl border border-border bg-card p-8 text-center text-muted-foreground">
-          This product isn't in the shop any more. It may have been archived or had its shop tag
-          removed in Stripe.
+          This product isn't managed by the shop admin any more. It may have been archived or had
+          its shop tag removed in Stripe.
         </p>
       </div>
     );
@@ -108,12 +125,19 @@ function ProductStock({ rows, groupKey }: { rows: InventoryRow[]; groupKey: stri
         </div>
       )}
 
+      <div className="mt-6">
+        <ItemDetails group={group} />
+      </div>
+
       <div className="mt-6 space-y-6">
         {group.colors.map((c) => (
           <ColorSection
             key={c.productId}
             color={c}
             name={group.name}
+            group={group}
+            groups={groups}
+            onMoved={goTo}
             editor={editor}
             open={open.has(c.productId)}
             collapsible={group.colors.length > 1}
@@ -122,11 +146,18 @@ function ProductStock({ rows, groupKey }: { rows: InventoryRow[]; groupKey: stri
         ))}
       </div>
 
+      <div className="mt-4">
+        <AddColorForm group={group} onAdded={goTo} />
+      </div>
+
       <p className="mt-4 text-sm text-muted-foreground">
         Leave In stock empty for unlimited (not tracked). Setting 0 marks a size sold out; any
         number above 0 makes it available again.
       </p>
       <SaveBar editor={editor} />
+      <div className="mt-10">
+        <ArchiveItem group={group} onArchived={() => void navigate({ to: "/admin/inventory" })} />
+      </div>
     </form>
   );
 }
@@ -134,6 +165,9 @@ function ProductStock({ rows, groupKey }: { rows: InventoryRow[]; groupKey: stri
 function ColorSection({
   color: c,
   name,
+  group,
+  groups,
+  onMoved,
   editor,
   open,
   collapsible,
@@ -141,6 +175,9 @@ function ColorSection({
 }: {
   color: ColorStock;
   name: string;
+  group: InventoryGroup;
+  groups: InventoryGroup[];
+  onMoved: (key: string) => void;
   editor: StockEditor;
   open: boolean;
   collapsible: boolean;
@@ -209,6 +246,7 @@ function ColorSection({
             </span>
           )}
         </h2>
+        {c.color && expanded && <ColorEditor color={c} />}
         {multi && expanded && (
           <div className="flex items-center gap-2">
             <label htmlFor={setAllId} className="text-sm text-muted-foreground">
@@ -238,30 +276,39 @@ function ColorSection({
           </div>
         )}
       </div>
-      <ul id={bodyId} hidden={!expanded} className="divide-y divide-border">
-        {c.rows.map((r) => {
-          const label = `In stock, ${name}${c.color ? `, ${c.color}` : ""}${r.variant ? `, size ${r.variant}` : ""}`;
-          return (
-            <li
-              key={r.priceId}
-              className={cn(
-                "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3",
-                isEdited(r, editor.drafts) && "bg-copper/5",
-              )}
-            >
-              <div className="min-w-24 flex-1">
-                <p className="font-semibold">{r.variant ?? "One size"}</p>
-                <p className="text-sm text-muted-foreground">
-                  {formatMoney(r.price)}
-                  {r.total !== null && r.inStock !== null && ` · ${r.inStock} of ${r.total} left`}
-                </p>
-              </div>
-              <RowStatus row={r} editor={editor} />
-              <StockInput row={r} editor={editor} label={label} />
-            </li>
-          );
-        })}
-      </ul>
+      <div id={bodyId} hidden={!expanded} className="divide-y divide-border">
+        <ul className="divide-y divide-border">
+          {c.rows.map((r) => {
+            const label = `In stock, ${name}${c.color ? `, ${c.color}` : ""}${r.variant ? `, size ${r.variant}` : ""}`;
+            return (
+              <li
+                key={r.priceId}
+                className={cn(
+                  "flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3",
+                  isEdited(r, editor.drafts) && "bg-copper/5",
+                )}
+              >
+                <div className="min-w-24 flex-1">
+                  <p className="font-semibold">{r.variant ?? "One size"}</p>
+                  <p className="text-sm text-muted-foreground">
+                    <PriceEditor row={r} itemName={name} />
+                  </p>
+                </div>
+                <RowStatus row={r} editor={editor} />
+                <StockInput row={r} editor={editor} label={label} />
+                {c.rows.length > 1 && <RetireSizeButton row={r} itemName={name} />}
+              </li>
+            );
+          })}
+        </ul>
+        {c.rows.some((r) => r.variant) && <AddSizeRow color={c} />}
+        <PhotoEditor
+          productId={c.productId}
+          image={c.image}
+          label={`${name}${c.color ? ` – ${c.color}` : ""}`}
+        />
+        <ColorActions color={c} group={group} groups={groups} onMoved={onMoved} />
+      </div>
     </section>
   );
 }

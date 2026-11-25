@@ -30,3 +30,11 @@ use the editor.
 <!-- LOVABLE:END -->
 
 - Site content/config (contact info, images, Ecwid store ID) lives in src/lib/site.ts so pages stay data-driven.
+
+## Web standards
+
+- Follow HTML and CSS best practices and design for WCAG 2.1 AA accessibility:
+  use semantic markup, accessible names, keyboard support, visible focus,
+  sufficient contrast, reduced-motion support, and accessible media.
+- Follow the current OWASP Top 10 for web applications when designing,
+  implementing, and reviewing website features.

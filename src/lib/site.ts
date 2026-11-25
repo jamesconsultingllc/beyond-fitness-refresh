@@ -11,6 +11,14 @@ export const img = (file: string, w = 1200) => `${IMG}/${file}/:/rs=w:${w}`;
  */
 export const indexableHosts = ["beyondphysicalfitness.com", "www.beyondphysicalfitness.com"];
 
+/**
+ * Extra hostnames that redirect to an admin URL (besides the automatic admin.<domain> →
+ * <domain>/admin). Each host must be a custom domain on the Worker so requests reach it.
+ */
+export const adminHostAliases: Record<string, string> = {
+  "bpf-admin.jamesconsulting.biz": "https://bpf.jamesconsulting.biz/admin",
+};
+
 /** Most of any single item a customer can put in the cart. */
 export const MAX_QTY_PER_LINE = 10;
 

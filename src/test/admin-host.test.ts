@@ -20,6 +20,20 @@ describe("adminHostRedirect", () => {
     );
   });
 
+  it("follows configured aliases, keeping deeper paths", () => {
+    expect(adminHostRedirect("https://bpf-admin.jamesconsulting.biz/")).toBe(
+      "https://bpf.jamesconsulting.biz/admin",
+    );
+    expect(adminHostRedirect("https://BPF-Admin.jamesconsulting.biz/inventory")).toBe(
+      "https://bpf.jamesconsulting.biz/admin/inventory",
+    );
+    expect(
+      adminHostRedirect("https://x.example.com/", {
+        "x.example.com": "https://y.example.com/admin/",
+      }),
+    ).toBe("https://y.example.com/admin");
+  });
+
   it("leaves every other host alone", () => {
     for (const url of [
       "https://bpf.jamesconsulting.biz/admin",

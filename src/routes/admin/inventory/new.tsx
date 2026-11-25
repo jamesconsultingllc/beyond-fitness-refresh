@@ -38,6 +38,7 @@ function NewProductPage() {
   const [oneSizeStock, setOneSizeStock] = useState("");
   const [sizes, setSizes] = useState<SizeDraft[]>([]);
   const [custom, setCustom] = useState("");
+  const [picking, setPicking] = useState(false);
   const [photo, setPhoto] = useState("");
   const [visible, setVisible] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -216,45 +217,65 @@ function NewProductPage() {
 
         {sized ? (
           <div>
-            <p className="text-sm font-semibold">Pick sizes</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {QUICK_SIZES.map((s) => (
-                <Choice key={s} checked={hasSize(s)} onClick={() => toggleQuick(s)}>
-                  {s}
-                </Choice>
-              ))}
-              <div className="flex gap-2">
-                <label htmlFor={ids.custom} className="sr-only">
-                  Other size
-                </label>
-                <input
-                  id={ids.custom}
-                  value={custom}
-                  onChange={(e) => setCustom(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
+            <p className="text-sm font-semibold">Sizes</p>
+            {sizes.length === 0 && !picking && (
+              <p className="mt-1 text-sm text-muted-foreground">No sizes yet.</p>
+            )}
+            {!picking ? (
+              <button
+                type="button"
+                onClick={() => setPicking(true)}
+                className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-copper"
+              >
+                <Plus className="size-4" aria-hidden="true" /> Add size
+              </button>
+            ) : (
+              <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-muted/30 p-3">
+                {QUICK_SIZES.filter((s) => !hasSize(s)).map((s) => (
+                  <Choice key={s} checked={false} onClick={() => toggleQuick(s)}>
+                    + {s}
+                  </Choice>
+                ))}
+                <div className="flex gap-2">
+                  <label htmlFor={ids.custom} className="sr-only">
+                    Other size
+                  </label>
+                  <input
+                    id={ids.custom}
+                    value={custom}
+                    onChange={(e) => setCustom(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addSize(custom);
+                        setCustom("");
+                      }
+                    }}
+                    placeholder="Other size"
+                    maxLength={12}
+                    className={cn(fieldClass, "w-32")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
                       addSize(custom);
                       setCustom("");
-                    }
-                  }}
-                  placeholder="Other size"
-                  maxLength={12}
-                  className={cn(fieldClass, "w-32")}
-                />
+                    }}
+                    className="btn-outline !px-3 !py-2 text-sm"
+                    aria-label="Add this size"
+                  >
+                    <Plus className="size-4" aria-hidden="true" />
+                  </button>
+                </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    addSize(custom);
-                    setCustom("");
-                  }}
-                  className="btn-outline !px-3 !py-2 text-sm"
-                  aria-label="Add this size"
+                  onClick={() => setPicking(false)}
+                  className="ml-auto text-sm text-muted-foreground hover:text-foreground"
                 >
-                  <Plus className="size-4" aria-hidden="true" />
+                  Done
                 </button>
               </div>
-            </div>
+            )}
             {show(sizesError) && <p className="mt-2 text-sm text-destructive">{sizesError}</p>}
             {sizes.length > 0 && (
               <ul className="mt-4 divide-y divide-border rounded-lg border border-border">

@@ -118,7 +118,7 @@ export function parseCheckoutLines(input: unknown, catalog: readonly Product[]):
   return lines;
 }
 
-/** A Price can be bought only while it and its Product are active (Stockly archives at zero stock). */
+/** A Price can be bought only while it and its Product are active (the webhook archives at zero stock). */
 export function isPurchasable(price: Stripe.Price | null) {
   if (!price || !price.active) return false;
   const product = price.product;
@@ -127,11 +127,11 @@ export function isPurchasable(price: Stripe.Price | null) {
   return (product as Stripe.Product).active;
 }
 
-/** Price metadata key where the Stockly app keeps the units left to sell. */
+/** Price metadata key holding the units left to sell (name kept from the Stockly app). */
 export const STOCK_REMAINING_KEY = "st_remaining_stock_quantity";
 
 /**
- * Units left according to Stockly, or null when the Price isn't stock-tracked (missing or
+ * Units left, or null when the Price isn't stock-tracked (missing or
  * unreadable metadata), in which case it isn't limited here.
  */
 export function remainingStock(price: Pick<Stripe.Price, "metadata"> | null): number | null {
@@ -143,8 +143,8 @@ export function remainingStock(price: Pick<Stripe.Price, "metadata"> | null): nu
 /**
  * Checks the retrieved Prices (same order as `lines`) against what the customer wants.
  * Throws CheckoutError naming every item that is sold out (inactive Price/Product or zero
- * stock), otherwise every item asked for in a larger quantity than Stockly has left.
- * Best effort: two shoppers can still both pass before Stockly decrements after payment.
+ * stock), otherwise every item asked for in a larger quantity than is left.
+ * Best effort: two shoppers can still both pass before the webhook deducts after payment.
  */
 export function assertAvailable(
   lines: CheckoutLine[],

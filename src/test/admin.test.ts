@@ -191,10 +191,10 @@ describe("buildInventoryRows", () => {
         pr("p_hidden", "prod_other"),
       ],
     );
-    expect(rows.map((r) => [r.variant, r.inStock, r.total, r.status])).toEqual([
-      ["S", 9, 20, "available"],
-      ["M", null, null, "untracked"],
-      ["L", 2, null, "low"],
+    expect(rows.map((r) => [r.variant, r.inStock, r.status])).toEqual([
+      ["S", 9, "available"],
+      ["M", null, "untracked"],
+      ["L", 2, "low"],
     ]);
   });
 
@@ -223,20 +223,18 @@ describe("stock status and updates", () => {
   });
 
   it("restocks (re-activating), archives at 0, keeps default prices active, untracks", () => {
-    expect(stockUpdateParams({ priceId: "price_a", inStock: 15 }, { total: 10 })).toEqual({
-      metadata: { st_remaining_stock_quantity: "15", st_total_stock_quantity: "15" },
+    // Every write also clears the old Stockly running total.
+    expect(stockUpdateParams({ priceId: "price_a", inStock: 15 }, {})).toEqual({
+      metadata: { st_remaining_stock_quantity: "15", st_total_stock_quantity: "" },
       active: true,
     });
-    expect(stockUpdateParams({ priceId: "price_a", inStock: 4 }, { total: 10 })).toMatchObject({
-      metadata: { st_total_stock_quantity: "10" },
-    });
-    expect(stockUpdateParams({ priceId: "price_a", inStock: 0 }, { total: 10 })).toMatchObject({
+    expect(stockUpdateParams({ priceId: "price_a", inStock: 0 }, {})).toMatchObject({
       active: false,
     });
     expect(
-      stockUpdateParams({ priceId: "price_a", inStock: 0 }, { total: 10, isDefault: true }),
+      stockUpdateParams({ priceId: "price_a", inStock: 0 }, { isDefault: true }),
     ).not.toHaveProperty("active");
-    expect(stockUpdateParams({ priceId: "price_a", inStock: null }, { total: 10 })).toEqual({
+    expect(stockUpdateParams({ priceId: "price_a", inStock: null }, {})).toEqual({
       metadata: { st_remaining_stock_quantity: "", st_total_stock_quantity: "" },
       active: true,
     });
@@ -311,7 +309,7 @@ describe("handleInventory", () => {
   it("restocks a sold-out size and makes it buyable again", async () => {
     const res = await handleInventory(put({ priceId: "price_s", inStock: 6 }), { stripe, auth });
     const { row } = (await res.json()) as { row: InventoryRow };
-    expect(row).toMatchObject({ inStock: 6, active: true, status: "available", total: 10 });
+    expect(row).toMatchObject({ inStock: 6, active: true, status: "available" });
   });
 
   it("validates input", async () => {

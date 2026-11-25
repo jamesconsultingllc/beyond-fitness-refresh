@@ -309,7 +309,7 @@ describe("stock deduction", () => {
     expect(stock("price_a")).toBe("2");
   });
 
-  it("leaves stock alone when tracking is handed to Stockly (inventory null)", async () => {
+  it("leaves stock alone when stock tracking is off (no inventory deps)", async () => {
     await handleStripeWebhook(await signedRequest(event("checkout.session.completed")), deps);
     expect(updatePrice).not.toHaveBeenCalled();
     expect(metadata["stock_deducted"]).toBeUndefined();

@@ -108,7 +108,7 @@ describe("isPurchasable", () => {
 describe("remainingStock", () => {
   const stock = (value?: string) =>
     remainingStock({ metadata: value === undefined ? {} : { st_remaining_stock_quantity: value } });
-  it("reads Stockly's remaining quantity from price metadata", () => {
+  it("reads the remaining quantity from price metadata", () => {
     expect(stock("4")).toBe(4);
     expect(stock(" 0 ")).toBe(0);
     expect(stock("-2")).toBe(0);

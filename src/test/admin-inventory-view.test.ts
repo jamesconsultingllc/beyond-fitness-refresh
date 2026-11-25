@@ -25,7 +25,6 @@ const row = (
   price: 2500,
   active: status !== "sold_out",
   inStock,
-  total: inStock,
   status,
   style: null,
   color: null,

@@ -64,7 +64,6 @@ const defaultDeps: WebhookDeps = {
   webhookSecret: () => readSecret("STRIPE_WEBHOOK_SECRET"),
   paymentIntents: () => getStripe().paymentIntents,
   inventory: () => {
-    if (inventoryConfig.tracking !== "app") return null;
     const stripe = getStripe();
     return {
       loadCatalog: async () => {

@@ -117,7 +117,8 @@ updates them.
   lookup key, archives the old one, moves the default price first), **retire a size** (bin;
   never the last one), **Add size**, and a **photo link** per color.
 - Hidden products (metadata `shop` = `false`) stay in the admin with a "Hidden" badge.
-- The admin shows only "In stock"; the Stockly-style total is still kept in Stripe metadata.
+- Stock is one number per size (how many are left); the old Stockly total is no longer
+  saved, and Stockly should be uninstalled (with both, sales would count twice).
 - API: `POST /api/admin/catalog` (one validated action per request), same Access + JWT check.
 - Key permission needed: **Products: Write**.
 

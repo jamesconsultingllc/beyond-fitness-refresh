@@ -23,7 +23,6 @@ export const TAX_CODES = {
 export type TaxCategory = keyof typeof TAX_CODES;
 
 const REMAINING = "st_remaining_stock_quantity";
-const TOTAL = "st_total_stock_quantity";
 
 const name = z.string().trim().min(1, "Enter a name").max(100);
 const description = z.string().trim().max(500);
@@ -88,7 +87,7 @@ export function lookupKeyFor(productIdValue: string, label: string | null) {
 }
 
 const stockMetadata = (inStock: number | null): Record<string, string> =>
-  inStock === null ? {} : { [REMAINING]: String(inStock), [TOTAL]: String(inStock) };
+  inStock === null ? {} : { [REMAINING]: String(inStock) };
 
 export function productCreateParams(
   a: Extract<CatalogAction, { action: "createProduct" }>,

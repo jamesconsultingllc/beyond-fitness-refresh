@@ -56,3 +56,28 @@ The old chat is GoDaddy Website Builder's native messaging form, configured for
 email notifications, with no Re:amaze brand configured. Its builder scripts are
 not a standalone embed. Chat is intentionally deferred; no replacement or
 unsupported GoDaddy submission endpoint is installed.
+
+## Accessibility
+
+Shop colors and single-choice admin controls use the shared Radix radio group
+for arrow-key navigation, a single Tab stop and visible keyboard focus.
+Changing colors resets size and quantity without replacing the focused control.
+Quick sizes are independent toggle buttons, not mutually exclusive radios.
+New-product validation announces errors, associates them with the relevant fields
+and focuses the first invalid field.
+
+Gallery descriptions in `src/lib/site.ts` are based on visual inspection of all
+69 original photos. Review the actual image when updating its description; do not
+infer identities or fitness outcomes from a filename.
+
+Video embeds request captions by default. YouTube exposed English automatic
+caption tracks for the About video and all 14 testimonial videos during the
+November 2026 review. This does **not** establish their accuracy or completeness:
+the owner still needs to review captions and provide corrected captions,
+transcripts and audio descriptions where needed. Written testimonials are
+separate stories, not verified video transcripts. External PDFs, social embeds,
+linked services and third-party players need their own accessibility review;
+the application tests do not certify those resources.
+
+Run the keyboard, validation, gallery and media regression checks with
+`bun run test src/test/accessibility-controls.test.tsx src/test/site-content.test.tsx`.

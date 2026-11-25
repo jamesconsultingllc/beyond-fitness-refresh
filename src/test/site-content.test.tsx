@@ -6,7 +6,7 @@ import { Route as AboutRoute } from "@/routes/about";
 import { GalleryStrip } from "@/components/GalleryStrip";
 import { SocialPost } from "@/components/SocialPost";
 import { TestimonialCard } from "@/components/TestimonialCard";
-import { site, testimonials, writtenTestimonials } from "@/lib/site";
+import { galleryGroups, site, testimonials, writtenTestimonials } from "@/lib/site";
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -39,7 +39,7 @@ describe("Migrated site content", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByTitle(`${story.name} testimonial video`)).toHaveAttribute(
       "src",
-      `https://www.youtube-nocookie.com/embed/${story.id}?autoplay=1`,
+      `https://www.youtube-nocookie.com/embed/${story.id}?autoplay=1&cc_load_policy=1`,
     );
     expect(container.querySelector("iframe")).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
@@ -62,7 +62,7 @@ describe("Migrated site content", () => {
   it("does not intercept arrow keys from a testimonial dialog", () => {
     const Page = TestimonialsRoute.options.component!;
     const { container } = render(<Page />);
-    const trigger = container.querySelector("button[aria-label=\"Play Kelvin T.'s testimonial\"]")!;
+    const trigger = container.querySelector('button[aria-label="Play Kelvin T.\'s testimonial"]')!;
     fireEvent.click(trigger);
     const dialog = screen.getByRole("dialog");
     expect(fireEvent.keyDown(dialog, { key: "ArrowRight", cancelable: true })).toBe(true);
@@ -80,7 +80,7 @@ describe("Migrated site content", () => {
       within(dialog).getByTitle("Why Train With Us - Beyond Physical Fitness"),
     ).toHaveAttribute(
       "src",
-      `https://www.youtube-nocookie.com/embed/${site.whyTrainVideo}?autoplay=1`,
+      `https://www.youtube-nocookie.com/embed/${site.whyTrainVideo}?autoplay=1&cc_load_policy=1`,
     );
     expect(container.querySelector("iframe")).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
@@ -114,7 +114,7 @@ describe("Migrated site content", () => {
     expect(within(dialog).getByText(quote)).toBeVisible();
     expect(within(dialog).getByTitle("Yolanda M. testimonial video")).toHaveAttribute(
       "src",
-      "https://www.youtube-nocookie.com/embed/JrSwB499tug?autoplay=1",
+      "https://www.youtube-nocookie.com/embed/JrSwB499tug?autoplay=1&cc_load_policy=1",
     );
     expect(within(dialog).queryByText(/Lena L\./)).not.toBeInTheDocument();
 
@@ -240,6 +240,23 @@ describe("Migrated site content", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("uses the reviewed photo description for both gallery previews and enlarged photos", () => {
+    const collection = galleryGroups[1]!;
+    render(<GalleryStrip {...collection} />);
+    const photo = collection.images[0]!;
+    expect(screen.getByRole("img", { name: photo.alt })).toHaveAttribute("src", photo.src);
+    fireEvent.click(screen.getByRole("button", { name: `Enlarge ${photo.alt}, photo 1` }));
+    expect(
+      within(screen.getByRole("dialog")).getByRole("img", { name: photo.alt }),
+    ).toHaveAttribute("src", photo.src);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Next photo" }));
+    const next = collection.images[1]!;
+    expect(within(screen.getByRole("dialog")).getByRole("img", { name: next.alt })).toHaveAttribute(
+      "src",
+      next.src,
+    );
   });
 
   it("preserves the shout-out and original source when Twitter cannot load", () => {

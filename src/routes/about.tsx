@@ -107,7 +107,7 @@ function About() {
                 <DialogDescription>Beyond Physical Fitness</DialogDescription>
                 <iframe
                   className="aspect-video w-full"
-                  src={`https://www.youtube-nocookie.com/embed/${site.whyTrainVideo}?autoplay=1`}
+                  src={`https://www.youtube-nocookie.com/embed/${site.whyTrainVideo}?autoplay=1&cc_load_policy=1`}
                   title="Why Train With Us - Beyond Physical Fitness"
                   referrerPolicy="strict-origin-when-cross-origin"
                   allow="autoplay; encrypted-media; picture-in-picture"

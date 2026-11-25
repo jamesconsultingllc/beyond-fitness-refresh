@@ -8,11 +8,13 @@ import { catalogAction, centsToInput, parseDollars } from "@/lib/admin-api";
 import { MAX_SIZES, type TaxCategory } from "@/lib/admin-catalog-core";
 import { parseStockInput } from "@/lib/admin-inventory-view";
 import { Choice, Field, fieldClass } from "@/components/admin/form";
+import { RadioGroup } from "@/components/ui/radio-group";
 import { NewProductPhoto } from "@/components/admin/photo-upload";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/inventory/new")({
-  head: () => ({ meta: [
+  head: () => ({
+    meta: [
       { title: "New product | Beyond Physical Fitness" },
       { name: "description", content: "Add a product to the Beyond Physical Fitness shop." },
       { property: "og:title", content: "New product | Beyond Physical Fitness" },
@@ -20,7 +22,8 @@ export const Route = createFileRoute("/admin/inventory/new")({
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex, nofollow" },
-  ] }),
+    ],
+  }),
   component: NewProductPage,
 });
 
@@ -37,6 +40,7 @@ function NewProductPage() {
     price: useId(),
     photo: useId(),
     custom: useId(),
+    stock: useId(),
   };
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -132,7 +136,13 @@ function NewProductPage() {
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
+        const form = e.currentTarget;
         void submit();
+        if (!valid) {
+          requestAnimationFrame(() =>
+            form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+          );
+        }
       }}
     >
       <Link
@@ -152,6 +162,7 @@ function NewProductPage() {
             placeholder="BPF Hoodie"
             maxLength={100}
             aria-invalid={Boolean(show(nameError))}
+            aria-describedby={show(nameError) ? `${ids.name}-error` : undefined}
             className={fieldClass}
           />
         </Field>
@@ -161,6 +172,7 @@ function NewProductPage() {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}
+            aria-describedby={`${ids.description}-hint`}
             maxLength={500}
             className={cn(fieldClass, "h-auto py-2")}
           />
@@ -168,36 +180,40 @@ function NewProductPage() {
         <fieldset>
           <legend className="text-sm font-semibold">Type</legend>
           <p className="text-sm text-muted-foreground">Sets the sales-tax category.</p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <RadioGroup
+            aria-label="Type"
+            value={taxCategory}
+            onValueChange={(value) => {
+              if (value === "clothing" || value === "general") setTaxCategory(value);
+            }}
+            className="mt-2 flex flex-wrap gap-2"
+          >
             {(
               [
                 ["clothing", "Clothing"],
                 ["general", "Other goods"],
               ] as const
             ).map(([value, label]) => (
-              <Choice
-                key={value}
-                checked={taxCategory === value}
-                onClick={() => setTaxCategory(value)}
-              >
+              <Choice key={value} value={value}>
                 {label}
               </Choice>
             ))}
-          </div>
+          </RadioGroup>
         </fieldset>
       </div>
 
       <div className="mt-5 space-y-5 rounded-xl border border-border bg-card p-5">
         <fieldset>
           <legend className="text-sm font-semibold">Sizes</legend>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Choice checked={sized} onClick={() => setSized(true)}>
-              Comes in sizes
-            </Choice>
-            <Choice checked={!sized} onClick={() => setSized(false)}>
-              One size
-            </Choice>
-          </div>
+          <RadioGroup
+            aria-label="Sizes"
+            value={sized ? "sized" : "one-size"}
+            onValueChange={(value) => setSized(value === "sized")}
+            className="mt-2 flex flex-wrap gap-2"
+          >
+            <Choice value="sized">Comes in sizes</Choice>
+            <Choice value="one-size">One size</Choice>
+          </RadioGroup>
         </fieldset>
 
         <Field
@@ -217,6 +233,12 @@ function NewProductPage() {
               onChange={(e) => setPrice(e.target.value)}
               placeholder="45"
               aria-invalid={Boolean(show(priceError))}
+              aria-describedby={
+                [
+                  ...(sized ? [`${ids.price}-hint`] : []),
+                  ...(show(priceError) ? [`${ids.price}-error`] : []),
+                ].join(" ") || undefined
+              }
               className={cn(fieldClass, "pl-7")}
             />
           </div>
@@ -237,6 +259,8 @@ function NewProductPage() {
                 </label>
                 <input
                   id={ids.custom}
+                  aria-invalid={Boolean(show(sizesError))}
+                  aria-describedby={show(sizesError) ? `${ids.custom}-error` : undefined}
                   value={custom}
                   onChange={(e) => setCustom(e.target.value)}
                   onKeyDown={(e) => {
@@ -263,7 +287,11 @@ function NewProductPage() {
                 </button>
               </div>
             </div>
-            {show(sizesError) && <p className="mt-2 text-sm text-destructive">{sizesError}</p>}
+            {show(sizesError) && (
+              <p id={`${ids.custom}-error`} role="alert" className="mt-2 text-sm text-destructive">
+                {sizesError}
+              </p>
+            )}
             {sizes.length > 0 && (
               <ul className="mt-4 divide-y divide-border rounded-lg border border-border">
                 {sizes.map((s, i) => (
@@ -277,6 +305,12 @@ function NewProductPage() {
                         onChange={(e) => updateSize(i, { price: e.target.value })}
                         placeholder={defaultPrice !== undefined ? centsToInput(defaultPrice) : "—"}
                         aria-label={`Price for size ${s.label}`}
+                        aria-invalid={
+                          submitted && Boolean(s.price.trim() && (parseDollars(s.price) ?? 0) < 50)
+                        }
+                        aria-describedby={
+                          submitted && sizeErrors[i] ? `${ids.custom}-${i}-error` : undefined
+                        }
                         className={cn(fieldClass, "h-10 w-20")}
                       />
                     </label>
@@ -288,6 +322,10 @@ function NewProductPage() {
                         onChange={(e) => updateSize(i, { stock: e.target.value })}
                         placeholder="∞"
                         aria-label={`In stock for size ${s.label}`}
+                        aria-invalid={submitted && parseStockInput(s.stock) === undefined}
+                        aria-describedby={
+                          submitted && sizeErrors[i] ? `${ids.custom}-${i}-error` : undefined
+                        }
                         className={cn(fieldClass, "h-10 w-20 text-right")}
                       />
                     </label>
@@ -300,7 +338,13 @@ function NewProductPage() {
                       <X className="size-4" aria-hidden="true" />
                     </button>
                     {submitted && sizeErrors[i] && (
-                      <p className="w-full text-sm text-destructive">{sizeErrors[i]}</p>
+                      <p
+                        id={`${ids.custom}-${i}-error`}
+                        role="alert"
+                        className="w-full text-sm text-destructive"
+                      >
+                        {sizeErrors[i]}
+                      </p>
                     )}
                   </li>
                 ))}
@@ -308,13 +352,21 @@ function NewProductPage() {
             )}
           </div>
         ) : (
-          <Field label="In stock" hint="Leave empty for unlimited." error={show(stockError)}>
+          <Field
+            label="In stock"
+            htmlFor={ids.stock}
+            hint="Leave empty for unlimited."
+            error={show(stockError)}
+          >
             <input
+              id={ids.stock}
               inputMode="numeric"
               value={oneSizeStock}
               onChange={(e) => setOneSizeStock(e.target.value)}
               placeholder="∞"
               aria-label="In stock"
+              aria-invalid={Boolean(show(stockError))}
+              aria-describedby={`${ids.stock}-hint${show(stockError) ? ` ${ids.stock}-error` : ""}`}
               className={cn(fieldClass, "w-28 text-right")}
             />
           </Field>

@@ -83,7 +83,7 @@ export function TestimonialCard({ testimonial: t }: { testimonial: ClientTestimo
           {videoId && (
             <iframe
               className="aspect-video w-full"
-              src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1`}
+              src={`https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&cc_load_policy=1`}
               title={`${t.name} testimonial video`}
               referrerPolicy="strict-origin-when-cross-origin"
               allow="autoplay; encrypted-media; picture-in-picture"

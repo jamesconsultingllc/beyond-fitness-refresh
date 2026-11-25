@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { PageHero } from "@/components/PageHero";
 import { ProductImage } from "@/components/ProductImage";
 import { QuantityStepper } from "@/components/QuantityStepper";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useCart } from "@/lib/cart";
 import { formatMoney } from "@/lib/checkout";
 import { catalogQuery, useCatalog, type Product } from "@/lib/catalog";
@@ -118,8 +119,7 @@ function StyleCard({ style }: { style: ShopStyle }) {
     style.products.length > 1 ? (
       <ColorPicker style={style} selected={product.id} onSelect={setProductId} />
     ) : null;
-  // key: a new color starts fresh (its own first available size, qty 1).
-  return <ProductCard key={product.id} product={product} colorPicker={picker} />;
+  return <ProductCard product={product} colorPicker={picker} />;
 }
 
 function ColorPicker({
@@ -140,46 +140,48 @@ function ColorPicker({
           <span className="font-normal text-muted-foreground">: {current.color}</span>
         ) : null}
       </p>
-      <div role="radiogroup" aria-label={`${style.name} color`} className="flex flex-wrap gap-2">
+      <RadioGroup
+        aria-label={`${style.name} color`}
+        value={selected}
+        onValueChange={onSelect}
+        className="flex flex-wrap gap-2"
+      >
         {style.products.map((p, i) => {
           const name = p.color ?? `Option ${i + 1}`;
           const active = p.id === selected;
           return (
-            <button
-              key={p.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              aria-label={p.soldOut ? `${name} (sold out)` : name}
-              title={p.soldOut ? `${name} (sold out)` : name}
-              onClick={() => onSelect(p.id)}
-              className={cn(
-                "relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                active ? "border-copper" : "border-border hover:border-muted-foreground",
-                p.soldOut && "opacity-50",
-              )}
-            >
-              {p.colorHex ? (
-                <span
-                  aria-hidden="true"
-                  className="size-7 rounded-full border border-foreground/40"
-                  style={{ backgroundColor: p.colorHex }}
-                />
-              ) : (
-                <span aria-hidden="true" className="px-3 text-sm font-semibold">
-                  {name}
-                </span>
-              )}
-              {p.soldOut && (
-                <span
-                  aria-hidden="true"
-                  className="absolute h-0.5 w-9 rotate-45 rounded bg-muted-foreground"
-                />
-              )}
-            </button>
+            <RadioGroupItem key={p.id} value={p.id} asChild>
+              <button
+                type="button"
+                aria-label={p.soldOut ? `${name} (sold out)` : name}
+                title={p.soldOut ? `${name} (sold out)` : name}
+                className={cn(
+                  "relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  active ? "border-copper" : "border-border hover:border-muted-foreground",
+                )}
+              >
+                {p.colorHex ? (
+                  <span
+                    aria-hidden="true"
+                    className="size-7 rounded-full border border-foreground/40"
+                    style={{ backgroundColor: p.colorHex }}
+                  />
+                ) : (
+                  <span aria-hidden="true" className="px-3 text-sm font-semibold">
+                    {name}
+                  </span>
+                )}
+                {p.soldOut && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute h-0.5 w-9 rotate-45 rounded bg-muted-foreground"
+                  />
+                )}
+              </button>
+            </RadioGroupItem>
           );
         })}
-      </div>
+      </RadioGroup>
     </div>
   );
 }
@@ -188,9 +190,15 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
   const { add, setOpen } = useCart();
   const selectId = useId();
   const firstAvailable = product.variants?.find((v) => !v.soldOut) ?? product.variants?.[0];
+  const [previousId, setPreviousId] = useState(product.id);
   const [priceId, setPriceId] = useState(firstAvailable?.priceId ?? product.priceId ?? "");
   const [qty, setQty] = useState(1);
-
+  // Reset the purchase options without remounting the focused color radio.
+  if (previousId !== product.id) {
+    setPreviousId(product.id);
+    setPriceId(firstAvailable?.priceId ?? product.priceId ?? "");
+    setQty(1);
+  }
   const variant = product.variants?.find((v) => v.priceId === priceId);
   const allSoldOut =
     product.soldOut ||
@@ -205,7 +213,6 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
     });
     setQty(1);
   }
-
   return (
     <article className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card">
       <div className="relative">

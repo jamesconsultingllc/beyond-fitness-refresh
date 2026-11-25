@@ -245,96 +245,302 @@ export const aboutContent = {
   ],
 };
 
-export const galleryGroups = [
-  {
-    title: "The Results",
-    files: [
-      "Angela%20Massey%20Front.png",
-      "Angela%20Massey%20Side.png",
-      "Gwen%20Cagnolotti%20Side.png",
-      "a2d0587ad1bd966d815a48531ed3b7f2.jpg",
-      "a54664dd74898962efb318a90a40a3f9.jpg",
-      "a91c919a005456fcef4d093a90bee00e.jpg",
-      "9811ad88535c679afe8100b3b3c68a52.jpg",
-      "0835e1e6c34712b00c149d03018729c4.jpg",
-      "1eb32ac8bf5035a48714fef1bbc4c39c.jpg",
-      "2296715e1d53310968f802a47e1f91a9.jpg",
-      "BNA%201.jpg",
-      "BNA%202.jpg",
-      "05bc52e883487c3ae764f7eab3c9a4ad.jpg",
-      "BNA%203.jpg",
-      "BNA%204.jpg",
-    ],
-  },
-  {
-    title: "The Community",
-    files: [
-      "309db49e5401be8fb2c4ad3430703438.jpg",
-      "e8a119c1d9197d7ebb16466f7fc96430.jpg",
-      "153a4a7b2f679fc1082a361ebddd4f42.JPG",
-      "c08cc01082d9d152ae2f9d37074ecf6a.jpg",
-      "e09385955c271f7342478fe7294d1c71.jpg",
-      "e433108c74f1c0634397ca7e16b0e6ef.jpg",
-      "b784af68a625cee080e6b4935e5352c5.jpg",
-      "f2b2b04232b25e79fba3865da6896f15.JPG",
-      "1c286660d3f6cf7269f23b6d7f7a53b5.JPG",
-      "9d3acd95b3efb9dfda34040c66e845d3.JPG",
-      "e8c55fadc994a445436e9b4094bf5e6a.JPG",
-      "6606266ddc22f36778dd4eb6f1c74c46.jpg",
-      "f18b5473aa1db8531c988222eb48ae8c.JPG",
-      "7b0483b975ab3df10dfc5dbe6643954b.JPG",
-      "56629d5d22fbfaebf60ecf40003f9c43.JPG",
-      "d778212b9bfbe55c11bc6f5c818bbcfc.JPG",
-      "103337d6dca505d12ea05768e1dd6847.JPG",
-      "c4e4dfd0fdd42f5d524f833d79f634ef.JPG",
-      "c94d8ef728660f015053df1699884584.JPG",
-      "56968a9b8f119d49d19965761e373e1a.JPG",
-      "c7e0245e523db310373b1bdecc3b6193.JPG",
-      "4ba532984a53c496bd5fccdbb6e0ccb5.JPG",
-      "58439a0ebaf024f1c3fdfbe6b90a931b.JPG",
-      "85a841f152b8f076856865c6152c9c53.jpg",
-      "94cfa888a33ad7daee2aec096d9e31c5.jpg",
-      "0a355c19dba3d1a3f5bdd6e51014bf23.JPG",
-      "9592171f067c5459a748933321277550.JPG",
-      "14228aadfc478a64d25a28e3a77cea33.JPG",
-      "9a9d458c90edea4954eaa01d936504da.JPG",
-      "a67c69c9a6009d96ac97f1530bf5c894.JPG",
-      "bb7926f60646cd1e4fff4c14af8096e5.JPG",
-      "4e328ede702d24788fd72daef9dc228a.JPG",
-      "81583115e6b60bc0826dd514d3780ddd.JPG",
-      "e1c3a9cecf11f3b1028513921957e413.JPG",
-      "51379bca55befac774bd23dbc85c50ea.JPG",
-      "5099e098c17620e5adfe6eadac67dd72.JPG",
-      "5c7f71b7b3b6d961d8ab6897424f9cc4.jpg",
-      "51575225507ab4af6a9760ce174c60ee",
-    ],
-  },
-  {
-    title: "The Trainers",
-    files: [
-      "f0baa32398d84245b1da8b2cfee44f18.jpg",
-      "53cd4884fafb5e5c054c6dc858468aac.jpg",
-      "36599f99351c0d0dea1032ade602b87f.jpg",
-      "4216c8b85a61f7998d2872e24c834c7e.jpg",
-      "5b5dbd7c53c2ae4a93a2673ae3d23d97.jpg",
-      "680fa6bb86330cfc44e53c0edc76f18e.jpg",
-      "9d5b1db971b8c25c5c47ad89206585e7.jpg",
-      "7b0263aa70da4e915372b181b0a54dcc.jpg",
-      "1fd0935afb7814576a32932924200ecc.jpg",
-      "146a8f6de381354049addeb4d76c9418.jpg",
-      "44e49cd6f8847af7179c558b20bb7d8e.jpg",
-      "e53bd73e824f496b6a936ac628c2d041.JPG",
-      "54f9f6755637deb60a4ce0853f2f02b7.jpg",
-      "642bc656621428fdd00601ff8cb7f72d.jpg",
-      "8becd02880b7aa92b19e26727b628d96.jpg",
-      "6d9a72e788b0014f17de60bb5ba58c0e.jpg",
-    ],
-  },
-].map(({ title, files }) => ({
+export const galleryGroups = (
+  [
+    {
+      title: "The Results",
+      files: [
+        [
+          "Angela%20Massey%20Front.png",
+          "Side-by-side front views of a client in black and burgundy workout tops against a colorful mural",
+        ],
+        [
+          "Angela%20Massey%20Side.png",
+          "Side-by-side profile views of a client in black and burgundy workout tops against a colorful mural",
+        ],
+        [
+          "Gwen%20Cagnolotti%20Side.png",
+          "Side-by-side profile views of a client in a cap and then glasses against a colorful mural",
+        ],
+        [
+          "a2d0587ad1bd966d815a48531ed3b7f2.jpg",
+          "Front-view comparison of a client in workout clothes, labeled June 21st and August 13th",
+        ],
+        [
+          "a54664dd74898962efb318a90a40a3f9.jpg",
+          "Profile-view comparison of a client in workout clothes, labeled June 21st and August 13th",
+        ],
+        [
+          "a91c919a005456fcef4d093a90bee00e.jpg",
+          "Rear-view comparison of a client in workout clothes, labeled June 21st and August 13th",
+        ],
+        [
+          "9811ad88535c679afe8100b3b3c68a52.jpg",
+          "Side-by-side front views of a shirtless client wearing tan and then dark shorts",
+        ],
+        [
+          "0835e1e6c34712b00c149d03018729c4.jpg",
+          "Side-by-side profile views of a shirtless client wearing tan and then dark shorts",
+        ],
+        [
+          "1eb32ac8bf5035a48714fef1bbc4c39c.jpg",
+          "Side-by-side rear views of a shirtless client wearing tan and then dark shorts",
+        ],
+        [
+          "2296715e1d53310968f802a47e1f91a9.jpg",
+          "Side-by-side portraits of a client holding a basketball and then standing in a red T-shirt",
+        ],
+        [
+          "BNA%201.jpg",
+          "Side-by-side front views of a client in blue and then black basketball shorts",
+        ],
+        [
+          "BNA%202.jpg",
+          "Side-by-side rear views of a client in blue and then black basketball shorts",
+        ],
+        [
+          "05bc52e883487c3ae764f7eab3c9a4ad.jpg",
+          "Side-by-side rear views of a client in teal shorts and then black leggings",
+        ],
+        ["BNA%203.jpg", "Side-by-side rear views of a client in white and then blue workout tops"],
+        [
+          "BNA%204.jpg",
+          "Side-by-side rear views of a client in red and then pale blue workout tops",
+        ],
+      ],
+    },
+    {
+      title: "The Community",
+      files: [
+        [
+          "309db49e5401be8fb2c4ad3430703438.jpg",
+          "Workout group posing together on a grassy sports field",
+        ],
+        [
+          "e8a119c1d9197d7ebb16466f7fc96430.jpg",
+          "Group doing wall sits and standing exercises outside the studio",
+        ],
+        [
+          "153a4a7b2f679fc1082a361ebddd4f42.JPG",
+          "Group exercising on mats and standing near the studio entrance",
+        ],
+        [
+          "c08cc01082d9d152ae2f9d37074ecf6a.jpg",
+          "Clients doing wall sits beneath the studio windows",
+        ],
+        [
+          "e09385955c271f7342478fe7294d1c71.jpg",
+          "Row of clients in orange and blue shirts holding forearm planks on mats",
+        ],
+        [
+          "e433108c74f1c0634397ca7e16b0e6ef.jpg",
+          "Side view of a group holding forearm planks on studio mats",
+        ],
+        [
+          "b784af68a625cee080e6b4935e5352c5.jpg",
+          "Three clients in blue shirts holding forearm planks",
+        ],
+        [
+          "f2b2b04232b25e79fba3865da6896f15.JPG",
+          "Partners sitting opposite each other on mats with their hands raised",
+        ],
+        [
+          "1c286660d3f6cf7269f23b6d7f7a53b5.JPG",
+          "Clients performing seated exercises on mats near the treadmills",
+        ],
+        [
+          "9d3acd95b3efb9dfda34040c66e845d3.JPG",
+          "Group exercising with dumbbells and a bench outside the studio entrance",
+        ],
+        [
+          "e8c55fadc994a445436e9b4094bf5e6a.JPG",
+          "Outdoor workout with a client holding battle ropes and others stretching",
+        ],
+        [
+          "6606266ddc22f36778dd4eb6f1c74c46.jpg",
+          "Three clients holding wall sits along the brick studio storefront",
+        ],
+        [
+          "f18b5473aa1db8531c988222eb48ae8c.JPG",
+          "Client in a gray shirt holding up both arms beside gym equipment",
+        ],
+        [
+          "7b0483b975ab3df10dfc5dbe6643954b.JPG",
+          "Two people standing beside a hanging punching bag in the studio",
+        ],
+        [
+          "56629d5d22fbfaebf60ecf40003f9c43.JPG",
+          "Client in an orange shirt holding a plank with feet on a blue exercise ball",
+        ],
+        [
+          "d778212b9bfbe55c11bc6f5c818bbcfc.JPG",
+          "Client leaning forward while holding suspension-training straps",
+        ],
+        [
+          "103337d6dca505d12ea05768e1dd6847.JPG",
+          "Seated client holding dumbbells at shoulder height",
+        ],
+        [
+          "c4e4dfd0fdd42f5d524f833d79f634ef.JPG",
+          "Client in a pink shirt seated at a leg-press machine",
+        ],
+        [
+          "c94d8ef728660f015053df1699884584.JPG",
+          "Client in a yellow top holding a tire overhead while squatting",
+        ],
+        [
+          "56968a9b8f119d49d19965761e373e1a.JPG",
+          "Client performing a push-up with hands on a balance trainer",
+        ],
+        [
+          "c7e0245e523db310373b1bdecc3b6193.JPG",
+          "Client in a gray shirt and white shorts holding a cable-machine bar",
+        ],
+        [
+          "4ba532984a53c496bd5fccdbb6e0ccb5.JPG",
+          "Client in a green shirt seated at a leg-extension machine",
+        ],
+        [
+          "58439a0ebaf024f1c3fdfbe6b90a931b.JPG",
+          "Client in a pink top holding a dumbbell overhead in a lunge",
+        ],
+        [
+          "85a841f152b8f076856865c6152c9c53.jpg",
+          "Client seated on a workout bench with a towel over one shoulder",
+        ],
+        [
+          "94cfa888a33ad7daee2aec096d9e31c5.jpg",
+          "Client in an orange BPF shirt holding cable handles with both arms raised",
+        ],
+        [
+          "0a355c19dba3d1a3f5bdd6e51014bf23.JPG",
+          "Client in a black shirt holding a cable attachment in front of the body",
+        ],
+        [
+          "9592171f067c5459a748933321277550.JPG",
+          "Client pushing a large tire upright on the grass beside a sidewalk",
+        ],
+        [
+          "14228aadfc478a64d25a28e3a77cea33.JPG",
+          "Client in a black BPF shirt curling a dumbbell beside the weight rack",
+        ],
+        [
+          "9a9d458c90edea4954eaa01d936504da.JPG",
+          "Client in a purple top holding a bar at a cable machine",
+        ],
+        [
+          "a67c69c9a6009d96ac97f1530bf5c894.JPG",
+          "Client in a red and gray shirt walking on a treadmill",
+        ],
+        [
+          "bb7926f60646cd1e4fff4c14af8096e5.JPG",
+          "Client in a pink shirt extending both legs on a leg-press machine",
+        ],
+        [
+          "4e328ede702d24788fd72daef9dc228a.JPG",
+          "Client lying on a mat holding a dumbbell in each hand above the chest",
+        ],
+        [
+          "81583115e6b60bc0826dd514d3780ddd.JPG",
+          "Client standing at a cable machine with a bar held at waist height",
+        ],
+        [
+          "e1c3a9cecf11f3b1028513921957e413.JPG",
+          "Client lying on a bench beneath a loaded barbell",
+        ],
+        [
+          "51379bca55befac774bd23dbc85c50ea.JPG",
+          "Kneeling client holding cable handles with arms extended to the sides",
+        ],
+        [
+          "5099e098c17620e5adfe6eadac67dd72.JPG",
+          "Client in a gray shirt lifting a large tire on the grass",
+        ],
+        [
+          "5c7f71b7b3b6d961d8ab6897424f9cc4.jpg",
+          "Client leaning forward with both hands gripping suspension-training handles",
+        ],
+        [
+          "51575225507ab4af6a9760ce174c60ee",
+          "Client holding a barbell across the front of the shoulders near a dumbbell rack",
+        ],
+      ],
+    },
+    {
+      title: "The Trainers",
+      files: [
+        [
+          "f0baa32398d84245b1da8b2cfee44f18.jpg",
+          "Two trainers posing together, one holding dumbbells at shoulder height",
+        ],
+        [
+          "53cd4884fafb5e5c054c6dc858468aac.jpg",
+          "Trainer in a teal top holding two dumbbells at shoulder height",
+        ],
+        [
+          "36599f99351c0d0dea1032ade602b87f.jpg",
+          "Trainer in a teal top looking down while curling a dumbbell",
+        ],
+        [
+          "4216c8b85a61f7998d2872e24c834c7e.jpg",
+          "Trainer posing with arms crossed in a yellow Beyond Physical Fitness shirt",
+        ],
+        [
+          "5b5dbd7c53c2ae4a93a2673ae3d23d97.jpg",
+          "Trainer holding out the logo on a yellow Beyond Physical Fitness shirt",
+        ],
+        [
+          "680fa6bb86330cfc44e53c0edc76f18e.jpg",
+          "Two gym photos of a trainer seated by dumbbells and standing with a curl bar",
+        ],
+        [
+          "9d5b1db971b8c25c5c47ad89206585e7.jpg",
+          "Trainer gripping a sledgehammer in front of another trainer beside a large tire",
+        ],
+        [
+          "7b0263aa70da4e915372b181b0a54dcc.jpg",
+          "Two trainers standing on opposite sides of a large upright tire",
+        ],
+        [
+          "1fd0935afb7814576a32932924200ecc.jpg",
+          "Two trainers resting their hands on a large upright tire in the gym",
+        ],
+        [
+          "146a8f6de381354049addeb4d76c9418.jpg",
+          "Trainer posing with a sledgehammer while another sits on a large tire behind",
+        ],
+        [
+          "44e49cd6f8847af7179c558b20bb7d8e.jpg",
+          "Trainer looking down at a sledgehammer with another trainer seated on a tire behind",
+        ],
+        [
+          "e53bd73e824f496b6a936ac628c2d041.JPG",
+          "Black-and-white photo of a trainer stretching a leg beside stadium bleachers",
+        ],
+        [
+          "54f9f6755637deb60a4ce0853f2f02b7.jpg",
+          "Trainer in a navy workout outfit reaching both arms overhead in the gym",
+        ],
+        [
+          "642bc656621428fdd00601ff8cb7f72d.jpg",
+          "Trainer in black and yellow workout clothes holding one fist forward",
+        ],
+        [
+          "8becd02880b7aa92b19e26727b628d96.jpg",
+          "Trainer crouching behind a large tire on the gym floor",
+        ],
+        [
+          "6d9a72e788b0014f17de60bb5ba58c0e.jpg",
+          "Trainer squatting on grass while moving battle ropes beside a brick wall",
+        ],
+      ],
+    },
+  ] satisfies { title: string; files: [string, string][] }[]
+).map(({ title, files }) => ({
   title,
-  images: files.map((file, index) => ({
+  images: files.map(([file, alt]) => ({
     src: img(file, 1200),
-    alt: `${title === "The Results" ? "Client transformation" : title === "The Community" ? "Beyond Physical Fitness community" : "Beyond Physical Fitness trainers"} - photo ${index + 1}`,
+    alt,
   })),
 }));
 

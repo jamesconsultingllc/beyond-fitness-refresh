@@ -179,8 +179,12 @@ Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPIN
 1. **Stock alert email** (Cloudflare, one-time; see [Stock tracking](#stock-tracking-and-alerts)).
 2. **Worker secrets**: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, see
    [Secrets](#secrets) and [Webhook endpoint](#webhook-endpoint).
-3. **Production Worker deploy command** (before anything merges to `main`):
-   `npx wrangler deploy --name beyond-fitness-refresh`.
+3. **Production Worker build settings** (before merging `develop` into `main`):
+   set the production build command to `BPF_DEPLOY_TARGET=production bun run build`
+   and the deploy command to `npx wrangler deploy` without `--name`. The build
+   selects the production Worker and `bpf-content-prod` database together.
+   Keep the default build command for `develop` and branch previews; both use
+   `bpf-content-preview`. The Worker binding is `CONTENT_DB` in every environment.
 
 ## Managing products
 

@@ -1,4 +1,5 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { seedPages } from "@/lib/content-seeds";
 import { createRouter, RouterContextProvider } from "@tanstack/react-router";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -11,13 +12,19 @@ import { Route as AboutRoute } from "@/routes/about";
 afterEach(cleanup);
 
 function renderPage(route: typeof HomeRoute | typeof PricingRoute | typeof AboutRoute) {
-  const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+  const queryClient = new QueryClient();
+  for (const content of Object.values(seedPages)) {
+    queryClient.setQueryData(["published-page", content.slug], { content, version: 1 });
+  }
+  const router = createRouter({ routeTree, context: { queryClient } });
   const Component = route.options.component;
   if (!Component) throw new Error("Page component is missing");
   return render(
-    <RouterContextProvider router={router}>
-      <Component />
-    </RouterContextProvider>,
+    <QueryClientProvider client={queryClient}>
+      <RouterContextProvider router={router}>
+        <Component />
+      </RouterContextProvider>
+    </QueryClientProvider>,
   );
 }
 

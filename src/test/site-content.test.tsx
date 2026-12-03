@@ -7,6 +7,16 @@ import { GalleryStrip } from "@/components/GalleryStrip";
 import { SocialPost } from "@/components/SocialPost";
 import { TestimonialCard } from "@/components/TestimonialCard";
 import { galleryGroups, site, testimonials, writtenTestimonials } from "@/lib/site";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ComponentType } from "react";
+import { seedPages } from "@/lib/content-seeds";
+
+function renderPage(Page: ComponentType, id: keyof typeof seedPages) {
+  const client = new QueryClient();
+  const content = seedPages[id]!;
+  client.setQueryData(["published-page", content.slug], { content, version: 1 });
+  return render(<QueryClientProvider client={client}><Page /></QueryClientProvider>);
+}
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -71,7 +81,7 @@ describe("Migrated site content", () => {
 
   it("does not intercept arrow keys from a testimonial dialog", () => {
     const Page = TestimonialsRoute.options.component!;
-    const { container } = render(<Page />);
+    const { container } = renderPage(Page, "testimonials");
     const trigger = container.querySelector('button[aria-label="Play Kelvin T.\'s testimonial"]')!;
     fireEvent.click(trigger);
     const dialog = screen.getByRole("dialog");
@@ -80,7 +90,7 @@ describe("Migrated site content", () => {
 
   it("plays the About video in an overlay instead of inline", () => {
     const Page = AboutRoute.options.component!;
-    const { container } = render(<Page />);
+    const { container } = renderPage(Page, "about");
     expect(document.querySelector("iframe")).not.toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "Play Why Train With Us - Beyond Physical Fitness" }),
@@ -99,7 +109,7 @@ describe("Migrated site content", () => {
 
   it("renders all client videos and written stories, pairing Yolanda's words with her video", () => {
     const Page = TestimonialsRoute.options.component!;
-    render(<Page />);
+    renderPage(Page, "testimonials");
     const videoCount = playButtons(showTab(VIDEOS)).length;
     const written = showTab(WRITTEN);
     expect(videoCount + playButtons(written).length).toBe(14);
@@ -127,7 +137,7 @@ describe("Migrated site content", () => {
 
   it("opens long written-only stories in an overlay without expanding the card", async () => {
     const Page = TestimonialsRoute.options.component!;
-    render(<Page />);
+    renderPage(Page, "testimonials");
     showTab(WRITTEN);
     const trigger = screen.getByRole("button", { name: "Read Byron B.'s full testimonial" });
     const card = trigger.closest("article")!;
@@ -149,7 +159,7 @@ describe("Migrated site content", () => {
     "opens paired stories in the %s tab in a video-and-quote overlay instead of expanding the card",
     (tab) => {
       const Page = TestimonialsRoute.options.component!;
-      render(<Page />);
+      renderPage(Page, "testimonials");
       const written = showTab(tab);
       fireEvent.click(
         within(written).getByRole("button", { name: "Read Yolanda M.'s full testimonial" }),
@@ -171,7 +181,7 @@ describe("Migrated site content", () => {
 
   it("shows videos first in a grid and switches to written stories with the tabs", () => {
     const Page = TestimonialsRoute.options.component!;
-    render(<Page />);
+    renderPage(Page, "testimonials");
     expect(screen.getByRole("tablist", { name: "Testimonials" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: VIDEOS })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: VIDEOS })).toHaveTextContent("(14)");
@@ -194,7 +204,7 @@ describe("Migrated site content", () => {
 
   it("renders every original gallery photo in its own collection", () => {
     const Page = GalleryRoute.options.component!;
-    render(<Page />);
+    renderPage(Page, "gallery");
     for (const [title, count] of [
       ["The Results", 15],
       ["The Community", 38],

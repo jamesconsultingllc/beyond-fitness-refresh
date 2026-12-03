@@ -15,6 +15,8 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { CartDrawer } from "@/components/CartDrawer";
 import { Toaster } from "@/components/ui/sonner";
 import { CartProvider } from "@/lib/cart";
+import { navigationQueryOptions } from "@/lib/content.functions";
+import { AdminEditLink } from "@/components/AdminEditLink";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -79,6 +81,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  loader: ({ context }) => context.queryClient.ensureQueryData(navigationQueryOptions()),
   head: () => ({
     // Replace these placeholders with the app's name and description when first building the app.
     // Each content route, / included, must still set its own head(). Never add og:image or
@@ -150,6 +153,7 @@ function RootComponent() {
           Skip to main content
         </a>
         <SiteHeader />
+        <AdminEditLink />
         <main id="main" tabIndex={-1}>
           <Outlet />
         </main>

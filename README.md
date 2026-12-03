@@ -81,3 +81,10 @@ the application tests do not certify those resources.
 
 Run the keyboard, validation, gallery and media regression checks with
 `bun run test src/test/accessibility-controls.test.tsx src/test/site-content.test.tsx`.
+
+## Visual content editor
+
+The owner's guide and exact preview/production Cloudflare setup are in
+[`docs/content-editor.md`](docs/content-editor.md). The editor uses the existing
+Cloudflare Access sign-in, D1 `CONTENT_DB`, and private R2 `CONTENT_IMAGES`.
+No production migration or deployment is applied without owner approval.

@@ -1,7 +1,10 @@
-import { Link } from "@tanstack/react-router";
-import { nav, site } from "@/lib/site";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { site } from "@/lib/site";
+import { navigationQueryOptions } from "@/lib/content.functions";
+import { SiteNavLink } from "@/components/SiteNavLink";
 
 export function SiteFooter() {
+  const { data: navigation } = useSuspenseQuery(navigationQueryOptions());
   return (
     <footer className="mt-24 border-t border-border bg-accent">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-3">
@@ -11,11 +14,9 @@ export function SiteFooter() {
         <div>
           <h2 className="eyebrow">Explore</h2>
           <ul className="mt-4 grid grid-cols-2 gap-2">
-            {nav.map((n) => (
-              <li key={n.to}>
-                <Link to={n.to} className="underline-offset-4 hover:underline">
-                  {n.label}
-                </Link>
+            {navigation.map((item) => (
+              <li key={item.slug}>
+                <SiteNavLink item={item} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline" />
               </li>
             ))}
           </ul>

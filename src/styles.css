@@ -63,7 +63,10 @@
 }
 
 @layer base {
-  * { border-color: var(--color-border); }
+  * {
+    border-color: var(--color-border);
+    scrollbar-color: var(--copper) var(--background);
+  }
   html { scroll-behavior: smooth; }
   body {
     background-color: var(--color-background);
@@ -73,6 +76,17 @@
   }
   h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: 0.01em; line-height: 1.05; }
   :focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; border-radius: 4px; }
+  @supports not (scrollbar-color: auto) {
+    ::-webkit-scrollbar-thumb { background-color: var(--copper); border-radius: 9999px; }
+    ::-webkit-scrollbar-track { background-color: var(--background); }
+    @media (forced-colors: active) {
+      ::-webkit-scrollbar-thumb { background-color: CanvasText; }
+      ::-webkit-scrollbar-track { background-color: Canvas; }
+    }
+  }
+  @media (forced-colors: active) {
+    * { scrollbar-color: auto; }
+  }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -87,7 +101,6 @@
 }
 @utility bg-copper-gradient { background: var(--gradient-copper); }
 @utility shadow-copper { box-shadow: var(--shadow-copper); }
-.gallery-strip { scrollbar-color: var(--copper) var(--card); scrollbar-width: auto; }
 @utility eyebrow {
   font-family: var(--font-sans);
   font-size: 0.8rem;
@@ -110,3 +123,8 @@
   transition: background .2s, color .2s;
   &:hover { background: var(--copper); color: var(--primary-foreground); }
 }
+
+.content-spacing-compact > section { padding-top: 2rem; padding-bottom: 2rem; }
+.content-spacing-generous > section { padding-top: 6rem; padding-bottom: 6rem; }
+.content-width-full > section { max-width: none; }
+[data-edit-field], [data-edit-item] img { scroll-margin-top: 2rem; }

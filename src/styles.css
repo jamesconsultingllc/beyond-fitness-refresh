@@ -110,3 +110,8 @@
   transition: background .2s, color .2s;
   &:hover { background: var(--copper); color: var(--primary-foreground); }
 }
+
+.content-spacing-compact > section { padding-top: 2rem; padding-bottom: 2rem; }
+.content-spacing-generous > section { padding-top: 6rem; padding-bottom: 6rem; }
+.content-width-full > section { max-width: none; }
+[data-edit-field], [data-edit-item] img { scroll-margin-top: 2rem; }

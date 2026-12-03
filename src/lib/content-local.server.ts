@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS page_versions (
   PRIMARY KEY (page_id, version)
 );
 CREATE INDEX IF NOT EXISTS page_versions_page_desc ON page_versions(page_id, version DESC);
+CREATE TABLE IF NOT EXISTS content_media (key TEXT PRIMARY KEY, uploaded_at TEXT NOT NULL, uploaded_by TEXT NOT NULL);
 `;
 
 type SqliteStatement = {

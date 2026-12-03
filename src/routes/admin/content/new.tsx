@@ -11,9 +11,9 @@ export const Route = createFileRoute("/admin/content/new")({
 
 function NewPage() {
   const navigate = useNavigate();
-  const [title, setTitle] = useState("Summer Bootcamp");
-  const [address, setAddress] = useState("summer-bootcamp");
-  const [description, setDescription] = useState("Summer Bootcamp with Beyond Physical Fitness.");
+  const [title, setTitle] = useState("");
+  const [address, setAddress] = useState("");
+  const [description, setDescription] = useState("");
   const [navigation, setNavigation] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,7 +37,7 @@ function NewPage() {
     <section className="max-w-2xl" aria-labelledby="new-page-heading">
       <p className="eyebrow">Website content</p><h1 id="new-page-heading" className="mt-2 text-4xl font-bold uppercase">Create a page</h1><p className="mt-3 text-muted-foreground">Start with a page header, then add and arrange sections in the editor. Nothing becomes public until you publish.</p>
       <form onSubmit={(event) => void submit(event)} className="mt-8 space-y-6 rounded-xl border border-border bg-card p-6">
-        <Field label="Page title" htmlFor="page-title"><input id="page-title" required value={title} onChange={(event) => { setTitle(event.target.value); if (address === "summer-bootcamp") setAddress(event.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")); }} className={fieldClass} /></Field>
+        <Field label="Page title" htmlFor="page-title"><input id="page-title" required value={title} onChange={(event) => setTitle(event.target.value)} className={fieldClass} /></Field>
         <Field label="Public address" htmlFor="page-address" hint="The page will be at /pages/your-address. Existing routes are protected from collisions."><div className="flex items-center"><span className="flex h-11 items-center rounded-l-md border border-r-0 border-border px-3 text-muted-foreground">/pages/</span><input id="page-address" required pattern="[a-z0-9]+(-[a-z0-9]+)*" value={address} onChange={(event) => setAddress(event.target.value)} className={`${fieldClass} rounded-l-none`} /></div></Field>
         <Field label="Search description" htmlFor="page-description"><textarea id="page-description" required maxLength={300} value={description} onChange={(event) => setDescription(event.target.value)} className={`${fieldClass} h-auto min-h-24 py-3`} /></Field>
         <label className="flex min-h-12 items-center gap-3"><input type="checkbox" checked={navigation} onChange={(event) => setNavigation(event.target.checked)} className="size-5 accent-copper" /><span>Add this page to navigation when published</span></label>

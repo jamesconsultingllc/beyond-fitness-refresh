@@ -35,6 +35,8 @@ export const createPage = (content: PageContent) =>
 export const verifyPublished = (id: string, version: number) =>
   request<{ confirmed: boolean; publicUrl: string }>("/api/admin/content", { method: "POST", body: JSON.stringify({ action: "verify", id, version }) });
 
+export const fetchContentMedia = () => request<{ sources: string[] }>("/api/admin/content/image?list=1");
+
 export async function uploadContentImage(photo: Blob) {
   const form = new FormData();
   form.append("photo", photo, "photo");

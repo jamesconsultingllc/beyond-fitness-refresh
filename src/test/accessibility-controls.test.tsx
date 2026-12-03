@@ -7,6 +7,7 @@ import { Route as NewProductRoute } from "@/routes/admin/inventory/new";
 import { Route as InventoryRoute } from "@/routes/admin/inventory/index";
 import type { Product } from "@/lib/catalog-core";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
+import { seedPages } from "@/lib/content-seeds";
 
 const mocks = vi.hoisted(() => ({ add: vi.fn(), navigate: vi.fn() }));
 const products: Product[] = [
@@ -115,7 +116,9 @@ async function move(from: HTMLElement, key: string, to: HTMLElement) {
 describe("Accessible selection controls", () => {
   it("navigates shop colors without losing focus and resets only the purchase options", async () => {
     const Page = ShopRoute.options.component!;
-    render(<Page />);
+    const client = new QueryClient();
+    client.setQueryData(["published-page", "/shop"], { content: seedPages["shop"], version: 1 });
+    render(<QueryClientProvider client={client}><Page /></QueryClientProvider>);
     const group = screen.getByRole("radiogroup", { name: "Training Tee color" });
     const red = within(group).getByRole("radio", { name: "Red" });
     const blue = within(group).getByRole("radio", { name: "Blue" });

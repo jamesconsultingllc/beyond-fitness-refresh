@@ -6,20 +6,24 @@ import { defaultPageTheme, themeContrastErrors } from "@/lib/content";
 import { contentImageUrl } from "@/components/content/ContentRenderer";
 import { Field, fieldClass } from "./form";
 import { uploadContentImage } from "@/lib/content-api";
+import { MediaPicker } from "./media-picker";
+import { Button } from "@/components/ui/button";
+import { RichTextField } from "./rich-text-field";
 
-function TextField({ label, value, onChange, hint, required = false, type = "text" }: { label: string; value: string; onChange: (value: string) => void; hint?: string; required?: boolean; type?: string }) {
+export function TextField({ label, value, onChange, hint, required = false, type = "text" }: { label: string; value: string; onChange: (value: string) => void; hint?: string; required?: boolean; type?: string }) {
   const id = useId();
   return <Field label={label} htmlFor={id} hint={hint}><input id={id} type={type} value={value} required={required} onChange={(event) => onChange(event.target.value)} className={fieldClass} /></Field>;
 }
 
-function TextAreaField({ label, value, onChange, hint, rows = 5 }: { label: string; value: string; onChange: (value: string) => void; hint?: string; rows?: number }) {
+export function TextAreaField({ label, value, onChange, hint, rows = 5 }: { label: string; value: string; onChange: (value: string) => void; hint?: string; rows?: number }) {
   const id = useId();
   return <Field label={label} htmlFor={id} hint={hint}><textarea id={id} value={value} rows={rows} onChange={(event) => onChange(event.target.value)} className={`${fieldClass} h-auto min-h-28 py-3`} /></Field>;
 }
 
-function ImageField({ label, image, onChange }: { label: string; image: ImageUse; onChange: (image: ImageUse) => void }) {
+export function ImageField({ label, image, onChange }: { label: string; image: ImageUse; onChange: (image: ImageUse) => void }) {
   const id = useId();
   const [busy, setBusy] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [photoLink, setPhotoLink] = useState(image.src.startsWith("r2:") ? "" : image.src);
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -43,9 +47,10 @@ function ImageField({ label, image, onChange }: { label: string; image: ImageUse
   return (
     <fieldset className="space-y-4 rounded-lg border border-border p-4">
       <legend className="px-2 text-base font-semibold">{label}</legend>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-md border border-border bg-background">
+      <div className="grid min-w-0 gap-4">
+        <div role="slider" aria-label="Photo focal point" aria-valuemin={0} aria-valuemax={100} aria-valuenow={image.focalX} aria-valuetext={`Horizontal ${image.focalX} percent, vertical ${image.focalY} percent`} tabIndex={0} onKeyDown={event => { const deltas: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }; const delta = deltas[event.key]; if (delta) { event.preventDefault(); onChange({ ...image, focalX: Math.min(100, Math.max(0, image.focalX + delta[0])), focalY: Math.min(100, Math.max(0, image.focalY + delta[1])) }); } }} onClick={event => { const box = event.currentTarget.getBoundingClientRect(); onChange({ ...image, focalX: Math.round((event.clientX - box.left) / box.width * 100), focalY: Math.round((event.clientY - box.top) / box.height * 100) }); }} className="relative flex aspect-[4/3] cursor-crosshair items-center justify-center overflow-hidden rounded-md border border-border bg-background">
           <img src={contentImageUrl(image, "draft")} alt={image.alt} className={`size-full ${image.fit === "cover" ? "object-cover" : "object-contain"}`} style={{ objectPosition: `${image.focalX}% ${image.focalY}%` }} />
+          {image.fit === "cover" && <span aria-hidden="true" className="pointer-events-none absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary bg-background/50" style={{ left: `${image.focalX}%`, top: `${image.focalY}%` }} />}
         </div>
         <div className="space-y-3">
           <label htmlFor={`${id}-upload`} className="btn-outline inline-flex cursor-pointer text-sm">
@@ -53,12 +58,14 @@ function ImageField({ label, image, onChange }: { label: string; image: ImageUse
             {busy ? "Uploading" : "Upload photo"}
           </label>
           <input id={`${id}-upload`} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy} onChange={(event) => void upload(event)} />
+          <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => setPickerOpen(true)}>Choose existing photo</Button>
           <p className="text-sm text-muted-foreground">JPG, PNG or WebP, 5 MB maximum. The original upload is preserved privately.</p>
           <div><label htmlFor={`${id}-link`} className="text-sm font-semibold">Photo web address</label><div className="mt-2 flex flex-wrap gap-2"><input id={`${id}-link`} value={photoLink} onChange={(event) => setPhotoLink(event.target.value)} placeholder="https://…" className={`${fieldClass} min-w-48 flex-1`} /><button type="button" className="btn-outline !min-h-11 !px-3 text-sm" disabled={!/^https:\/\/\S+$/.test(photoLink)} onClick={() => onChange({ ...image, src: photoLink })}>Use link</button></div><p className="mt-1 text-sm text-muted-foreground">Use a secure https address, or upload a new photo above.</p></div>
         </div>
       </div>
+      <MediaPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onChoose={src => onChange({ ...image, src })} />
       <TextField label="Photo description (alt text)" value={image.alt} onChange={(alt) => onChange({ ...image, alt })} hint="Describe what someone cannot see. Leave empty only for a decorative photo." />
-      <div role="radiogroup" aria-label={`${label} sizing`} className="grid gap-3 sm:grid-cols-2">
+      <div role="radiogroup" aria-label={`${label} sizing`} className="grid gap-3">
         {(["contain", "cover"] as const).map((fit) => (
           <label key={fit} className="flex min-h-16 cursor-pointer items-start gap-3 rounded-md border border-border p-3 has-checked:border-copper has-checked:bg-accent">
             <input type="radio" name={`${id}-fit`} value={fit} checked={image.fit === fit} onChange={() => onChange({ ...image, fit })} className="mt-1 size-4" />
@@ -88,12 +95,13 @@ function AddRemove({ label, onAdd, onRemove }: { label: string; onAdd: () => voi
 
 export function SectionFields({ section, onChange }: { section: ContentSection; onChange: (section: ContentSection) => void }) {
   switch (section.type) {
+    case "commerce": return <p>Protected: store products and checkout are managed by Stripe.</p>;
     case "header":
       return <div className="space-y-5"><TextField label="Small heading" value={section.eyebrow} onChange={(eyebrow) => onChange({ ...section, eyebrow })} /><TextField label="Page heading" value={section.title} onChange={(title) => onChange({ ...section, title })} required /><TextAreaField label="Introduction" value={section.intro} onChange={(intro) => onChange({ ...section, intro })} /></div>;
     case "text":
-      return <div className="space-y-5"><TextField label="Heading" value={section.heading} onChange={(heading) => onChange({ ...section, heading })} required /><TextAreaField label="Text" value={section.body} onChange={(body) => onChange({ ...section, body })} hint="Leave a blank line between paragraphs." /></div>;
+      return <div className="space-y-5"><TextField label="Heading" value={section.heading} onChange={(heading) => onChange({ ...section, heading })} required /><RichTextField label="Text" plain={section.body} {...(section.richBody ? { value: section.richBody } : {})} onChange={richBody => onChange({ ...section, richBody })} /></div>;
     case "photoText":
-      return <div className="space-y-5"><TextField label="Heading" value={section.heading} onChange={(heading) => onChange({ ...section, heading })} required /><TextAreaField label="Text" value={section.body} onChange={(body) => onChange({ ...section, body })} /><ImageField label="Photo" image={section.image} onChange={(image) => onChange({ ...section, image })} /><TextField label="Button label (optional)" value={section.buttonLabel} onChange={(buttonLabel) => onChange({ ...section, buttonLabel })} /><TextField label="Button destination" value={section.buttonHref} onChange={(buttonHref) => onChange({ ...section, buttonHref })} hint="Use /contact for a site page or a full https address." /><TextField label="Second button label (optional)" value={section.secondaryLabel ?? ""} onChange={(secondaryLabel) => onChange({ ...section, secondaryLabel })} /><TextField label="Second button destination" value={section.secondaryHref ?? ""} onChange={(secondaryHref) => onChange({ ...section, secondaryHref })} /></div>;
+      return <div className="space-y-5"><TextField label="Heading" value={section.heading} onChange={(heading) => onChange({ ...section, heading })} required /><RichTextField label="Text" plain={section.body} {...(section.richBody ? { value: section.richBody } : {})} onChange={richBody => onChange({ ...section, richBody })} /><ImageField label="Photo" image={section.image} onChange={(image) => onChange({ ...section, image })} /><TextField label="Button label (optional)" value={section.buttonLabel} onChange={(buttonLabel) => onChange({ ...section, buttonLabel })} /><TextField label="Button destination" value={section.buttonHref} onChange={(buttonHref) => onChange({ ...section, buttonHref })} hint="Use /contact for a site page or a full https address." /><TextField label="Second button label (optional)" value={section.secondaryLabel ?? ""} onChange={(secondaryLabel) => onChange({ ...section, secondaryLabel })} /><TextField label="Second button destination" value={section.secondaryHref ?? ""} onChange={(secondaryHref) => onChange({ ...section, secondaryHref })} /></div>;
     case "trainers":
       return <div className="space-y-5"><TextField label="Section heading" value={section.heading} onChange={(heading) => onChange({ ...section, heading })} required />{section.trainers.map((trainer, index) => <details key={index} className="rounded-lg border border-border p-4" open={section.trainers.length === 1}><summary className="min-h-11 cursor-pointer font-semibold">{trainer.name || `Trainer ${index + 1}`}</summary><div className="space-y-5 pt-4"><TextField label="Trainer name" value={trainer.name} onChange={(name) => onChange({ ...section, trainers: section.trainers.map((item, i) => i === index ? { ...item, name } : item) })} required /><TextField label="Trainer role" value={trainer.role} onChange={(role) => onChange({ ...section, trainers: section.trainers.map((item, i) => i === index ? { ...item, role } : item) })} /><TextAreaField label="Trainer bio" value={trainer.bio} onChange={(bio) => onChange({ ...section, trainers: section.trainers.map((item, i) => i === index ? { ...item, bio } : item) })} rows={9} /><ImageField label="Trainer photo" image={trainer.image} onChange={(image) => onChange({ ...section, trainers: section.trainers.map((item, i) => i === index ? { ...item, image } : item) })} /></div></details>)}<AddRemove label="trainer" onAdd={() => onChange({ ...section, trainers: [...section.trainers, { name: "New trainer", role: "", bio: "", image: { ...defaultImage } }] })} onRemove={section.trainers.length ? () => onChange({ ...section, trainers: section.trainers.slice(0, -1) }) : undefined} /></div>;
     case "testimonials":

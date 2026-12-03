@@ -2,7 +2,10 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useId, useState, type ReactNode } from "react";
 import { ExternalLink, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
-import { PageHero } from "@/components/PageHero";
+import { ContentRenderer } from "@/components/content/ContentRenderer";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { pageQueryOptions } from "@/lib/content.functions";
+import { loadPage, contentHeadForLoader } from "@/lib/page-route";
 import { ProductImage } from "@/components/ProductImage";
 import { QuantityStepper } from "@/components/QuantityStepper";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -15,37 +18,22 @@ import { site } from "@/lib/site";
 
 export const Route = createFileRoute("/shop")({
   // Server-render with the catalog; a Stripe failure shows the error state below, not a crash.
-  loader: ({ context }) => context.queryClient.prefetchQuery(catalogQuery),
-  head: () => ({
-    meta: [
-      { title: "Shop | Beyond Physical Fitness" },
-      { name: "description", content: "Shop Beyond Physical Fitness gear and nutrition products." },
-      { property: "og:title", content: "Shop | Beyond Physical Fitness" },
-      {
-        property: "og:description",
-        content: "Shop Beyond Physical Fitness gear and nutrition products.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  loader: async ({ context }) => { await context.queryClient.prefetchQuery(catalogQuery); return loadPage(context.queryClient, "/shop"); },
+  head: ({ loaderData }) => contentHeadForLoader(loaderData),
   component: Shop,
 });
 
 function Shop() {
+  const { data } = useSuspenseQuery(pageQueryOptions("/shop"));
+  if (!data) return null;
   return (
     <>
-      <PageHero
-        eyebrow="Shop"
-        title="The BPF store"
-        intro="Gear and essentials to fuel your training."
-      />
-      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6" aria-labelledby="products-heading">
+      <ContentRenderer content={data.content} commerce={<section className="mx-auto max-w-7xl px-4 py-20 sm:px-6" aria-labelledby="products-heading">
         <h2 id="products-heading" className="sr-only">
           Products
         </h2>
         <Products />
-      </section>
+      </section>} />
       <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6" aria-labelledby="nutrition-heading">
         <div className="flex flex-col items-start justify-between gap-6 rounded-xl border border-border bg-accent p-8 md:flex-row md:items-center">
           <div>

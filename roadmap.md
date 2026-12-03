@@ -1,4 +1,8 @@
 # Roadmap
+- [x] Upgrade existing editorial pages with precise trainer/photo selection, section and item composition, formatted copy, real device previews, autosave, undo/redo, and conflict review
+- [x] Demonstrate About photo/crop/testimonial benchmark, draft reload, undo, failed save, two-tab conflict, public phone/desktop matching, four-publish retention, restore, and visibility Recheck in dev preview
+- [ ] Verify signed-in and signed-out editor isolation on the real Cloudflare preview — waiting on Cloudflare Access, D1 migrations, and R2 setup
+- [ ] Verify real checkout after editor changes — waiting on a configured Stripe catalog and checkout credentials
 - [x] Modernized site (home, about, testimonials, gallery, contact, shop)
 - [x] Native storefront and cart; Ecwid is no longer used
 - [x] Sync home content, scriptures, About video/X post, all testimonials, grouped galleries, and identify chat

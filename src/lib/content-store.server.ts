@@ -2,6 +2,7 @@ import { readBinding } from "./stripe.server";
 import { isLocalContentTestMode, localContentDatabase } from "./content-local.server";
 import { seedForPage, seedForPath, seedPages } from "./content-seeds";
 import { validatePageContent, type EditorPayload, type PageContent, type PageSummary, type PageVersion } from "./content";
+import { protectedReason } from "./content-editing";
 
 export type D1Result = { meta: { changes: number } };
 export type D1Statement = {
@@ -86,7 +87,7 @@ export async function getEditorPage(id: string, user: string): Promise<EditorPay
     publishedBy: version.published_by,
     live: version.version === row.live_version,
   }));
-  return { page: summary(row), content, draftContent, versions, user };
+  return { page: summary(row), content, draftContent, liveContent, versions, user };
 }
 
 export async function getVersionContent(id: string, version: number, existing: boolean) {
@@ -114,6 +115,13 @@ export async function saveContentDraft(id: string, input: unknown, expectedRevis
   const existingRow = await pageRow(id);
   if (!existingRow) return null;
   const content = validatePageContent(input, Boolean(existingRow.existing));
+  const previous = await getEditorPage(id, "admin");
+  for (const section of previous?.liveContent?.sections ?? []) {
+    if (protectedReason(section) && !content.sections.some(s => s.id === section.id && s.type === section.type)) {
+      throw new Error(`Protected section cannot be removed: ${protectedReason(section)}`);
+    }
+  }
+  if (content.sections.filter(s => s.type === "contact").length > 1) throw new Error("The contact form cannot be duplicated.");
   if (content.slug !== existingRow.slug) throw new Error("A page's public address cannot change after it is created.");
   const now = new Date().toISOString();
   const result = await requireDatabase().prepare(

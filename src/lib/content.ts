@@ -18,16 +18,17 @@ export const RESERVED_PAGE_PATHS = [
   "/checkout",
 ] as const;
 
-const safeHref = z
+export const safeHref = z
   .string()
   .trim()
   .max(2000)
   .refine(
     (value) =>
+      !/[\u0000-\u0020\\]/.test(value) && (
       /^\/(?!\/)/.test(value) ||
       /^https:\/\//.test(value) ||
       /^mailto:/.test(value) ||
-      /^tel:/.test(value),
+      /^tel:/.test(value)),
     "Use a page address beginning with /, or an https, mailto, or tel link.",
   );
 
@@ -48,6 +49,19 @@ export const imageUseSchema = z.object({
 });
 export type ImageUse = z.infer<typeof imageUseSchema>;
 
+export const richTextSchema = z.array(z.object({
+  type: z.enum(["paragraph", "subheading", "bullet", "numbered"]),
+  children: z.array(z.object({
+    text: z.string().max(16000), bold: z.boolean().optional(), italic: z.boolean().optional(), href: safeHref.optional(),
+  })).max(500),
+})).max(100);
+export type RichText = z.infer<typeof richTextSchema>;
+export const layoutSchema = z.object({
+  imageSide: z.enum(["left", "right"]).optional(),
+  width: z.enum(["contained", "full"]).optional(),
+  spacing: z.enum(["compact", "default", "generous"]).optional(),
+});
+
 const headerSection = z.object({
   id: z.string(),
   type: z.literal("header"),
@@ -60,12 +74,14 @@ const textSection = z.object({
   type: z.literal("text"),
   heading: z.string().min(1).max(160),
   body: z.string().max(12000),
+  richBody: richTextSchema.optional(),
 });
 const photoTextSection = z.object({
   id: z.string(),
   type: z.literal("photoText"),
   heading: z.string().min(1).max(160),
   body: z.string().max(12000),
+  richBody: richTextSchema.optional(),
   image: imageUseSchema,
   buttonLabel: z.string().max(100),
   buttonHref: z.union([safeHref, z.literal("")]),
@@ -82,6 +98,7 @@ const trainersSection = z.object({
         name: z.string().min(1).max(160),
         role: z.string().max(200),
         bio: z.string().max(16000),
+        richBio: richTextSchema.optional(),
         image: imageUseSchema,
       }),
     )
@@ -215,6 +232,7 @@ const contactSection = z.object({
   email: z.string().email().max(200),
   hours: z.string().max(500),
 });
+const commerceSection = z.object({ id: z.string(), type: z.literal("commerce") });
 
 export const sectionSchema = z.discriminatedUnion("type", [
   headerSection,
@@ -232,7 +250,8 @@ export const sectionSchema = z.discriminatedUnion("type", [
   documentsSection,
   pricingSection,
   contactSection,
-]);
+  commerceSection,
+]).and(z.object({ layout: layoutSchema.optional() }));
 export type ContentSection = z.infer<typeof sectionSchema>;
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a six-digit color, such as #E4A885.");
@@ -338,6 +357,7 @@ export type EditorPayload = {
   draftContent: PageContent | null;
   versions: PageVersion[];
   user: string;
+  liveContent?: PageContent | null;
 };
 
 export const sectionLabels: Record<ContentSection["type"], string> = {
@@ -356,6 +376,7 @@ export const sectionLabels: Record<ContentSection["type"], string> = {
   documents: "Documents",
   pricing: "Pricing",
   contact: "Contact form and details",
+  commerce: "Store products and checkout",
 };
 
 export function validatePageContent(content: unknown, existing = false) {
@@ -373,12 +394,15 @@ export function validatePageContent(content: unknown, existing = false) {
     if (!leaf || RESERVED_PAGE_PATHS.some((path) => path === parsed.slug)) {
       throw new Error("That page address is already reserved.");
     }
-    const headers = parsed.sections.filter((section) => section.type === "header" || section.type === "homeHero");
-    if (headers.length !== 1 || parsed.sections[0]?.type !== "header") {
-      throw new Error("A new page needs one page header, kept at the top.");
-    }
+  }
+  const headers = parsed.sections.filter((section) => section.type === "header" || section.type === "homeHero");
+  if (headers.length !== 1 || !["header", "homeHero"].includes(parsed.sections[0]?.type ?? "")) {
+    throw new Error("Keep one page heading at the top so visitors can identify the page.");
   }
   const ids = parsed.sections.map((section) => section.id);
+  const commerce = parsed.sections.filter(section => section.type === "commerce");
+  if (parsed.slug === "/shop" && (commerce.length !== 1 || parsed.sections[1]?.type !== "commerce")) throw new Error("The protected store stays immediately below the page heading.");
+  if (parsed.slug !== "/shop" && commerce.length) throw new Error("Store products are only available on Shop.");
   if (new Set(ids).size !== ids.length) throw new Error("Section IDs must be unique.");
   return parsed;
 }

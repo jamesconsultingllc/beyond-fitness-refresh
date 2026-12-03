@@ -16,6 +16,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { RichBody } from "./RichBody";
+import type { EditorSelection } from "@/lib/content-editing";
 
 export type ImageMode = "live" | "draft";
 
@@ -43,6 +45,7 @@ function ContentImage({
       className={`${image.fit === "cover" ? "object-cover" : "object-contain"} ${className}`}
       style={{ objectPosition: `${image.focalX}% ${image.focalY}%` }}
       loading="lazy"
+      data-edit-field="image"
     />
   );
 }
@@ -51,15 +54,17 @@ function ManagedLink({
   href,
   children,
   className,
+  editField = "button",
 }: {
   href: string;
   children: ReactNode;
   className: string;
+  editField?: string;
 }) {
   const external = /^https:\/\//.test(href);
   if (href.startsWith("/pages/")) {
     return (
-      <Link to="/pages/$slug" params={{ slug: href.slice("/pages/".length) }} className={className}>
+      <Link to="/pages/$slug" params={{ slug: href.slice("/pages/".length) }} className={className} data-edit-field={editField}>
         {children}
       </Link>
     );
@@ -67,6 +72,7 @@ function ManagedLink({
   return (
     <a
       href={href}
+      data-edit-field={editField}
       className={className}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
     >
@@ -200,22 +206,23 @@ function ContactSection({ section }: { section: Extract<ContentSection, { type: 
 
 function SectionBody({ section, mode }: { section: ContentSection; mode: ImageMode }) {
   switch (section.type) {
+    case "commerce": return null;
     case "header":
       return <PageHero eyebrow={section.eyebrow} title={section.title} {...(section.intro ? { intro: section.intro } : {})} />;
     case "text":
       return (
         <section className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
           <h2 className="text-4xl font-bold uppercase">{section.heading}</h2>
-          <TextBody body={section.body} />
+          <div data-edit-field="body"><RichBody plain={section.body} {...(section.richBody ? { value: section.richBody } : {})} /></div>
         </section>
       );
     case "photoText":
       return (
         <section className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2">
           <ContentImage image={section.image} mode={mode} className="aspect-[4/3] size-full rounded-xl bg-card" />
-          <div>
+          <div className={section.layout?.imageSide === "right" ? "lg:order-first" : undefined}>
             <h2 className="text-4xl font-bold uppercase md:text-5xl">{section.heading}</h2>
-            <TextBody body={section.body} />
+            <div data-edit-field="body"><RichBody plain={section.body} {...(section.richBody ? { value: section.richBody } : {})} /></div>
             <div className="mt-6 flex flex-wrap gap-3">
               {section.buttonLabel && section.buttonHref && (
                 <ManagedLink href={section.buttonHref} className="btn-outline">
@@ -223,7 +230,7 @@ function SectionBody({ section, mode }: { section: ContentSection; mode: ImageMo
                 </ManagedLink>
               )}
               {section.secondaryLabel && section.secondaryHref && (
-                <ManagedLink href={section.secondaryHref} className="btn-copper">
+                <ManagedLink href={section.secondaryHref} className="btn-copper" editField="secondaryButton">
                   {section.secondaryLabel}
                 </ManagedLink>
               )}
@@ -236,13 +243,13 @@ function SectionBody({ section, mode }: { section: ContentSection; mode: ImageMo
         <section aria-labelledby={`${section.id}-heading`} className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
           <h2 id={`${section.id}-heading`} className="text-4xl font-bold uppercase md:text-5xl">{section.heading}</h2>
           <div className="mt-10 grid items-start gap-8 md:grid-cols-2">
-            {section.trainers.map((trainer) => (
-              <article key={trainer.name} className="overflow-hidden rounded-xl border border-border bg-card">
+            {section.trainers.map((trainer, index) => (
+              <article key={index} data-edit-item={index} className="overflow-hidden rounded-xl border border-border bg-card">
                 <ContentImage image={trainer.image} mode={mode} className="aspect-[4/3] w-full bg-background" />
                 <div className="p-6">
-                  <h3 className="text-3xl font-bold uppercase">{trainer.name}</h3>
-                  <p className="eyebrow mt-1">{trainer.role}</p>
-                  <TextBody body={trainer.bio} />
+                  <h3 data-edit-field="name" className="text-3xl font-bold uppercase">{trainer.name}</h3>
+                  <p data-edit-field="role" className="eyebrow mt-1">{trainer.role}</p>
+                  <div data-edit-field="bio"><RichBody plain={trainer.bio} {...(trainer.richBio ? { value: trainer.richBio } : {})} /></div>
                 </div>
               </article>
             ))}
@@ -255,7 +262,7 @@ function SectionBody({ section, mode }: { section: ContentSection; mode: ImageMo
       return (
         <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
           <h2 className="mb-8 text-4xl font-bold uppercase">{section.heading}</h2>
-          <Tabs defaultValue="videos">
+          <Tabs defaultValue={videos.length ? "videos" : "written"}>
             <TabsList aria-label="Testimonials" className="mb-8 flex h-auto w-full sm:inline-flex sm:w-auto">
               <TabsTrigger value="videos" className="min-h-11 flex-1 px-6 text-base sm:flex-none">Videos <span className="ml-2 text-muted-foreground">({videos.length})</span></TabsTrigger>
               <TabsTrigger value="written" className="min-h-11 flex-1 px-6 text-base sm:flex-none">Written <span className="ml-2 text-muted-foreground">({written.length})</span></TabsTrigger>
@@ -268,7 +275,7 @@ function SectionBody({ section, mode }: { section: ContentSection; mode: ImageMo
                 <h2 className="sr-only">{value === "videos" ? "Client videos" : "Written testimonials"}</h2>
                 <ul className="grid items-start gap-8 md:grid-cols-2 lg:grid-cols-3">
                   {stories.map((story) => (
-                    <li key={story.name}>
+                    <li key={story.name} data-edit-item={section.stories.indexOf(story)}>
                       <TestimonialCard testimonial={{ name: story.name, kind: story.kind, ...(story.quote ? { quote: story.quote } : {}), ...(story.videoId ? (value === "videos" ? { id: story.videoId } : { relatedVideoId: story.videoId }) : {}) }} />
                     </li>
                   ))}
@@ -282,8 +289,8 @@ function SectionBody({ section, mode }: { section: ContentSection; mode: ImageMo
     case "gallery":
       return (
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-          {section.groups.map((group) => (
-            <GalleryStrip key={group.title} title={group.title} images={group.images.map((photo) => ({ src: contentImageUrl(photo, mode), alt: photo.alt, fit: photo.fit, focalX: photo.focalX, focalY: photo.focalY }))} />
+          {section.groups.map((group, index) => (
+            <div key={index} data-edit-group={index}><GalleryStrip title={group.title} images={group.images.map((photo) => ({ src: contentImageUrl(photo, mode), alt: photo.alt, fit: photo.fit, focalX: photo.focalX, focalY: photo.focalY }))} /></div>
           ))}
         </div>
       );
@@ -322,8 +329,8 @@ function SectionBody({ section, mode }: { section: ContentSection; mode: ImageMo
               <h1 className="mt-4 text-5xl font-bold uppercase md:text-7xl">{section.title} <span className="text-copper-gradient">{section.accent}</span></h1>
               <p className="mt-6 max-w-xl text-lg text-muted-foreground">{section.body}</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <ManagedLink href={section.primaryHref} className="btn-copper">{section.primaryLabel}</ManagedLink>
-                <ManagedLink href={section.secondaryHref} className="btn-outline">{section.secondaryLabel}</ManagedLink>
+                <ManagedLink href={section.primaryHref} className="btn-copper" editField="primaryButton">{section.primaryLabel}</ManagedLink>
+                <ManagedLink href={section.secondaryHref} className="btn-outline" editField="secondaryButton">{section.secondaryLabel}</ManagedLink>
               </div>
             </div>
             <ContentImage image={section.image} mode={mode} className="mx-auto aspect-square w-full max-w-lg rounded-full shadow-copper" />
@@ -389,11 +396,17 @@ export function ContentRenderer({
   mode = "live",
   selectedSectionId,
   onSelectSection,
+  selection,
+  onSelectTarget,
+  commerce,
 }: {
   content: PageContent;
   mode?: ImageMode;
   selectedSectionId?: string;
   onSelectSection?: (id: string) => void;
+  selection?: EditorSelection;
+  onSelectTarget?: (target: EditorSelection) => void;
+  commerce?: ReactNode;
 }) {
   const theme = content.theme;
   const fontUrl = googleFontsUrl(theme);
@@ -429,11 +442,30 @@ export function ContentRenderer({
   return (
     <div style={themeStyle} className={theme ? "bg-background text-foreground" : undefined} data-default-theme={!theme ? "true" : undefined}>
       {content.sections.map((section) => {
-        const body = <SectionBody section={section} mode={mode} />;
-        if (!onSelectSection) return <div key={section.id}>{body}</div>;
-        const selected = selectedSectionId === section.id;
+        const body = section.type === "commerce" ? commerce ?? <section className="mx-auto max-w-7xl px-4 py-20"><h2 className="text-3xl font-bold uppercase">Store products and checkout</h2><p className="mt-4 text-muted-foreground">Protected: Stripe manages products, stock, cart and checkout. Open the public Shop to test purchasing.</p></section> : <SectionBody section={section} mode={mode} />;
+        const layoutClass = `${section.layout?.spacing === "compact" ? "content-spacing-compact" : section.layout?.spacing === "generous" ? "content-spacing-generous" : ""} ${section.layout?.width === "full" ? "content-width-full" : ""}`;
+        if (!onSelectSection && !onSelectTarget) return <div key={section.id} data-content-section={section.id} className={layoutClass}>{body}</div>;
+        const selected = (selection?.sectionId ?? selectedSectionId) === section.id;
         return (
-          <div key={section.id} className={`relative ${selected ? "outline outline-4 outline-copper" : ""}`}>
+          <div key={section.id} data-content-section={section.id} className={`relative ${layoutClass} ${selected ? "outline outline-4 outline-copper -outline-offset-4" : ""}`} onClickCapture={event => {
+            if (!onSelectTarget) return;
+            const target = event.target as HTMLElement;
+            event.preventDefault(); event.stopPropagation();
+            const itemElement = target.closest<HTMLElement>("[data-edit-item]");
+            const groupElement = target.closest<HTMLElement>("[data-edit-group]");
+            const fieldElement = target.closest<HTMLElement>("[data-edit-field]");
+            let field = fieldElement?.dataset["editField"] ?? (target.closest("h1,h2,h3,h4,h5,h6") ? "heading" : undefined);
+            if (section.type === "header" && field === "heading") field = "title";
+            if (section.type === "homeHero" && field === "heading") field = "title";
+            const item = itemElement ? Number(itemElement.dataset["editItem"]) : undefined;
+            const group = groupElement ? Number(groupElement.dataset["editGroup"]) : undefined;
+            if (section.type === "gallery" && group !== undefined) {
+              const img = target.tagName === "IMG" ? target as HTMLImageElement : target.closest("button")?.querySelector("img");
+              const photo = section.groups[group]?.images.findIndex(p => img?.getAttribute("src") === contentImageUrl(p, mode));
+              if (photo !== undefined && photo >= 0) { onSelectTarget({ sectionId: section.id, group, item: photo, field: "image" }); return; }
+            }
+            onSelectTarget({ sectionId: section.id, ...(field ? { field } : {}), ...(item !== undefined ? { item } : {}), ...(group !== undefined ? { group } : {}) });
+          }}>
             {body}
             <Button
               type="button"
@@ -442,7 +474,7 @@ export function ContentRenderer({
               className="absolute right-3 top-3 z-20 shadow-lg"
               aria-pressed={selected}
               aria-label={`Edit ${sectionLabels[section.type]} section`}
-              onClick={() => onSelectSection(section.id)}
+              onClick={() => { onSelectSection?.(section.id); onSelectTarget?.({ sectionId: section.id }); }}
             >
               Edit {sectionLabels[section.type]}
             </Button>

@@ -39,9 +39,29 @@ export async function handleAdminContentImage(request: Request, deps: { auth?: t
   const images = bucket();
   if (!images) return missingBucket();
   if (request.method === "GET") {
+    if (new URL(request.url).searchParams.get("list") === "1") {
+      const db = contentDatabase();
+      if (!db) return json({ error: "Content storage is unavailable." }, 503);
+      const rows = await db.prepare("SELECT key FROM content_media ORDER BY uploaded_at DESC").all<{ key: string }>();
+      const references = await db.prepare("SELECT draft_json AS content_json FROM pages WHERE draft_json IS NOT NULL UNION ALL SELECT content_json FROM page_versions").all<{ content_json: string }>();
+      const sources = new Set(rows.results.map(row => `r2:${row.key}`));
+      for (const row of references.results) {
+        const walk = (value: unknown) => {
+          if (!value || typeof value !== "object") return;
+          if (Array.isArray(value)) { value.forEach(walk); return; }
+          const object = value as Record<string, unknown>;
+          if (typeof object["src"] === "string" && typeof object["alt"] === "string") sources.add(object["src"]);
+          Object.values(object).forEach(walk);
+        };
+        walk(JSON.parse(row.content_json));
+      }
+      return json({ sources: [...sources] });
+    }
     const key = new URL(request.url).searchParams.get("key") ?? "";
     if (!keyPattern.test(key)) return json({ error: "Photo not found." }, 404);
-    if (!(await imageReferenced(key, true))) return json({ error: "Photo not found." }, 404);
+    const db = contentDatabase();
+    const uploaded = db ? await db.prepare("SELECT key FROM content_media WHERE key = ?").bind(key).first<{ key: string }>() : null;
+    if (!uploaded && !(await imageReferenced(key, true))) return json({ error: "Photo not found." }, 404);
     const object = await images.get(key);
     if (!object) return json({ error: "Photo not found." }, 404);
     const extension = key.split(".").pop() as keyof typeof contentTypes;
@@ -71,6 +91,7 @@ export async function handleAdminContentImage(request: Request, deps: { auth?: t
   const extension = type === "image/jpeg" ? "jpg" : type === "image/png" ? "png" : "webp";
   const key = `${crypto.randomUUID()}.${extension}`;
   await images.put(key, bytes, { httpMetadata: { contentType: type } });
+  await contentDatabase()?.prepare("INSERT INTO content_media (key, uploaded_at, uploaded_by) VALUES (?, ?, ?)").bind(key, new Date().toISOString(), user.email).run();
   console.log(JSON.stringify({ msg: "content image upload", by: user.email, key, bytes: bytes.length }));
   return json({ src: `r2:${key}` }, 201);
 }
@@ -88,7 +109,7 @@ export async function handlePublicContentImage(request: Request) {
   return new Response(await object.arrayBuffer(), {
     headers: {
       "content-type": object.httpMetadata?.contentType ?? contentTypes[extension],
-      "cache-control": "public, max-age=31536000, immutable",
+      "cache-control": "no-store",
       "x-content-type-options": "nosniff",
     },
   });

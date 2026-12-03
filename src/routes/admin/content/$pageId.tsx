@@ -1,16 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Eye, History, Monitor, Plus, Save, Smartphone, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Copy, Eye, History, Monitor, PanelLeft, PanelRight, Plus, Redo2, Save, Smartphone, Tablet, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
-import { ContentRenderer } from "@/components/content/ContentRenderer";
-import { PageSettings, SectionFields } from "@/components/admin/content-fields";
+import { PageSettings } from "@/components/admin/content-fields";
+import { ContentInspector } from "@/components/admin/content-inspector";
+import { ContentViewport, type PreviewSize } from "@/components/admin/content-viewport";
+import { SectionLibrary } from "@/components/admin/section-library";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { newSection, sectionLabels, themeContrastErrors, type ContentSection, type EditorPayload, type PageContent } from "@/lib/content";
+import { sectionLabels, themeContrastErrors, type ContentSection, type EditorPayload, type PageContent } from "@/lib/content";
+import { changeSummary, duplicateSection, movePageSection, protectedReason, recordEdit, redoEdit, reviewConflict, sameContent, undoEdit, type EditHistory, type EditorSelection } from "@/lib/content-editing";
 import { fetchEditorPage, fetchVersion, publishDraft, restoreVersion, saveDraft, verifyPublished } from "@/lib/content-api";
+import { AdminApiError } from "@/lib/admin-api";
 import { indexableHosts } from "@/lib/site";
-
-type NewSectionType = "header" | "text" | "photoText" | "trainers" | "testimonials" | "gallery" | "cta";
 
 export const Route = createFileRoute("/admin/content/$pageId")({
   validateSearch: (search: Record<string, unknown>): { history?: boolean } => (search["history"] === true || search["history"] === "true") ? { history: true } : {},
@@ -22,180 +24,156 @@ function PageEditor() {
   const { pageId } = Route.useParams();
   const search = Route.useSearch();
   const [payload, setPayload] = useState<EditorPayload | null>(null);
-  const [content, setContent] = useState<PageContent | null>(null);
-  const [selected, setSelected] = useState("settings");
+  const [history, setHistory] = useState<EditHistory | null>(null);
+  const historyRef = useRef<EditHistory | null>(null);
+  const saved = useRef<PageContent | null>(null);
+  const saving = useRef(false);
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState("Loading page…");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [viewport, setViewport] = useState<"desktop" | "phone">("desktop");
-  const [mobileView, setMobileView] = useState<"preview" | "sections" | "fields">("fields");
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [viewport, setViewport] = useState<PreviewSize>("desktop");
+  const [mobileView, setMobileView] = useState<"canvas" | "outline" | "inspector">("canvas");
+  const [outlineOpen, setOutlineOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(Boolean(search["history"]));
   const [historyContent, setHistoryContent] = useState<PageContent | null>(null);
-  const [historyVersion, setHistoryVersion] = useState<number | null>(null);
+  const [addPosition, setAddPosition] = useState<number | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [conflict, setConflict] = useState<EditorPayload | null>(null);
+  const [choices, setChoices] = useState<Record<string, "mine" | "latest">>({});
   const [publicUrl, setPublicUrl] = useState("");
   const [publishedVersion, setPublishedVersion] = useState<number | null>(null);
+  const content = history?.present.content;
+  const selection = history?.present.selection ?? { sectionId: "settings" };
+  const selectedSection = content?.sections.find(s => s.id === selection.sectionId);
 
-  const applyPayload = useCallback((next: EditorPayload) => {
-    setPayload(next);
-    setContent(next.content);
-    setDirty(false);
-    setStatus(next.page.hasDraft ? "Draft saved" : next.page.liveVersion ? "Live" : "Draft saved");
-    setError("");
+  const installHistory = useCallback((next: EditHistory) => {
+    historyRef.current = next; setHistory(next);
+    setDirty(!sameContent(saved.current, next.present.content));
   }, []);
+  const applyPayload = useCallback((next: EditorPayload) => {
+    saved.current = next.content; setPayload(next);
+    installHistory({ past: [], present: { content: next.content, selection: { sectionId: "settings" } }, future: [] });
+    setError(""); setSaveFailed(false);
+    setStatus(next.page.hasDraft ? "Saved · private draft" : `Published version ${next.page.liveVersion} · visibility not yet checked`);
+  }, [installHistory]);
   const load = useCallback(async () => {
-    try {
-      applyPayload(await fetchEditorPage(pageId));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The page could not be loaded.");
-    }
+    try { applyPayload(await fetchEditorPage(pageId)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "The page could not be loaded."); }
   }, [applyPayload, pageId]);
   useEffect(() => { void load(); }, [load]);
-
   useEffect(() => {
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (!dirty) return;
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    const links = (event: MouseEvent) => {
-      if (!dirty || event.defaultPrevented || event.button !== 0) return;
-      const anchor = (event.target as HTMLElement).closest("a");
-      if (anchor && !window.confirm("You have unsaved changes. Leave without saving them?")) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    };
+    const beforeUnload = (event: BeforeUnloadEvent) => { if (dirty || saving.current) { event.preventDefault(); event.returnValue = ""; } };
     window.addEventListener("beforeunload", beforeUnload);
-    document.addEventListener("click", links, true);
-    return () => {
-      window.removeEventListener("beforeunload", beforeUnload);
-      document.removeEventListener("click", links, true);
-    };
+    return () => window.removeEventListener("beforeunload", beforeUnload);
   }, [dirty]);
 
-  function update(next: PageContent) {
-    setContent(next);
-    setDirty(true);
-    setStatus("Unsaved changes");
-    setPublishedVersion(null);
+  function select(next: EditorSelection) {
+    const current = historyRef.current;
+    if (current) installHistory({ ...current, present: { ...current.present, selection: next } });
+    setInspectorOpen(true); setMobileView("inspector");
   }
-  function updateSection(next: ContentSection) {
-    if (!content) return;
-    update({ ...content, sections: content.sections.map((section) => section.id === next.id ? next : section) });
+  function update(next: PageContent, nextSelection = historyRef.current?.present.selection ?? selection) {
+    const current = historyRef.current; if (!current) return;
+    installHistory(recordEdit(current, { content: next, selection: nextSelection }));
+    setStatus("Unsaved changes"); setSaveFailed(false); setError("");
   }
+  function updateSection(next: ContentSection, nextSelection?: EditorSelection) {
+    const current = historyRef.current?.present.content; if (!current) return;
+    update({ ...current, sections: current.sections.map(s => s.id === next.id ? next : s) }, nextSelection ?? selection);
+  }
+  function undo() { const current = historyRef.current; if (current) { const next = undoEdit(current); installHistory(next); setStatus(sameContent(saved.current, next.present.content) ? "Saved · private draft" : "Undo applied · saving draft"); setSaveFailed(false); } }
+  function redo() { const current = historyRef.current; if (current) { const next = redoEdit(current); installHistory(next); setStatus(sameContent(saved.current, next.present.content) ? "Saved · private draft" : "Redo applied · saving draft"); setSaveFailed(false); } }
+
   async function save() {
-    if (!payload || !content) return;
-    setBusy(true);
-    setStatus("Saving draft…");
+    const snapshot = historyRef.current?.present.content;
+    if (!payload || !snapshot || saving.current || conflict) return;
+    saving.current = true; setBusy(true); setStatus("Saving…"); setError("");
     try {
-      applyPayload(await saveDraft(pageId, content, payload.page.draftRevision));
-      setStatus("Draft saved");
-      toast.success("Draft saved. The public page has not changed.");
+      const next = await saveDraft(pageId, snapshot, payload.page.draftRevision);
+      saved.current = next.content; setPayload(next);
+      const changedMeanwhile = !sameContent(historyRef.current?.present.content, snapshot);
+      setDirty(changedMeanwhile); setSaveFailed(false);
+      setStatus(changedMeanwhile ? "Unsaved changes" : "Saved · private draft");
     } catch (cause) {
-      setStatus("Unsaved changes");
+      setSaveFailed(true); setStatus("Save failed · your changes are still here");
       setError(cause instanceof Error ? cause.message : "The draft could not be saved.");
-    } finally { setBusy(false); }
-  }
-  async function checkPublished(id: string, version: number) {
-    try {
-      const result = await verifyPublished(id, version);
-      setPublicUrl(result.publicUrl);
-      if (result.confirmed) {
-        const production = indexableHosts.includes(window.location.hostname);
-        setStatus(production ? "Your page is live" : "Published to preview");
-      } else {
-        setStatus("Version saved, but public visibility cannot be confirmed yet");
+      if (cause instanceof AdminApiError && cause.status === 409) {
+        try { setConflict(await fetchEditorPage(pageId)); setChoices({}); } catch { /* retain current work and error */ }
       }
-    } catch (cause) {
-      setStatus("Version saved, but public visibility cannot be confirmed yet");
-      setError(cause instanceof Error ? cause.message : "Could not check the public page.");
-    }
+    } finally { saving.current = false; setBusy(false); }
+  }
+  const saveRef = useRef(save); saveRef.current = save;
+  useEffect(() => {
+    if (!dirty || busy || saveFailed || conflict) return;
+    const timeout = window.setTimeout(() => void saveRef.current(), 1200);
+    return () => window.clearTimeout(timeout);
+  }, [content, dirty, busy, saveFailed, conflict]);
+
+  async function checkPublished(version: number) {
+    try {
+      const result = await verifyPublished(pageId, version);
+      setPublicUrl(result.publicUrl);
+      setStatus(result.confirmed ? (indexableHosts.includes(window.location.hostname) ? "Live · public page confirmed" : "Published to preview · page confirmed") : "Published; visibility not yet confirmed");
+    } catch { setStatus("Published; visibility not yet confirmed"); }
   }
   async function publish() {
-    if (!payload || !content || dirty || !payload.page.hasDraft) return;
-    setBusy(true);
-    setStatus("Publishing…");
-    setError("");
-    try {
-      const result = await publishDraft(pageId, payload.page.draftRevision);
-      setPublishedVersion(result.version);
-      setPublicUrl(result.slug);
-      const next = await fetchEditorPage(pageId);
-      applyPayload(next);
-      setPublishedVersion(result.version);
-      setPublicUrl(result.slug);
-      await checkPublished(pageId, result.version);
-      toast.success(`Version ${result.version} published. Checking the public page.`);
-    } catch (cause) {
-      setStatus("Publish failed; the previous public version is unchanged");
-      setError(cause instanceof Error ? cause.message : "The page could not be published.");
-    } finally { setBusy(false); }
-  }
-  async function previewVersion(version: number) {
-    setBusy(true);
-    try {
-      const result = await fetchVersion(pageId, version);
-      setHistoryContent(result.content);
-      setHistoryVersion(version);
-    } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Version could not be loaded"); }
-    finally { setBusy(false); }
+    if (!payload || dirty || !payload.page.hasDraft || busy) return;
+    setReviewOpen(false); setBusy(true); setStatus("Publishing…"); setError("");
+    let result: { version: number; slug: string };
+    try { result = await publishDraft(pageId, payload.page.draftRevision); }
+    catch (cause) { setStatus("Publish failed · previous public version unchanged"); setError(cause instanceof Error ? cause.message : "Could not publish."); setBusy(false); return; }
+    // A successful write is not a failed publish when refresh/verification is unavailable.
+    saved.current = content ?? null; setDirty(false); setPublishedVersion(result.version); setPublicUrl(result.slug);
+    setPayload(previous => previous ? { ...previous, page: { ...previous.page, liveVersion: result.version, draftRevision: previous.page.draftRevision + 1, hasDraft: false }, liveContent: content ?? previous.content } : previous);
+    setStatus("Published; visibility not yet confirmed");
+    try { const next = await fetchEditorPage(pageId); setPayload(next); saved.current = next.content; } catch { /* Recheck must never publish again. */ }
+    await checkPublished(result.version); setBusy(false);
   }
   async function restore(version: number) {
-    if (!payload) return;
-    if ((dirty || payload.page.hasDraft) && !window.confirm("Replace the current draft with this version? The public page will not change.")) return;
+    if (!payload || busy) return;
+    if ((dirty || payload.page.hasDraft) && !window.confirm("Replace this private draft with the selected version? The public page will not change.")) return;
     setBusy(true);
-    try {
-      applyPayload(await restoreVersion(pageId, version, payload.page.draftRevision));
-      setStatus("Version restored as a draft");
-      setHistoryOpen(false);
-      setHistoryContent(null);
-      toast.success("Version restored as a draft. Review it, then publish when ready.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Version could not be restored"); }
+    try { applyPayload(await restoreVersion(pageId, version, payload.page.draftRevision)); setHistoryOpen(false); setStatus("Saved · version restored as a private draft"); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not restore the version."); }
     finally { setBusy(false); }
   }
-  function moveSection(id: string, direction: -1 | 1) {
-    if (!content || payload?.page.existing) return;
-    const index = content.sections.findIndex((section) => section.id === id);
-    const destination = index + direction;
-    if (index < 0 || destination < 0 || destination >= content.sections.length) return;
-    const sections = [...content.sections];
-    [sections[index], sections[destination]] = [sections[destination]!, sections[index]!];
-    update({ ...content, sections });
+  function downloadWork() {
+    if (!content) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(content, null, 2)], { type: "application/json" }));
+    const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${pageId}-unsaved-draft.json`; anchor.click(); URL.revokeObjectURL(url);
   }
-  const selectedSection = useMemo(() => content?.sections.find((section) => section.id === selected), [content, selected]);
-  const contrastErrors = content?.theme ? themeContrastErrors(content.theme) : [];
-
-  if (error && !payload) return <div role="alert" className="rounded-lg border border-destructive p-5"><h1 className="text-3xl font-bold uppercase">Website content unavailable</h1><p className="mt-3">{error}</p><button type="button" className="btn-outline mt-5" onClick={() => { setError(""); void load(); }}>Try again</button></div>;
-  if (!payload || !content) return <p role="status">Loading website editor…</p>;
-
-  return (
-    <section aria-labelledby="editor-heading" className="-mx-2 sm:-mx-4">
-      <div className="flex flex-wrap items-start justify-between gap-4 px-2 sm:px-4">
-        <div><Link to="/admin/content" className="text-sm text-copper underline underline-offset-4">Website content</Link><h1 id="editor-heading" className="mt-2 text-4xl font-bold uppercase">{payload.page.title}</h1><p className="mt-1 text-sm text-muted-foreground">{payload.page.slug} · Version {payload.page.liveVersion || "not published"}</p></div>
-        <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => setPreviewOpen(true)}><Eye aria-hidden="true" /> Preview</Button><Button type="button" variant="outline" onClick={() => setHistoryOpen(true)}><History aria-hidden="true" /> History</Button><Button type="button" variant="outline" disabled={busy || !dirty} onClick={() => void save()}><Save aria-hidden="true" /> Save draft</Button><Button type="button" disabled={busy || dirty || !payload.page.hasDraft || contrastErrors.length > 0} onClick={() => void publish()}>Publish</Button></div>
-      </div>
-      <div className="mx-2 mt-4 rounded-md border border-border bg-card p-3 sm:mx-4" role="status" aria-live="polite"><p className="font-semibold">{status}</p>{publicUrl && publishedVersion !== null && <div className="mt-2 flex flex-wrap gap-3"><a href={publicUrl} target="_blank" rel="noopener noreferrer" className="text-copper underline underline-offset-4">View page<span className="sr-only"> (opens in new tab)</span></a><button type="button" className="text-copper underline underline-offset-4" onClick={() => void checkPublished(pageId, publishedVersion)}>Recheck</button></div>}{error && <p role="alert" className="mt-2 text-destructive">{error}</p>}</div>
-
-      <div className="mx-2 mt-4 flex gap-2 lg:hidden sm:mx-4" aria-label="Editor view">{(["preview", "sections", "fields"] as const).map((view) => <Button key={view} type="button" size="sm" variant={mobileView === view ? "default" : "outline"} aria-pressed={mobileView === view} onClick={() => setMobileView(view)}>{view === "fields" ? "Edit fields" : view[0]!.toUpperCase() + view.slice(1)}</Button>)}</div>
-      <div className="mt-4 grid gap-5 px-2 sm:px-4 lg:grid-cols-[220px_minmax(0,1fr)_380px]">
-        <aside aria-label="Sections in page order" className={`${mobileView === "sections" ? "block" : "hidden"} h-fit rounded-xl border border-border bg-card p-4 lg:block`}>
-          <h2 className="text-2xl font-bold uppercase">Sections</h2><button type="button" onClick={() => { setSelected("settings"); setMobileView("fields"); }} className={`mt-3 min-h-11 w-full rounded-md px-3 text-left font-semibold ${selected === "settings" ? "bg-accent text-copper" : ""}`}>Page settings & style</button>
-          <ol className="mt-3 space-y-2">{content.sections.map((section, index) => <li key={section.id} className="rounded-md border border-border p-2"><button type="button" className={`min-h-11 w-full text-left text-sm font-semibold ${selected === section.id ? "text-copper" : ""}`} onClick={() => { setSelected(section.id); setMobileView("fields"); }}>{index + 1}. {sectionLabels[section.type]}</button>{!payload.page.existing && <div className="mt-1 flex gap-1"><Button type="button" size="icon" variant="ghost" aria-label={`Move ${sectionLabels[section.type]} up`} disabled={index === 0} onClick={() => moveSection(section.id, -1)}><ArrowUp aria-hidden="true" /></Button><Button type="button" size="icon" variant="ghost" aria-label={`Move ${sectionLabels[section.type]} down`} disabled={index === content.sections.length - 1} onClick={() => moveSection(section.id, 1)}><ArrowDown aria-hidden="true" /></Button><Button type="button" size="icon" variant="ghost" aria-label={`Remove ${sectionLabels[section.type]}`} disabled={content.sections.length === 1} onClick={() => { if (window.confirm("Remove this section from the draft?")) { update({ ...content, sections: content.sections.filter((item) => item.id !== section.id) }); setSelected("settings"); } }}><Trash2 aria-hidden="true" /></Button></div>}</li>)}</ol>
-          {!payload.page.existing && <div className="mt-4 border-t border-border pt-4"><label htmlFor="new-section" className="text-sm font-semibold">Add a pre-styled section</label><select id="new-section" className="mt-2 min-h-11 w-full rounded-md border border-border bg-background px-2"><option value="text">Text</option><option value="photoText">Photo with text</option><option value="trainers">Trainer cards</option><option value="testimonials">Testimonials</option><option value="gallery">Gallery</option><option value="cta">Call to action</option><option value="header">Page header</option></select><Button type="button" variant="outline" className="mt-2 w-full" onClick={() => { const select = document.getElementById("new-section") as HTMLSelectElement; const section = newSection(select.value as NewSectionType, crypto.randomUUID()); update({ ...content, sections: [...content.sections, section] }); setSelected(section.id); }}><Plus aria-hidden="true" /> Add section</Button></div>}
-        </aside>
-        <div className={`${mobileView === "preview" ? "block" : "hidden"} min-w-0 lg:block`}>
-          <div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-2xl font-bold uppercase">Draft preview</h2><div className="flex gap-2" aria-label="Preview width"><Button type="button" size="icon" variant={viewport === "desktop" ? "default" : "outline"} aria-label="Desktop preview" aria-pressed={viewport === "desktop"} onClick={() => setViewport("desktop")}><Monitor aria-hidden="true" /></Button><Button type="button" size="icon" variant={viewport === "phone" ? "default" : "outline"} aria-label="Phone preview" aria-pressed={viewport === "phone"} onClick={() => setViewport("phone")}><Smartphone aria-hidden="true" /></Button></div></div>
-          <div className={`mx-auto max-h-[75vh] overflow-auto border border-border bg-background ${viewport === "phone" ? "max-w-[390px]" : "w-full"}`}><ContentRenderer content={content} mode="draft" selectedSectionId={selected} onSelectSection={(id) => { setSelected(id); setMobileView("fields"); }} /></div>
-        </div>
-        <aside aria-label="Editing fields" className={`${mobileView === "fields" ? "block" : "hidden"} h-fit max-h-[85vh] overflow-y-auto rounded-xl border border-border bg-card p-5 lg:block`}>
-          <h2 className="mb-5 text-2xl font-bold uppercase">{selectedSection ? sectionLabels[selectedSection.type] : "Page settings & style"}</h2>{selectedSection ? <SectionFields section={selectedSection} onChange={updateSection} /> : <PageSettings content={content} onChange={update} existing={payload.page.existing} />}
-        </aside>
-      </div>
-
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}><DialogContent className="max-h-[95dvh] w-[calc(100%-1rem)] max-w-7xl overflow-y-auto p-3 pt-12"><DialogTitle>Preview: {content.title}</DialogTitle><DialogDescription>This includes unsaved changes. Nothing changes publicly until you save and publish.</DialogDescription><ContentRenderer content={content} mode="draft" /></DialogContent></Dialog>
-      <Dialog open={historyOpen} onOpenChange={(open) => { setHistoryOpen(open); if (!open) { setHistoryContent(null); setHistoryVersion(null); } }}><DialogContent className="max-h-[95dvh] w-[calc(100%-1rem)] max-w-7xl overflow-y-auto p-4 pt-12"><DialogTitle>Version history</DialogTitle><DialogDescription>The last three published versions are retained. Restoring creates a draft and never changes the public page.</DialogDescription><div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]"><ol className="space-y-3">{payload.versions.map((version) => <li key={version.version} className="rounded-md border border-border p-3"><p className="font-semibold">Version {version.version} {version.live && <span className="text-copper">· Live</span>}</p><p className="mt-1 text-sm text-muted-foreground">{new Date(version.publishedAt).toLocaleString()}<br />{version.publishedBy}</p><div className="mt-3 flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={() => void previewVersion(version.version)}>Preview</Button><Button type="button" size="sm" variant="outline" onClick={() => void restore(version.version)}>Restore as draft</Button></div></li>)}</ol><div>{historyContent && <div className="border border-border"><p className="bg-card p-3 font-semibold">Version {historyVersion} preview</p><ContentRenderer content={historyContent} mode="draft" /></div>}</div></div></DialogContent></Dialog>
-    </section>
-  );
+  const conflictReview = content && conflict && saved.current ? reviewConflict(saved.current, content, conflict.content) : null;
+  function resolveConflict() {
+    if (!conflict || !conflictReview) return;
+    const next = conflictReview.merge(choices);
+    saved.current = conflict.content; setPayload(conflict); setConflict(null); setSaveFailed(false); setError("");
+    update(next); setStatus("Reviewed changes · saving combined draft");
+  }
+  if (error && !payload) return <div role="alert"><h1 className="text-3xl font-bold">Website content unavailable</h1><p>{error}</p><Button variant="outline" onClick={() => void load()}>Try again</Button></div>;
+  if (!payload || !content || !history) return <p role="status">Loading website editor…</p>;
+  const contrastErrors = content.theme ? themeContrastErrors(content.theme) : [];
+  const selectedName = selectedSection && "heading" in selectedSection ? selectedSection.heading : selectedSection ? sectionLabels[selectedSection.type] : "Page settings";
+  const trainerName = selectedSection?.type === "trainers" && selection.item !== undefined ? selectedSection.trainers[selection.item]?.name : undefined;
+  const breadcrumb = [content.title, selectedName, trainerName, selection.field ? selection.field === "image" ? "Photo" : selection.field : undefined].filter(Boolean).join(" › ");
+  const sizes = <div className="flex gap-1" role="group" aria-label="Preview size">{([{ size: "phone", icon: Smartphone }, { size: "tablet", icon: Tablet }, { size: "desktop", icon: Monitor }] as const).map(item => <Button key={item.size} size="icon" variant={viewport === item.size ? "default" : "outline"} title={`${item.size} preview`} aria-label={`${item.size[0]?.toUpperCase()}${item.size.slice(1)} preview`} aria-pressed={viewport === item.size} onClick={() => setViewport(item.size)}><item.icon aria-hidden="true" /></Button>)}</div>;
+  return <section aria-labelledby="editor-heading" className="min-w-0">
+    <header className="flex flex-wrap items-start justify-between gap-4"><div><Link to="/admin/content" className="text-sm text-copper underline" onClick={event => { if (dirty && !window.confirm("Leave with unsaved changes?")) event.preventDefault(); }}>Website content</Link><h1 id="editor-heading" className="mt-2 text-4xl font-bold uppercase">{payload.page.title}</h1><p className="mt-1 text-sm text-muted-foreground">{payload.page.slug} · Published version {payload.page.liveVersion || "none"}</p></div><div className="flex flex-wrap gap-2"><Button size="icon" variant="outline" aria-label="Undo" title="Undo" disabled={!history.past.length || busy} onClick={undo}><Undo2 /></Button><Button size="icon" variant="outline" aria-label="Redo" title="Redo" disabled={!history.future.length || busy} onClick={redo}><Redo2 /></Button><Button variant="outline" onClick={() => setPreviewOpen(true)}><Eye /> Preview</Button><Button variant="outline" onClick={() => setHistoryOpen(true)}><History /> History</Button><Button variant="outline" disabled={busy || !dirty || Boolean(conflict)} onClick={() => void save()}><Save /> Save draft</Button><Button disabled={busy || dirty || !payload.page.hasDraft || contrastErrors.length > 0 || Boolean(conflict)} onClick={() => setReviewOpen(true)}>Review & publish</Button></div></header>
+    <div className="mt-4 border-y border-border py-3" role="status" aria-live="polite"><p className="font-semibold">{status}</p>{error && <p className="mt-2 text-destructive" role="alert">{error}</p>}{(publishedVersion !== null || payload.page.liveVersion > 0) && <div className="mt-2 flex gap-3"><a href={publicUrl || payload.page.slug} target="_blank" rel="noopener noreferrer" className="text-copper underline">View public page<span className="sr-only"> (opens in new tab)</span></a><Button variant="link" className="h-auto p-0" onClick={() => void checkPublished(publishedVersion ?? payload.page.liveVersion)}>Recheck</Button></div>}</div>
+    <div className="mt-4 flex gap-2 lg:hidden" role="group" aria-label="Editor views">{(["outline", "canvas", "inspector"] as const).map(view => <Button key={view} variant={mobileView === view ? "default" : "outline"} onClick={() => setMobileView(view)}>{view[0]?.toUpperCase()}{view.slice(1)}</Button>)}</div>
+    <div className="my-4 flex items-center justify-between gap-2"><p className="min-w-0 break-words text-sm text-muted-foreground" aria-label="Current selection">{breadcrumb}</p><div className="hidden gap-1 lg:flex"><Button size="icon" variant="outline" title="Toggle page outline" aria-label="Toggle page outline" aria-pressed={outlineOpen} onClick={() => setOutlineOpen(!outlineOpen)}><PanelLeft /></Button><Button size="icon" variant="outline" title="Toggle inspector" aria-label="Toggle inspector" aria-pressed={inspectorOpen} onClick={() => setInspectorOpen(!inspectorOpen)}><PanelRight /></Button></div></div>
+    <div className={`grid min-w-0 gap-4 ${outlineOpen && inspectorOpen ? "lg:grid-cols-[200px_minmax(0,1fr)_320px]" : outlineOpen ? "lg:grid-cols-[200px_minmax(0,1fr)]" : inspectorOpen ? "lg:grid-cols-[minmax(0,1fr)_320px]" : "lg:grid-cols-1"}`}>
+      <aside aria-label="Page outline" className={`${mobileView === "outline" ? "block" : "hidden"} ${outlineOpen ? "lg:block" : "lg:hidden"} min-w-0 max-h-[80vh] overflow-y-auto border-r border-border pr-3`}><h2 className="text-2xl font-bold uppercase">Page outline</h2><Button variant="ghost" className="mt-3 w-full justify-start" onClick={() => select({ sectionId: "settings" })}>Page settings</Button><ol className="mt-3 space-y-3">{content.sections.map((section, index) => <li key={section.id} className="border-t border-border pt-2"><Button variant={selection.sectionId === section.id ? "secondary" : "ghost"} className="h-auto min-h-11 w-full justify-start whitespace-normal text-left" onClick={() => select({ sectionId: section.id })}>{index + 1}. {sectionLabels[section.type]}</Button>{protectedReason(section) && <p className="px-2 text-xs text-muted-foreground">Protected: {protectedReason(section)}</p>}<div className="flex flex-wrap gap-1"><Button size="icon" variant="ghost" aria-label={`Move ${sectionLabels[section.type]} up`} disabled={index <= 1 || section.type === "commerce" || content.sections[index - 1]?.type === "commerce" || busy} onClick={() => update(movePageSection(content, section.id, -1))}><ArrowUp /></Button><Button size="icon" variant="ghost" aria-label={`Move ${sectionLabels[section.type]} down`} disabled={index === 0 || section.type === "commerce" || content.sections[index + 1]?.type === "commerce" || index === content.sections.length - 1 || busy} onClick={() => update(movePageSection(content, section.id, 1))}><ArrowDown /></Button><Button size="icon" variant="ghost" aria-label={`Duplicate ${sectionLabels[section.type]}`} disabled={Boolean(protectedReason(section)) || busy} onClick={() => { const copy = duplicateSection(section, crypto.randomUUID()); const next = [...content.sections]; next.splice(index + 1, 0, copy); update({ ...content, sections: next }, { sectionId: copy.id }); }}><Copy /></Button><Button size="icon" variant="ghost" aria-label={`Remove ${sectionLabels[section.type]}`} disabled={Boolean(protectedReason(section)) || busy} onClick={() => update({ ...content, sections: content.sections.filter(s => s.id !== section.id) }, { sectionId: "settings" })}><Trash2 /></Button></div>{section.type === "trainers" && <ol className="ml-3 border-l border-border pl-2">{section.trainers.map((trainer, i) => <li key={i}><Button variant="ghost" className="h-auto min-h-11 w-full justify-start whitespace-normal text-left" onClick={() => select({ sectionId: section.id, item: i })}>{trainer.name}</Button><Button variant="link" className="min-h-11" onClick={() => select({ sectionId: section.id, item: i, field: "image" })}>Photo</Button><Button variant="link" className="min-h-11" onClick={() => select({ sectionId: section.id, item: i, field: "bio" })}>Biography</Button></li>)}</ol>}<div className="flex flex-wrap gap-1">{index > 0 && section.type !== "commerce" && <Button size="sm" variant="link" onClick={() => setAddPosition(index)}><Plus /> Above</Button>}<Button size="sm" variant="link" disabled={content.sections[index + 1]?.type === "commerce"} onClick={() => setAddPosition(index + 1)}><Plus /> Below</Button></div></li>)}</ol></aside>
+      <div className={`${mobileView === "canvas" ? "block" : "hidden"} min-w-0 lg:block`}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-2xl font-bold uppercase">Edit canvas</h2>{sizes}</div><ContentViewport content={content} size={viewport} selection={selection} onSelect={select} /><Button className="mt-3" variant="outline" onClick={() => setAddPosition(content.sections.length)}><Plus /> Add section here</Button></div>
+      <aside aria-label="Contextual inspector" className={`${mobileView === "inspector" ? "block" : "hidden"} ${inspectorOpen ? "lg:block" : "lg:hidden"} min-w-0 max-h-[85vh] overflow-y-auto border-l border-border pl-4`}><h2 className="mb-4 break-words text-2xl font-bold uppercase">{selection.field === "image" ? `${trainerName ?? ""} photo` : selectedName}</h2>{selectedSection ? <ContentInspector section={selectedSection} selection={selection} onSelect={select} onChange={updateSection} /> : <PageSettings content={content} onChange={update} existing={payload.page.existing} />}</aside>
+    </div>
+    <SectionLibrary position={addPosition} onClose={() => setAddPosition(null)} onInsert={(section, position) => { const next = [...content.sections]; next.splice(Math.max(1, position), 0, section); update({ ...content, sections: next }, { sectionId: section.id }); setAddPosition(null); setInspectorOpen(true); setMobileView("inspector"); }} />
+    <Dialog open={previewOpen} onOpenChange={setPreviewOpen}><DialogContent className="max-h-[95dvh] w-[calc(100%-1rem)] max-w-7xl overflow-y-auto"><DialogTitle>Visitor preview: {content.title}</DialogTitle><DialogDescription>Private preview including unsaved changes. Links open separately.</DialogDescription>{sizes}<ContentViewport content={content} size={viewport} interactive /></DialogContent></Dialog>
+    <Dialog open={reviewOpen} onOpenChange={setReviewOpen}><DialogContent><DialogTitle>Review before publishing</DialogTitle><DialogDescription>Publish this entire saved draft to {payload.page.slug}. This changes the page for visitors in this environment.</DialogDescription><ul className="max-h-72 list-disc space-y-2 overflow-y-auto pl-5">{changeSummary(payload.liveContent, content).map((change, i) => <li key={i}>{change}</li>)}</ul><Button disabled={busy || dirty} onClick={() => void publish()}>Publish saved revision</Button></DialogContent></Dialog>
+    <Dialog open={Boolean(conflict)} onOpenChange={() => {}}><DialogContent className="max-h-[90dvh] max-w-5xl overflow-y-auto"><DialogTitle>Another editor saved first</DialogTitle><DialogDescription>Your work is still here. Compare both drafts and choose overlapping changes; independent edits will be combined.</DialogDescription><Button variant="outline" onClick={downloadWork}>Download my unsaved work</Button><div className="grid gap-4 md:grid-cols-2"><div><h3 className="mb-2 font-semibold">My unsaved draft</h3><ContentViewport content={content} size="phone" /></div>{conflict && <div><h3 className="mb-2 font-semibold">Newer saved draft</h3><ContentViewport content={conflict.content} size="phone" /></div>}</div>{conflictReview?.conflicts.map(id => <fieldset key={id} className="border-t border-border pt-3"><legend className="font-semibold">{id === "order" ? "Section order" : id === "settings" ? "Page settings" : sectionLabels[content.sections.find(s => s.id === id)?.type ?? "text"]}</legend>{(["mine", "latest"] as const).map(choice => <label key={choice} className="mr-4 inline-flex min-h-11 items-center gap-2"><input type="radio" name={`conflict-${id}`} checked={choices[id] === choice} onChange={() => setChoices(previous => ({ ...previous, [id]: choice }))} />{choice === "mine" ? "Use my change" : "Use newer change"}</label>)}</fieldset>)}<Button disabled={conflictReview?.conflicts.some(id => !choices[id])} onClick={resolveConflict}>Save reviewed combination</Button></DialogContent></Dialog>
+    <Dialog open={historyOpen} onOpenChange={setHistoryOpen}><DialogContent className="max-h-[95dvh] w-[calc(100%-1rem)] max-w-6xl overflow-y-auto"><DialogTitle>Published version history</DialogTitle><DialogDescription>The current public revision and its two predecessors. Restore creates a private draft.</DialogDescription><div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)]"><ol className="space-y-3">{payload.versions.map(version => <li key={version.version} className="rounded border border-border p-3"><p className="font-semibold">Version {version.version}{version.live ? " · Current public revision" : ""}</p><p className="text-sm text-muted-foreground">{new Date(version.publishedAt).toLocaleString()}</p><div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => void fetchVersion(pageId, version.version).then(r => setHistoryContent(r.content)).catch(() => toast.error("Version could not load."))}>Preview version</Button><Button size="sm" variant="outline" disabled={busy} onClick={() => void restore(version.version)}>Restore as draft</Button></div></li>)}</ol><div>{historyContent && <ContentViewport content={historyContent} size={viewport} />}</div></div></DialogContent></Dialog>
+  </section>;
 }

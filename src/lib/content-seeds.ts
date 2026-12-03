@@ -36,6 +36,13 @@ const allStories = [
 ];
 
 export const seedPages: Record<string, PageContent> = {
+  shop: {
+    title: "Shop", slug: "/shop", description: "Shop Beyond Physical Fitness gear and nutrition products.", navigation: false,
+    sections: [
+      { id: "shop-header", type: "header", eyebrow: "Shop", title: "The BPF store", intro: "Gear and essentials to fuel your training." },
+      { id: "shop-products", type: "commerce" },
+    ],
+  },
   home: {
     title: "Home",
     slug: "/",

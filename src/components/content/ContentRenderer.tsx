@@ -83,9 +83,9 @@ function ManagedLink({
   );
 }
 
-function BuyLink({ href, product, compact = false }: { href: string; product: string; compact?: boolean }) {
+function BuyLink({ href, product }: { href: string; product: string }) {
   return (
-    <ManagedLink href={href} className={`btn-copper border border-foreground text-sm focus-visible:outline-foreground ${compact ? "!min-h-8 min-w-14 !rounded-lg !px-4" : "!min-h-10 !px-3"}`}>
+    <ManagedLink href={href} className="btn-copper !min-h-7 min-w-14 !rounded-lg !px-4 border border-foreground text-sm focus-visible:outline-foreground">
       Buy<span className="sr-only"> {product} on Trainerize</span>
     </ManagedLink>
   );
@@ -401,13 +401,13 @@ function SectionBody({ section, mode }: { section: ContentSection; mode: ImageMo
                               <td className="px-3 py-4 text-right font-semibold">
                                 <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
                                   <span>{plan.halfHour}</span>
-                                  {knownPlan?.halfHour === plan.halfHour && <BuyLink compact href={knownPlan.halfHourCheckout} product={`${pkg.title}, ${plan.sessions} sessions, 30 minutes, ${plan.halfHour}`} />}
+                                  {knownPlan?.halfHour === plan.halfHour && <BuyLink href={knownPlan.halfHourCheckout} product={`${pkg.title}, ${plan.sessions} sessions, 30 minutes, ${plan.halfHour}`} />}
                                 </span>
                               </td>
                               <td className="px-3 py-4 text-right font-semibold">
                                 <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
                                   <span>{plan.hour}</span>
-                                  {knownPlan?.hour === plan.hour && <BuyLink compact href={knownPlan.hourCheckout} product={`${pkg.title}, ${plan.sessions} sessions, 1 hour, ${plan.hour}`} />}
+                                  {knownPlan?.hour === plan.hour && <BuyLink href={knownPlan.hourCheckout} product={`${pkg.title}, ${plan.sessions} sessions, 1 hour, ${plan.hour}`} />}
                                 </span>
                               </td>
                             </tr>

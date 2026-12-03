@@ -10,6 +10,7 @@
  *   CF_ACCESS_AUD          the Access application's AUD tag (comma-separate several apps)
  */
 import { readSecret } from "./stripe.server";
+import { isLocalContentTestMode } from "./content-local.server";
 
 export type AdminUser = { email: string };
 
@@ -154,14 +155,19 @@ export async function requireAdmin(
   writeContentTypes: readonly string[] = ["application/json"],
 ): Promise<AdminUser | Response> {
   const url = new URL(request.url);
+  const devServer = isLocalContentTestMode();
   if (request.method !== "GET" && request.method !== "HEAD") {
     const origin = request.headers.get("origin");
-    if (origin !== url.origin) return deny(403, "Cross-site request rejected");
+    if (!devServer && origin !== url.origin) return deny(403, "Cross-site request rejected");
     const contentType = request.headers.get("content-type") ?? "";
     if (!writeContentTypes.some((t) => contentType.startsWith(t))) {
       return deny(415, "Unsupported content type");
     }
   }
+
+  // The sandbox dev server has no Cloudflare Access in front of it and no Worker bindings.
+  // It is reachable only from the owner's authenticated preview, never from a build.
+  if (devServer) return { email: "local-test@localhost" };
 
   const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (config.localBypass && isLocal) return { email: "local-dev@localhost" };

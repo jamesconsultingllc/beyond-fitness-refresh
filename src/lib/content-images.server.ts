@@ -2,6 +2,7 @@ import { requireAdmin } from "./admin-auth.server";
 import { MAX_PHOTO_BYTES, sniffImageType } from "./admin-photo.server";
 import { contentDatabase, imageReferenced } from "./content-store.server";
 import { readBinding } from "./stripe.server";
+import { isLocalContentTestMode, localImageBucket } from "./content-local.server";
 
 type R2Object = {
   arrayBuffer: () => Promise<ArrayBuffer>;
@@ -21,7 +22,7 @@ const keyPattern = /^[a-f0-9-]{36}\.(jpg|png|webp)$/;
 const contentTypes = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" } as const;
 
 function bucket() {
-  return readBinding<ImageBucket>("CONTENT_IMAGES");
+  return readBinding<ImageBucket>("CONTENT_IMAGES") ?? (isLocalContentTestMode() ? localImageBucket() : undefined);
 }
 
 function missingBucket() {

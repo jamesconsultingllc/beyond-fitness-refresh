@@ -1,5 +1,15 @@
 # Owner's guide: website content
 
+## Try it in the sandbox preview
+
+Before Cloudflare is connected, the running dev server stands in for the content database
+with a local SQLite file and a local photo folder, and signs you in as the test admin. Open
+`/admin/content` in the preview and the whole workflow works: edit, save draft, publish,
+version history, restore, and photo upload.
+
+That stand-in exists only while the dev server runs. A built deployment never uses it: it
+requires the real Cloudflare database and bucket, and shows the normal sign-in.
+
 ## Open the editor
 
 1. Sign in at `/admin` through the same Cloudflare Access sign-in used for Orders and Inventory.

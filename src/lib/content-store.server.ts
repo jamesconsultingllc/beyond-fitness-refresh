@@ -1,4 +1,5 @@
 import { readBinding } from "./stripe.server";
+import { isLocalContentTestMode, localContentDatabase } from "./content-local.server";
 import { seedForPage, seedForPath, seedPages } from "./content-seeds";
 import { validatePageContent, type EditorPayload, type PageContent, type PageSummary, type PageVersion } from "./content";
 
@@ -15,7 +16,7 @@ export type ContentDatabase = {
 };
 
 export function contentDatabase() {
-  return readBinding<ContentDatabase>("CONTENT_DB");
+  return readBinding<ContentDatabase>("CONTENT_DB") ?? (isLocalContentTestMode() ? localContentDatabase() : undefined);
 }
 
 export class ContentConfigurationError extends Error {}

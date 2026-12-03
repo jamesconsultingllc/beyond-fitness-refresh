@@ -15,7 +15,8 @@ export function ContentViewport({ content, size, selection, onSelect, interactiv
   useEffect(() => {
     const element = outer.current;
     if (!element) return;
-    const observer = new ResizeObserver(entries => { const entry = entries[0]; if (entry) setAvailable(entry.contentRect.width); });
+    // Ignore sub-pixel jitter so scaled height changes cannot feed back into width and oscillate.
+    const observer = new ResizeObserver(entries => { const entry = entries[0]; if (entry) { const next = Math.floor(entry.contentRect.width); setAvailable(previous => Math.abs(previous - next) > 1 ? next : previous); } });
     observer.observe(element); return () => observer.disconnect();
   }, []);
   function prepare() {

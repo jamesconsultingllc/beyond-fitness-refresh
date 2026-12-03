@@ -20,6 +20,19 @@ export const Route = createFileRoute("/pricing")({
   component: Pricing,
 });
 
+function BuyLink({ href, product }: { href: string; product: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex min-h-6 min-w-6 items-center justify-center underline underline-offset-4"
+    >
+      Buy<span className="sr-only"> {product} on Trainerize (opens in new tab)</span>
+    </a>
+  );
+}
+
 function Pricing() {
   return (
     <>
@@ -79,15 +92,35 @@ function Pricing() {
                         {plan.sessions}
                       </th>
                       <td className="px-3 py-4 text-muted-foreground">{plan.frequency}</td>
-                      <td className="px-3 py-4 text-right font-semibold">{plan.halfHour}</td>
-                      <td className="px-3 py-4 text-right font-semibold">{plan.hour}</td>
+                      <td className="px-3 py-4 text-right font-semibold">
+                        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                          <span>{plan.halfHour}</span>
+                          <BuyLink
+                            href={plan.halfHourCheckout}
+                            product={`${pkg.title}, ${plan.sessions} sessions, 30 minutes, ${plan.halfHour}`}
+                          />
+                        </span>
+                      </td>
+                      <td className="px-3 py-4 text-right font-semibold">
+                        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                          <span>{plan.hour}</span>
+                          <BuyLink
+                            href={plan.hourCheckout}
+                            product={`${pkg.title}, ${plan.sessions} sessions, 1 hour, ${plan.hour}`}
+                          />
+                        </span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               {pkg.id === "individual" && (
                 <p className="border-t border-border p-6 text-sm text-muted-foreground">
-                  {trainingPricing.singleSession}
+                  {trainingPricing.singleSession}{" "}
+                  <BuyLink
+                    href={trainingPricing.singleSessionCheckout}
+                    product="a single individual session, 30 minutes, $49"
+                  />
                 </p>
               )}
             </section>
@@ -103,7 +136,15 @@ function Pricing() {
             {trainingPricing.notes.map((note) => (
               <div key={note.title}>
                 <dt className="text-xl font-semibold">{note.title}</dt>
-                <dd className="mt-2 text-muted-foreground">{note.text}</dd>
+                <dd className="mt-2 text-muted-foreground">
+                  {note.text}
+                  {note.checkout && (
+                    <>
+                      {" "}
+                      <BuyLink href={note.checkout} product={`${note.title}, $60`} />
+                    </>
+                  )}
+                </dd>
               </div>
             ))}
           </dl>

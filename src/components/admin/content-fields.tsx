@@ -1,4 +1,4 @@
-import { useId, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ContentSection, ImageUse, PageContent, PageTheme } from "@/lib/content";
@@ -20,11 +20,21 @@ export function TextAreaField({ label, value, onChange, hint, rows = 5 }: { labe
   return <Field label={label} htmlFor={id} hint={hint}><textarea id={id} value={value} rows={rows} onChange={(event) => onChange(event.target.value)} className={`${fieldClass} h-auto min-h-28 py-3`} /></Field>;
 }
 
-export function ImageField({ label, image, onChange }: { label: string; image: ImageUse; onChange: (image: ImageUse) => void }) {
+export function ImageField({ label, image, onChange, onSourceChange }: { label: string; image: ImageUse; onChange: (image: ImageUse) => void; onSourceChange?: (src: string) => void }) {
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [photoLink, setPhotoLink] = useState(image.src.startsWith("r2:") ? "" : image.src);
+  const uploadInput = useRef<HTMLInputElement>(null);
+  const libraryButton = useRef<HTMLButtonElement>(null);
+  const latest = useRef({ image, onChange, onSourceChange });
+  latest.current = { image, onChange, onSourceChange };
+  useEffect(() => { setPhotoLink(image.src.startsWith("r2:") ? "" : image.src); }, [image.src]);
+  function replaceSource(src: string) {
+    const current = latest.current;
+    if (current.onSourceChange) current.onSourceChange(src);
+    else current.onChange({ ...current.image, src });
+  }
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -36,7 +46,7 @@ export function ImageField({ label, image, onChange }: { label: string; image: I
     setBusy(true);
     try {
       const src = await uploadContentImage(file);
-      onChange({ ...image, src });
+      replaceSource(src);
       toast.success("Photo added to this draft. It is not public until you publish.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Photo upload failed.");
@@ -53,17 +63,17 @@ export function ImageField({ label, image, onChange }: { label: string; image: I
           {image.fit === "cover" && <span aria-hidden="true" className="pointer-events-none absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-primary bg-background/50" style={{ left: `${image.focalX}%`, top: `${image.focalY}%` }} />}
         </div>
         <div className="space-y-3">
-          <label htmlFor={`${id}-upload`} className="btn-outline inline-flex cursor-pointer text-sm">
+          <Button type="button" variant="outline" disabled={busy} aria-describedby={`${id}-upload-help`} onClick={() => uploadInput.current?.click()}>
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <ImagePlus className="size-4" aria-hidden="true" />}
             {busy ? "Uploading" : "Upload photo"}
-          </label>
-          <input id={`${id}-upload`} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy} onChange={(event) => void upload(event)} />
-          <Button type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => setPickerOpen(true)}>Choose existing photo</Button>
-          <p className="text-sm text-muted-foreground">JPG, PNG or WebP, 5 MB maximum. The original upload is preserved privately.</p>
-          <div><label htmlFor={`${id}-link`} className="text-sm font-semibold">Photo web address</label><div className="mt-2 flex flex-wrap gap-2"><input id={`${id}-link`} value={photoLink} onChange={(event) => setPhotoLink(event.target.value)} placeholder="https://…" className={`${fieldClass} min-w-48 flex-1`} /><button type="button" className="btn-outline !min-h-11 !px-3 text-sm" disabled={!/^https:\/\/\S+$/.test(photoLink)} onClick={() => onChange({ ...image, src: photoLink })}>Use link</button></div><p className="mt-1 text-sm text-muted-foreground">Use a secure https address, or upload a new photo above.</p></div>
+          </Button>
+          <input ref={uploadInput} id={`${id}-upload`} type="file" aria-label={`Upload ${label}`} accept="image/jpeg,image/png,image/webp" hidden disabled={busy} onChange={(event) => void upload(event)} />
+          <Button ref={libraryButton} type="button" variant="outline" className="h-auto min-h-11 whitespace-normal" onClick={() => setPickerOpen(true)}>Choose existing photo</Button>
+          <p id={`${id}-upload-help`} className="text-sm text-muted-foreground">JPG, PNG or WebP, 5 MB maximum. The original upload is preserved privately.</p>
+          <div><label htmlFor={`${id}-link`} className="text-sm font-semibold">Photo web address</label><div className="mt-2 flex flex-wrap gap-2"><input id={`${id}-link`} value={photoLink} onChange={(event) => setPhotoLink(event.target.value)} placeholder="https://…" className={`${fieldClass} min-w-48 flex-1`} /><button type="button" className="btn-outline !min-h-11 !px-3 text-sm" disabled={!/^https:\/\/\S+$/.test(photoLink)} onClick={() => replaceSource(photoLink)}>Use link</button></div><p className="mt-1 text-sm text-muted-foreground">Use a secure https address, or upload a new photo above.</p></div>
         </div>
       </div>
-      <MediaPicker open={pickerOpen} onClose={() => setPickerOpen(false)} onChoose={src => onChange({ ...image, src })} />
+      <MediaPicker open={pickerOpen} onClose={() => { setPickerOpen(false); requestAnimationFrame(() => libraryButton.current?.focus()); }} onChoose={replaceSource} />
       <TextField label="Photo description (alt text)" value={image.alt} onChange={(alt) => onChange({ ...image, alt })} hint="Describe what someone cannot see. Leave empty only for a decorative photo." />
       <div role="radiogroup" aria-label={`${label} sizing`} className="grid gap-3">
         {(["contain", "cover"] as const).map((fit) => (

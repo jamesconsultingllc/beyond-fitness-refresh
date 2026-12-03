@@ -43,11 +43,11 @@ export function TestimonialCard({ testimonial: t }: { testimonial: ClientTestimo
           </DialogTrigger>
         )}
         <div className="p-6">
-          <h3 className="text-2xl font-bold uppercase">{t.name}</h3>
-          <p className="mt-1 text-sm text-copper">{t.kind}</p>
+          <h3 data-edit-field="name" className="text-2xl font-bold uppercase">{t.name}</h3>
+          <p data-edit-field="kind" className="mt-1 text-sm text-copper">{t.kind}</p>
           {t.quote &&
             (t.quote.length > 240 ? (
-              <div className="mt-4 text-muted-foreground">
+              <div data-edit-field="quote" className="mt-4 text-muted-foreground">
                 <p>{t.quote.slice(0, t.quote.lastIndexOf(" ", 200))}…</p>
                 <DialogTrigger asChild>
                   <Button
@@ -62,7 +62,7 @@ export function TestimonialCard({ testimonial: t }: { testimonial: ClientTestimo
                 </DialogTrigger>
               </div>
             ) : (
-              <blockquote className="mt-4 leading-relaxed text-muted-foreground">
+              <blockquote data-edit-field="quote" className="mt-4 leading-relaxed text-muted-foreground">
                 {t.quote}
               </blockquote>
             ))}

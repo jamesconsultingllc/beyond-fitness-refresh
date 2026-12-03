@@ -17,14 +17,80 @@ requires the real Cloudflare database and bucket, and shows the normal sign-in.
 3. Choose **Edit**, **Version history**, or **Create page**.
 4. While signed in as an admin, an editable public page also shows **Edit this page**. That opens the same editor directly. Visitors never see this control.
 
-## Update an existing page
+## Choose your editing layout
 
-1. Open the page and choose something in the **Page outline**, or click the photo, heading or button in the **Edit canvas**. Clicking Natasha's photo opens only Natasha's photo controls. The selection path shows where you are. On a phone, switch between **Outline**, **Canvas**, and **Inspector** without losing work.
-2. Use **Above** or **Below** to open the section library at that position. Existing editorial pages now have the same insert, move, duplicate and remove tools as new pages. Choose an individual trainer, client story or gallery photo for its own move, duplicate and remove controls. **Undo** and **Redo** recover changes from this editing session, including removed photos and crops.
-3. **Page settings & style** controls the page name, search description, navigation choice, colors, and fonts. The existing charcoal/copper palette, Manrope, and Barlow Condensed are the defaults. Any valid six-digit colors and any Google Font or installed font family can be used. Low-contrast text and button combinations are reported and cannot be published.
-4. Draft changes save automatically after a short pause. Wait for **Saved · private draft**. **Save failed** means your work remains unsaved in this editor; correct the problem and use **Save draft** to retry. The public page does not change. **Preview** uses phone, tablet and desktop viewports with the live page's actual breakpoints. Links in visitor preview open separately; links in the edit canvas select instead of navigating.
-5. Choose **Review & publish**, review the changes, then **Publish saved revision**. Publishing is separate from saving. A successful write followed by a failed visibility check says **Published; visibility not yet confirmed**; **Recheck** confirms that same revision without publishing again.
-6. Page headings stay first and cannot be removed or duplicated. Contact forms must remain present. Shop's products and checkout stay protected under Stripe; editorial sections can be added below the store. These protections are checked when saving, not just hidden in the editor.
+Use **Editing layout** to switch at any time. All layouts use the same draft,
+autosave, undo history and publishing controls. Switching does not save a separate
+copy, discard changes, or publish anything.
+
+The editor starts with **A · Click to change**. Your choice is remembered in this
+browser, across pages and visits. If browser storage is unavailable, the editor
+tells you and keeps your choice for this visit. Only the layout preference is
+stored there, not your draft.
+
+### A: Click to change
+
+Your site-styled page appears first. Select a heading, text or photo to open its
+focused editing fields. Selecting a section's **Edit** button opens a choice of
+its text and photos. **Choose text or photo from a list** offers the same targets
+for keyboard and touch users, including content not currently visible on the
+page. **Done** closes the fields and returns focus to the selection control.
+
+On a phone, fields appear below the preview and selecting a target moves focus
+there. The editing page selects content; it does not activate visitor links,
+videos or forms. Use **Preview** to try visitor interactions.
+
+### B: Form and preview
+
+Edit labeled fields in section cards, in page order. Open a photo's disclosure
+to replace it or adjust its crop. The live draft preview sits alongside the
+cards on larger screens. On a phone, use **Edit fields** and **Show preview** to
+switch views without losing your edits.
+
+### C: Guided steps
+
+1. Choose **Edit text** or **Replace a photo**. A job appears only when the page
+   has supported targets for it. For example, a text-only page has no photo job.
+2. Choose the specific content to change.
+3. Make the change, then choose **Review draft**. Back buttons keep your edits.
+4. Review the whole draft, including changes made in other layouts. You can make
+   another change or use **Review & publish** after autosave succeeds.
+
+Completing a guided job never publishes automatically. Product images, generated
+video thumbnails, checkout and other protected behavior are not photo targets.
+
+### Advanced: Full editor
+
+Choose **Advanced · Full editor** for the page outline, section library,
+reordering, duplication, removal, links, video settings, pricing details and page
+style. On a phone, switch between **Outline**, **Canvas**, and **Inspector**.
+
+Use **Above** or **Below** to insert a section at that position. Individual
+trainers, client stories and gallery photos have their own arrangement tools.
+**Page settings** controls the page name, search description, navigation choice,
+colors and fonts. Low-contrast text and button combinations are reported and
+cannot be published.
+
+## Save, preview and publish
+
+1. Draft changes save automatically after a short pause. Wait for **Saved · private
+   draft**. **Save failed** means your work remains unsaved in this editor. Correct
+   the problem, then open **More tools** and choose **Save now** to retry.
+2. **Undo** and **Redo** recover changes from this editing session, even after
+   switching layouts. **More tools** also contains published-version **History**.
+3. **Preview** shows the draft at phone, tablet and desktop screen sizes using
+   the same renderer as the public page. Links in visitor preview open separately.
+4. Choose **Review & publish**, review the changes, then **Publish saved revision**.
+   Publishing changes the entire saved page, not just the current field or job.
+   Errors, unsaved edits and unresolved concurrent edits block publishing.
+5. A successful publish followed by a failed visibility check says **Published;
+   visibility not yet confirmed**. **Recheck** checks that revision without
+   publishing again.
+
+Page headings stay first. Contact forms must remain present. Shop's products,
+stock and checkout stay protected under Stripe; use Advanced to add editorial
+sections below the store. These protections are checked on the server as well
+as in the editor.
 
 ## Create a page
 

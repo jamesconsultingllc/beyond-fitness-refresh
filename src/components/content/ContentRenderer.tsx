@@ -85,7 +85,7 @@ function ManagedLink({
 
 function BuyLink({ href, product }: { href: string; product: string }) {
   return (
-    <ManagedLink href={href} className="btn-copper !min-h-10 !px-3 border border-foreground text-sm focus-visible:outline-foreground">
+    <ManagedLink href={href} className="btn-copper !min-h-7 min-w-14 !rounded-lg !px-4 border border-foreground text-sm focus-visible:outline-foreground">
       Buy<span className="sr-only"> {product} on Trainerize</span>
     </ManagedLink>
   );

@@ -11,15 +11,13 @@
   // addresses, from inventoryConfig.alertFrom in src/lib/site.ts. Recipients come from the
   // STOCK_ALERT_TO variable/secret (comma-separated), set per Worker/Preview, not in git.
   "send_email": [{ "name": "STOCK_ALERT_EMAIL" }],
-  // Preview content persistence. nitro.config.ts selects bpf-content-prod and
-  // bpf-content-production-images only for an explicit production build.
-  "d1_databases": [{ "binding": "CONTENT_DB", "database_name": "bpf-content-preview", "database_id": "1f65c723-9193-4ab2-87cb-b42d848d5d05" }],
-  "r2_buckets": [{ "binding": "CONTENT_IMAGES", "bucket_name": "bpf-content-preview-images" }],
   // Workers Previews (`wrangler preview`). Previews don't inherit top-level bindings or vars,
   // and each Preview build resets its vars to this block, so anything the code reads from
-  // env must be here (secrets are set separately and persist).
+  // env must be here (secrets are set separately and persist). Root D1 and R2 bindings
+  // are selected in nitro.config.ts; declaring them in both places creates duplicates.
   "previews": {
     "send_email": [{ "name": "STOCK_ALERT_EMAIL" }],
+    "d1_databases": [{ "binding": "CONTENT_DB", "database_name": "bpf-content-preview", "database_id": "1f65c723-9193-4ab2-87cb-b42d848d5d05" }],
     "r2_buckets": [{ "binding": "CONTENT_IMAGES", "bucket_name": "bpf-content-preview-images" }],
     "vars": {
       // Admin sign-in (docs/admin-roadmap.md). Not secrets: the team URL and the Access

@@ -30,10 +30,6 @@ export default defineNitroConfig({
             },
           ]
         : [previewDatabase],
-      previews: {
-        d1_databases: [previewDatabase],
-        r2_buckets: [{ binding: "CONTENT_IMAGES", bucket_name: "bpf-content-preview-images" }],
-      },
     },
   },
 });

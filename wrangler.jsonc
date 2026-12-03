@@ -17,7 +17,7 @@
   // are selected in nitro.config.ts; declaring them in both places creates duplicates.
   "previews": {
     "send_email": [{ "name": "STOCK_ALERT_EMAIL" }],
-    "d1_databases": [{ "binding": "CONTENT_DB", "database_name": "bpf-content-preview", "database_id": "1f65c723-9193-4ab2-87cb-b42d848d5d05" }],
+    "d1_databases": [{ "binding": "CONTENT_DB", "database_name": "bpf-content-preview", "database_id": "1f65c723-9193-4ab2-87cb-b42d848d5d05", "migrations_dir": "../../migrations" }],
     "r2_buckets": [{ "binding": "CONTENT_IMAGES", "bucket_name": "bpf-content-preview-images" }],
     "vars": {
       // Admin sign-in (docs/admin-roadmap.md). Not secrets: the team URL and the Access

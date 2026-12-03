@@ -72,11 +72,11 @@ Exact resources:
 | R2 Standard bucket | `bpf-content-preview-images` | `bpf-content-production-images` |
 | Worker binding | `CONTENT_DB`, `CONTENT_IMAGES` | `CONTENT_DB`, `CONTENT_IMAGES` |
 
-From the project root, with Cloudflare authenticated:
+Create each R2 bucket once. To apply migrations by hand from the project root, with Cloudflare authenticated:
 
 ```sh
 bunx wrangler r2 bucket create bpf-content-preview-images
-bunx wrangler d1 migrations apply bpf-content-preview --remote
+bun run build && bun run db:migrate
 ```
 
 That applies all pending migrations to preview only. The additive `0003_content_media.sql` creates the private reusable-upload index, and `0004_shop_editorial.sql` registers Shop without overwriting an existing page. Seeds use `INSERT OR IGNORE`: rerunning setup does not overwrite drafts or edits. Existing Home, About, Testimonials, Gallery, Pricing, Contact, Equipment and Shop pages start as published version 1 only if not previously present.
@@ -85,8 +85,10 @@ For production, only after owner approval:
 
 ```sh
 bunx wrangler r2 bucket create bpf-content-production-images
-bunx wrangler d1 migrations apply bpf-content-prod --remote
+BPF_DEPLOY_TARGET=production bun run build && bun run db:migrate
 ```
+
+Migrations normally run in Workers Builds, not by hand. Each deploy command (production, `develop` and branch previews) starts with `bun run db:migrate && `, which applies pending migrations to whichever `CONTENT_DB` the build selected, using the generated `.output/server/wrangler.json`. A failed migration stops the deploy, so new code never runs against an old schema. Migrations must stay additive: preview builds from every branch share `bpf-content-preview`, and the previous Worker version keeps serving until the deploy finishes.
 
 `wrangler.jsonc` binds preview resources. `nitro.config.ts` selects the production D1 database and R2 bucket only for an explicit `BPF_DEPLOY_TARGET=production` build. Keep both R2 buckets private: draft images require verified admin authorization, and the public image endpoint serves only photos referenced by the live version.
 

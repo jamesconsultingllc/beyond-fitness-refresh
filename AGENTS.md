@@ -30,6 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 - Site content/config (contact info, images, Ecwid store ID) lives in src/lib/site.ts so pages stay data-driven.
+- Editable pages share one section renderer; D1 stores drafts and published versions, while private R2 stores original page photos, so preview and public output cannot diverge.
 
 ## Web standards
 

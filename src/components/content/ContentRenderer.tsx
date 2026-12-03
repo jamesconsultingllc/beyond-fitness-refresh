@@ -1,0 +1,454 @@
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { Download, Dumbbell, GraduationCap, Laptop, Play, Users } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import type { ContentSection, ImageUse, PageContent } from "@/lib/content";
+import { googleFontsUrl, sectionLabels } from "@/lib/content";
+import { GalleryStrip } from "@/components/GalleryStrip";
+import { PageHero } from "@/components/PageHero";
+import { SocialPost } from "@/components/SocialPost";
+import { TestimonialCard } from "@/components/TestimonialCard";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+export type ImageMode = "live" | "draft";
+
+export function contentImageUrl(image: ImageUse, mode: ImageMode) {
+  if (!image.src.startsWith("r2:")) return image.src;
+  const key = encodeURIComponent(image.src.slice(3));
+  return mode === "draft"
+    ? `/api/admin/content/image?key=${key}`
+    : `/api/content/image?key=${key}`;
+}
+
+function ContentImage({
+  image,
+  mode,
+  className = "",
+}: {
+  image: ImageUse;
+  mode: ImageMode;
+  className?: string;
+}) {
+  return (
+    <img
+      src={contentImageUrl(image, mode)}
+      alt={image.alt}
+      className={`${image.fit === "cover" ? "object-cover" : "object-contain"} ${className}`}
+      style={{ objectPosition: `${image.focalX}% ${image.focalY}%` }}
+      loading="lazy"
+    />
+  );
+}
+
+function ManagedLink({
+  href,
+  children,
+  className,
+}: {
+  href: string;
+  children: ReactNode;
+  className: string;
+}) {
+  const external = /^https:\/\//.test(href);
+  if (href.startsWith("/pages/")) {
+    return (
+      <Link to="/pages/$slug" params={{ slug: href.slice("/pages/".length) }} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a
+      href={href}
+      className={className}
+      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+    >
+      {children}
+      {external && <span className="sr-only"> (opens in new tab)</span>}
+    </a>
+  );
+}
+
+function TextBody({ body }: { body: string }) {
+  return body.split(/\n\s*\n/).map((paragraph, index) => (
+    <p key={index} className="mt-4 whitespace-pre-line leading-relaxed text-muted-foreground">
+      {paragraph}
+    </p>
+  ));
+}
+
+function VideoSection({ section }: { section: Extract<ContentSection, { type: "video" }> }) {
+  return (
+    <section aria-labelledby={`${section.id}-heading`} className="mx-auto max-w-4xl px-4 pt-20 sm:px-6">
+      <h2 id={`${section.id}-heading`} className="text-4xl font-bold uppercase">
+        {section.heading}
+      </h2>
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button
+            variant="ghost"
+            className="relative mt-8 block aspect-video h-auto w-full overflow-hidden rounded-xl border border-border p-0"
+            aria-label={`Play ${section.heading} - Beyond Physical Fitness`}
+          >
+            <img
+              src={`https://i.ytimg.com/vi/${section.youtubeId}/hqdefault.jpg`}
+              alt=""
+              loading="lazy"
+              width={480}
+              height={360}
+              className="size-full object-cover"
+            />
+            <span className="absolute inset-0 flex items-center justify-center bg-background/20">
+              <span className="flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                <Play className="size-6" aria-hidden="true" />
+              </span>
+            </span>
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto p-4 pt-12 sm:p-6 sm:pt-12">
+          <DialogTitle className="text-3xl uppercase">{section.heading}</DialogTitle>
+          <DialogDescription>Beyond Physical Fitness</DialogDescription>
+          <iframe
+            className="aspect-video w-full"
+            src={`https://www.youtube-nocookie.com/embed/${section.youtubeId}?autoplay=1&cc_load_policy=1`}
+            title={`${section.heading} - Beyond Physical Fitness`}
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+          />
+        </DialogContent>
+      </Dialog>
+      <a
+        href={`https://www.youtube.com/watch?v=${section.youtubeId}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-2 inline-block text-copper underline underline-offset-4"
+      >
+        Watch on YouTube<span className="sr-only"> (opens in new tab)</span>
+      </a>
+    </section>
+  );
+}
+
+function ContactSection({ section }: { section: Extract<ContentSection, { type: "contact" }> }) {
+  const [message, setMessage] = useState("");
+  const field =
+    "mt-2 block min-h-12 w-full rounded-md border border-input bg-background px-4 text-foreground placeholder:text-muted-foreground";
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const body = `Name: ${data.get("name")}\nEmail: ${data.get("email")}\nPhone: ${data.get("phone")}\n\n${data.get("message")}`;
+    window.location.href = `mailto:${section.email}?subject=${encodeURIComponent("Website inquiry")}&body=${encodeURIComponent(body)}`;
+    setMessage("Your email app should now open with your message ready to send.");
+  }
+  return (
+    <section className="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[3fr_2fr]">
+      <form
+        onSubmit={submit}
+        className="rounded-xl border border-border bg-card p-6 md:p-8"
+        aria-labelledby={`${section.id}-form`}
+      >
+        <h2 id={`${section.id}-form`} className="text-3xl font-bold uppercase">
+          {section.formHeading}
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">Fields marked * are required.</p>
+        <div className="mt-6 grid gap-5 sm:grid-cols-2">
+          <div>
+            <label htmlFor="name" className="font-semibold">Name *</label>
+            <input id="name" name="name" required autoComplete="name" className={field} />
+          </div>
+          <div>
+            <label htmlFor="email" className="font-semibold">Email *</label>
+            <input id="email" name="email" required autoComplete="email" type="email" className={field} />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="phone" className="font-semibold">Phone</label>
+            <input id="phone" name="phone" type="tel" autoComplete="tel" className={field} />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="message" className="font-semibold">Message</label>
+            <textarea id="message" name="message" rows={5} className={`${field} py-3`} />
+          </div>
+        </div>
+        <button type="submit" className="btn-copper mt-6">Send message</button>
+        <p role="status" aria-live="polite" className="mt-4 text-sm text-muted-foreground">{message}</p>
+      </form>
+      <div className="space-y-8">
+        <div>
+          <h2 className="eyebrow">Beyond Physical Fitness</h2>
+          <address className="mt-3 space-y-2 text-lg not-italic">
+            <p>{section.address}</p>
+            <p><a href={`tel:${section.phone.replace(/[^0-9+]/g, "")}`} className="underline underline-offset-4">{section.phone}</a></p>
+            <p><a href={`mailto:${section.email}`} className="break-all underline underline-offset-4">{section.email}</a></p>
+          </address>
+        </div>
+        <div>
+          <h2 className="eyebrow">Hours</h2>
+          <p className="mt-3 text-lg">{section.hours}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function SectionBody({ section, mode }: { section: ContentSection; mode: ImageMode }) {
+  switch (section.type) {
+    case "header":
+      return <PageHero eyebrow={section.eyebrow} title={section.title} {...(section.intro ? { intro: section.intro } : {})} />;
+    case "text":
+      return (
+        <section className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
+          <h2 className="text-4xl font-bold uppercase">{section.heading}</h2>
+          <TextBody body={section.body} />
+        </section>
+      );
+    case "photoText":
+      return (
+        <section className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2">
+          <ContentImage image={section.image} mode={mode} className="aspect-[4/3] size-full rounded-xl bg-card" />
+          <div>
+            <h2 className="text-4xl font-bold uppercase md:text-5xl">{section.heading}</h2>
+            <TextBody body={section.body} />
+            <div className="mt-6 flex flex-wrap gap-3">
+              {section.buttonLabel && section.buttonHref && (
+                <ManagedLink href={section.buttonHref} className="btn-outline">
+                  {section.buttonLabel}
+                </ManagedLink>
+              )}
+              {section.secondaryLabel && section.secondaryHref && (
+                <ManagedLink href={section.secondaryHref} className="btn-copper">
+                  {section.secondaryLabel}
+                </ManagedLink>
+              )}
+            </div>
+          </div>
+        </section>
+      );
+    case "trainers":
+      return (
+        <section aria-labelledby={`${section.id}-heading`} className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+          <h2 id={`${section.id}-heading`} className="text-4xl font-bold uppercase md:text-5xl">{section.heading}</h2>
+          <div className="mt-10 grid items-start gap-8 md:grid-cols-2">
+            {section.trainers.map((trainer) => (
+              <article key={trainer.name} className="overflow-hidden rounded-xl border border-border bg-card">
+                <ContentImage image={trainer.image} mode={mode} className="aspect-[4/3] w-full bg-background" />
+                <div className="p-6">
+                  <h3 className="text-3xl font-bold uppercase">{trainer.name}</h3>
+                  <p className="eyebrow mt-1">{trainer.role}</p>
+                  <TextBody body={trainer.bio} />
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      );
+    case "testimonials": {
+      const videos = section.stories.filter((story) => story.videoId);
+      const written = section.stories.filter((story) => story.quote);
+      return (
+        <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+          <h2 className="mb-8 text-4xl font-bold uppercase">{section.heading}</h2>
+          <Tabs defaultValue="videos">
+            <TabsList aria-label="Testimonials" className="mb-8 flex h-auto w-full sm:inline-flex sm:w-auto">
+              <TabsTrigger value="videos" className="min-h-11 flex-1 px-6 text-base sm:flex-none">Videos <span className="ml-2 text-muted-foreground">({videos.length})</span></TabsTrigger>
+              <TabsTrigger value="written" className="min-h-11 flex-1 px-6 text-base sm:flex-none">Written <span className="ml-2 text-muted-foreground">({written.length})</span></TabsTrigger>
+            </TabsList>
+            {([
+              ["videos", videos],
+              ["written", written],
+            ] as const).map(([value, stories]) => (
+              <TabsContent key={value} value={value}>
+                <h2 className="sr-only">{value === "videos" ? "Client videos" : "Written testimonials"}</h2>
+                <ul className="grid items-start gap-8 md:grid-cols-2 lg:grid-cols-3">
+                  {stories.map((story) => (
+                    <li key={story.name}>
+                      <TestimonialCard testimonial={{ name: story.name, kind: story.kind, ...(story.quote ? { quote: story.quote } : {}), ...(story.videoId ? (value === "videos" ? { id: story.videoId } : { relatedVideoId: story.videoId }) : {}) }} />
+                    </li>
+                  ))}
+                </ul>
+              </TabsContent>
+            ))}
+          </Tabs>
+        </section>
+      );
+    }
+    case "gallery":
+      return (
+        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+          {section.groups.map((group) => (
+            <GalleryStrip key={group.title} title={group.title} images={group.images.map((photo) => ({ src: contentImageUrl(photo, mode), alt: photo.alt, fit: photo.fit, focalX: photo.focalX, focalY: photo.focalY }))} />
+          ))}
+        </div>
+      );
+    case "cta":
+      return (
+        <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+          <h2 className="text-3xl font-bold uppercase">{section.heading}</h2>
+          {section.text && <p className="mt-3 text-lg text-muted-foreground">{section.text}</p>}
+          <ManagedLink href={section.buttonHref} className="btn-copper mt-6">{section.buttonLabel}</ManagedLink>
+        </section>
+      );
+    case "scripture":
+      return (
+        <aside aria-label="Scripture" className="mx-auto max-w-4xl px-4 pt-16 text-center sm:px-6">
+          <blockquote className="text-xl leading-relaxed text-muted-foreground">
+            <p>{section.text}</p>
+            <footer className="mt-4 font-semibold text-copper">{section.reference}</footer>
+          </blockquote>
+        </aside>
+      );
+    case "video":
+      return <VideoSection section={section} />;
+    case "social":
+      return (
+        <section aria-labelledby={`${section.id}-heading`} className="mx-auto max-w-3xl px-4 pt-20 sm:px-6">
+          <h2 id={`${section.id}-heading`} className="mb-8 text-4xl font-bold uppercase">{section.heading}</h2>
+          <SocialPost url={section.url} text={section.text} />
+        </section>
+      );
+    case "homeHero":
+      return (
+        <section className="relative overflow-hidden">
+          <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-2">
+            <div>
+              <p className="eyebrow">{section.eyebrow}</p>
+              <h1 className="mt-4 text-5xl font-bold uppercase md:text-7xl">{section.title} <span className="text-copper-gradient">{section.accent}</span></h1>
+              <p className="mt-6 max-w-xl text-lg text-muted-foreground">{section.body}</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <ManagedLink href={section.primaryHref} className="btn-copper">{section.primaryLabel}</ManagedLink>
+                <ManagedLink href={section.secondaryHref} className="btn-outline">{section.secondaryLabel}</ManagedLink>
+              </div>
+            </div>
+            <ContentImage image={section.image} mode={mode} className="mx-auto aspect-square w-full max-w-lg rounded-full shadow-copper" />
+          </div>
+        </section>
+      );
+    case "offers": {
+      const icons = { certificate: GraduationCap, levels: Dumbbell, online: Laptop, groups: Users };
+      return (
+        <section aria-labelledby={`${section.id}-heading`} className="border-y border-border bg-accent">
+          <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
+            <p className="eyebrow">{section.eyebrow}</p>
+            <h2 id={`${section.id}-heading`} className="mt-3 text-4xl font-bold uppercase md:text-5xl">{section.heading}</h2>
+            <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {section.offers.map((offer) => {
+                const Icon = icons[offer.icon];
+                return <li key={offer.title} className="rounded-xl border border-border bg-card p-6"><Icon className="size-8 text-copper" aria-hidden="true" /><h3 className="mt-4 text-2xl font-bold uppercase">{offer.title}</h3><p className="mt-2 text-muted-foreground">{offer.text}</p></li>;
+              })}
+            </ul>
+          </div>
+        </section>
+      );
+    }
+    case "documents":
+      return (
+        <section aria-labelledby={`${section.id}-heading`} className="mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="rounded-2xl border border-border bg-card p-8 md:p-12">
+            <h2 id={`${section.id}-heading`} className="text-3xl font-bold uppercase md:text-4xl">{section.heading}</h2>
+            <p className="mt-2 text-muted-foreground">{section.text}</p>
+            <ul className="mt-6 flex flex-wrap gap-3">
+              {section.documents.map((document) => <li key={document.href}><ManagedLink href={document.href} className="btn-outline"><Download className="size-4" aria-hidden="true" />{document.label}</ManagedLink></li>)}
+            </ul>
+          </div>
+        </section>
+      );
+    case "pricing":
+      return (
+        <>
+          <section aria-labelledby={`${section.id}-heading`} className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
+            <p className="eyebrow">{section.eyebrow}</p>
+            <h2 id={`${section.id}-heading`} className="mt-3 text-4xl font-bold uppercase md:text-5xl">{section.heading}</h2>
+            <ManagedLink href={section.documentHref} className="btn-outline mt-6">{section.documentLabel}</ManagedLink>
+            <div className="mt-10 grid grid-cols-1 gap-10">
+              {section.packages.map((pkg) => (
+                <section key={pkg.id} aria-labelledby={`${section.id}-${pkg.id}`} className="overflow-hidden rounded-xl border border-border bg-card">
+                  <div className="p-6"><h3 id={`${section.id}-${pkg.id}`} className="text-3xl font-bold uppercase">{pkg.title}</h3><p className="mt-2 text-muted-foreground">{pkg.description}</p></div>
+                  <div className="overflow-x-auto"><table className="w-full text-left text-sm"><caption className="px-3 pb-4 text-left font-semibold">{pkg.costLabel}</caption><thead className="border-y border-border bg-accent"><tr><th scope="col" className="px-3 py-4">Sessions</th><th scope="col" className="px-3 py-4">Times per week</th><th scope="col" className="px-3 py-4 text-right">30 min</th><th scope="col" className="px-3 py-4 text-right">1 hour</th></tr></thead><tbody className="divide-y divide-border">{pkg.plans.map((plan) => <tr key={plan.sessions}><th scope="row" className="px-3 py-4">{plan.sessions}</th><td className="px-3 py-4 text-muted-foreground">{plan.frequency}</td><td className="px-3 py-4 text-right font-semibold">{plan.halfHour}</td><td className="px-3 py-4 text-right font-semibold">{plan.hour}</td></tr>)}</tbody></table></div>
+                  {pkg.id === "individual" && <p className="border-t border-border p-6 text-sm text-muted-foreground">{section.singleSession}</p>}
+                </section>
+              ))}
+            </div>
+          </section>
+          <section aria-label="Good to know" className="border-y border-border bg-accent"><div className="mx-auto max-w-7xl px-4 py-16 sm:px-6"><h2 className="text-3xl font-bold uppercase">Good to know</h2><dl className="mt-8 grid grid-cols-1 gap-8">{section.notes.map((note) => <div key={note.title}><dt className="text-xl font-semibold">{note.title}</dt><dd className="mt-2 text-muted-foreground">{note.text}</dd></div>)}</dl></div></section>
+        </>
+      );
+    case "contact":
+      return <ContactSection section={section} />;
+  }
+}
+
+export function ContentRenderer({
+  content,
+  mode = "live",
+  selectedSectionId,
+  onSelectSection,
+}: {
+  content: PageContent;
+  mode?: ImageMode;
+  selectedSectionId?: string;
+  onSelectSection?: (id: string) => void;
+}) {
+  const theme = content.theme;
+  const fontUrl = googleFontsUrl(theme);
+  useEffect(() => {
+    if (!fontUrl) return;
+    let link = document.querySelector<HTMLLinkElement>("link[data-content-fonts]");
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.dataset["contentFonts"] = "true";
+      document.head.append(link);
+    }
+    link.href = fontUrl;
+  }, [fontUrl]);
+  const themeStyle = theme
+    ? ({
+        "--background": theme.background,
+        "--foreground": theme.foreground,
+        "--card": theme.card,
+        "--card-foreground": theme.foreground,
+        "--muted": theme.card,
+        "--muted-foreground": theme.mutedForeground,
+        "--accent": theme.card,
+        "--accent-foreground": theme.foreground,
+        "--copper": theme.accent,
+        "--primary": theme.accent,
+        "--primary-foreground": theme.accentText,
+        "--gradient-copper": `linear-gradient(135deg, ${theme.accent}, ${theme.accent})`,
+        "--font-sans": `"${theme.bodyFont}", ui-sans-serif, sans-serif`,
+        "--font-display": `"${theme.headingFont}", ui-sans-serif, sans-serif`,
+      } as CSSProperties)
+    : undefined;
+  return (
+    <div style={themeStyle} className={theme ? "bg-background text-foreground" : undefined} data-default-theme={!theme ? "true" : undefined}>
+      {content.sections.map((section) => {
+        const body = <SectionBody section={section} mode={mode} />;
+        if (!onSelectSection) return <div key={section.id}>{body}</div>;
+        const selected = selectedSectionId === section.id;
+        return (
+          <div key={section.id} className={`relative ${selected ? "outline outline-4 outline-copper" : ""}`}>
+            {body}
+            <Button
+              type="button"
+              size="sm"
+              variant={selected ? "default" : "outline"}
+              className="absolute right-3 top-3 z-20 shadow-lg"
+              aria-pressed={selected}
+              aria-label={`Edit ${sectionLabels[section.type]} section`}
+              onClick={() => onSelectSection(section.id)}
+            >
+              Edit {sectionLabels[section.type]}
+            </Button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

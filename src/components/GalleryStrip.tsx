@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Expand } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
-type GalleryImage = { src: string; alt: string };
+type GalleryImage = { src: string; alt: string; fit?: "contain" | "cover"; focalX?: number; focalY?: number };
 export function GalleryStrip({ title, images }: { title: string; images: GalleryImage[] }) {
   const strip = useRef<HTMLUListElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -87,7 +87,13 @@ export function GalleryStrip({ title, images }: { title: string; images: Gallery
                 setSelected(i);
               }}
             >
-              <img src={g.src} alt={g.alt} loading="lazy" className="size-full object-contain" />
+              <img
+                src={g.src}
+                alt={g.alt}
+                loading="lazy"
+                className={`size-full ${g.fit === "cover" ? "object-cover" : "object-contain"}`}
+                style={{ objectPosition: `${g.focalX ?? 50}% ${g.focalY ?? 50}%` }}
+              />
               <span className="absolute bottom-3 right-3 flex size-10 items-center justify-center rounded-md bg-background/90 text-foreground">
                 <Expand aria-hidden="true" />
               </span>
@@ -115,7 +121,12 @@ export function GalleryStrip({ title, images }: { title: string; images: Gallery
             Photo {(selected ?? 0) + 1} of {images.length}
           </DialogDescription>
           {image && (
-            <img src={image.src} alt={image.alt} className="max-h-[65dvh] w-full object-contain" />
+            <img
+              src={image.src}
+              alt={image.alt}
+              className="max-h-[65dvh] w-full object-contain"
+              style={{ objectPosition: `${image.focalX ?? 50}% ${image.focalY ?? 50}%` }}
+            />
           )}
           <div className="flex justify-between">
             <Button

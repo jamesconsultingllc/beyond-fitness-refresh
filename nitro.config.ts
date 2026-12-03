@@ -15,6 +15,12 @@ export default defineNitroConfig({
   cloudflare: {
     wrangler: {
       ...(production && { name: "beyond-fitness-refresh" }),
+      r2_buckets: [
+        {
+          binding: "CONTENT_IMAGES",
+          bucket_name: production ? "bpf-content-production-images" : "bpf-content-preview-images",
+        },
+      ],
       d1_databases: production
         ? [
             {
@@ -24,7 +30,10 @@ export default defineNitroConfig({
             },
           ]
         : [previewDatabase],
-      previews: { d1_databases: [previewDatabase] },
+      previews: {
+        d1_databases: [previewDatabase],
+        r2_buckets: [{ binding: "CONTENT_IMAGES", bucket_name: "bpf-content-preview-images" }],
+      },
     },
   },
 });

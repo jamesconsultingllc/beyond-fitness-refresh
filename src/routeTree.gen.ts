@@ -24,16 +24,24 @@ import { Route as TestimonialsRouteImport } from './routes/testimonials'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as CheckoutCancelRouteImport } from './routes/checkout/cancel'
 import { Route as CheckoutSuccessRouteImport } from './routes/checkout/success'
+import { Route as PagesSlugRouteImport } from './routes/pages/$slug'
+import { Route as AdminContentIndexRouteImport } from './routes/admin/content/index'
+import { Route as AdminContentPageIdRouteImport } from './routes/admin/content/$pageId'
+import { Route as AdminContentNewRouteImport } from './routes/admin/content/new'
 import { Route as AdminInventoryIndexRouteImport } from './routes/admin/inventory/index'
 import { Route as AdminInventoryKeyRouteImport } from './routes/admin/inventory/$key'
 import { Route as AdminInventoryNewRouteImport } from './routes/admin/inventory/new'
 import { Route as AdminOrdersIndexRouteImport } from './routes/admin/orders/index'
 import { Route as AdminOrdersIdRouteImport } from './routes/admin/orders/$id'
 import { Route as ApiAdminCatalogRouteImport } from './routes/api/admin/catalog'
+import { Route as ApiAdminContentRouteImport } from './routes/api/admin/content'
 import { Route as ApiAdminInventoryRouteImport } from './routes/api/admin/inventory'
 import { Route as ApiAdminOrdersRouteImport } from './routes/api/admin/orders'
 import { Route as ApiAdminPhotoRouteImport } from './routes/api/admin/photo'
+import { Route as ApiContentAdminStatusRouteImport } from './routes/api/content/admin-status'
+import { Route as ApiContentImageRouteImport } from './routes/api/content/image'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
+import { Route as ApiAdminContentImageRouteImport } from './routes/api/admin/content/image'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -110,6 +118,26 @@ const CheckoutSuccessRoute = CheckoutSuccessRouteImport.update({
   path: '/checkout/success',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PagesSlugRoute = PagesSlugRouteImport.update({
+  id: '/pages/$slug',
+  path: '/pages/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminContentIndexRoute = AdminContentIndexRouteImport.update({
+  id: '/content/',
+  path: '/content/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminContentPageIdRoute = AdminContentPageIdRouteImport.update({
+  id: '/content/$pageId',
+  path: '/content/$pageId',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminContentNewRoute = AdminContentNewRouteImport.update({
+  id: '/content/new',
+  path: '/content/new',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminInventoryIndexRoute = AdminInventoryIndexRouteImport.update({
   id: '/inventory/',
   path: '/inventory/',
@@ -140,6 +168,11 @@ const ApiAdminCatalogRoute = ApiAdminCatalogRouteImport.update({
   path: '/api/admin/catalog',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAdminContentRoute = ApiAdminContentRouteImport.update({
+  id: '/api/admin/content',
+  path: '/api/admin/content',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAdminInventoryRoute = ApiAdminInventoryRouteImport.update({
   id: '/api/admin/inventory',
   path: '/api/admin/inventory',
@@ -155,10 +188,25 @@ const ApiAdminPhotoRoute = ApiAdminPhotoRouteImport.update({
   path: '/api/admin/photo',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiContentAdminStatusRoute = ApiContentAdminStatusRouteImport.update({
+  id: '/api/content/admin-status',
+  path: '/api/content/admin-status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiContentImageRoute = ApiContentImageRouteImport.update({
+  id: '/api/content/image',
+  path: '/api/content/image',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   id: '/api/stripe/webhook',
   path: '/api/stripe/webhook',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminContentImageRoute = ApiAdminContentImageRouteImport.update({
+  id: '/image',
+  path: '/image',
+  getParentRoute: () => ApiAdminContentRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -176,17 +224,25 @@ export interface FileRoutesByFullPath {
   '/testimonials': typeof TestimonialsRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
   '/checkout/success': typeof CheckoutSuccessRoute
+  '/pages/$slug': typeof PagesSlugRoute
   '/admin/': typeof AdminIndexRoute
+  '/admin/content/$pageId': typeof AdminContentPageIdRoute
+  '/admin/content/new': typeof AdminContentNewRoute
   '/admin/inventory/$key': typeof AdminInventoryKeyRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
+  '/api/admin/content': typeof ApiAdminContentRouteWithChildren
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
   '/api/admin/orders': typeof ApiAdminOrdersRoute
   '/api/admin/photo': typeof ApiAdminPhotoRoute
+  '/api/content/admin-status': typeof ApiContentAdminStatusRoute
+  '/api/content/image': typeof ApiContentImageRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/admin/content/': typeof AdminContentIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
   '/admin/orders/': typeof AdminOrdersIndexRoute
+  '/api/admin/content/image': typeof ApiAdminContentImageRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -202,17 +258,25 @@ export interface FileRoutesByTo {
   '/testimonials': typeof TestimonialsRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
   '/checkout/success': typeof CheckoutSuccessRoute
+  '/pages/$slug': typeof PagesSlugRoute
   '/admin': typeof AdminIndexRoute
+  '/admin/content/$pageId': typeof AdminContentPageIdRoute
+  '/admin/content/new': typeof AdminContentNewRoute
   '/admin/inventory/$key': typeof AdminInventoryKeyRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
+  '/api/admin/content': typeof ApiAdminContentRouteWithChildren
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
   '/api/admin/orders': typeof ApiAdminOrdersRoute
   '/api/admin/photo': typeof ApiAdminPhotoRoute
+  '/api/content/admin-status': typeof ApiContentAdminStatusRoute
+  '/api/content/image': typeof ApiContentImageRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/admin/content': typeof AdminContentIndexRoute
   '/admin/inventory': typeof AdminInventoryIndexRoute
   '/admin/orders': typeof AdminOrdersIndexRoute
+  '/api/admin/content/image': typeof ApiAdminContentImageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -230,17 +294,25 @@ export interface FileRoutesById {
   '/testimonials': typeof TestimonialsRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
   '/checkout/success': typeof CheckoutSuccessRoute
+  '/pages/$slug': typeof PagesSlugRoute
   '/admin/': typeof AdminIndexRoute
+  '/admin/content/$pageId': typeof AdminContentPageIdRoute
+  '/admin/content/new': typeof AdminContentNewRoute
   '/admin/inventory/$key': typeof AdminInventoryKeyRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
+  '/api/admin/content': typeof ApiAdminContentRouteWithChildren
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
   '/api/admin/orders': typeof ApiAdminOrdersRoute
   '/api/admin/photo': typeof ApiAdminPhotoRoute
+  '/api/content/admin-status': typeof ApiContentAdminStatusRoute
+  '/api/content/image': typeof ApiContentImageRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/admin/content/': typeof AdminContentIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
   '/admin/orders/': typeof AdminOrdersIndexRoute
+  '/api/admin/content/image': typeof ApiAdminContentImageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -259,17 +331,25 @@ export interface FileRouteTypes {
     | '/testimonials'
     | '/checkout/cancel'
     | '/checkout/success'
+    | '/pages/$slug'
     | '/admin/'
+    | '/admin/content/$pageId'
+    | '/admin/content/new'
     | '/admin/inventory/$key'
     | '/admin/inventory/new'
     | '/admin/orders/$id'
     | '/api/admin/catalog'
+    | '/api/admin/content'
     | '/api/admin/inventory'
     | '/api/admin/orders'
     | '/api/admin/photo'
+    | '/api/content/admin-status'
+    | '/api/content/image'
     | '/api/stripe/webhook'
+    | '/admin/content/'
     | '/admin/inventory/'
     | '/admin/orders/'
+    | '/api/admin/content/image'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -285,17 +365,25 @@ export interface FileRouteTypes {
     | '/testimonials'
     | '/checkout/cancel'
     | '/checkout/success'
+    | '/pages/$slug'
     | '/admin'
+    | '/admin/content/$pageId'
+    | '/admin/content/new'
     | '/admin/inventory/$key'
     | '/admin/inventory/new'
     | '/admin/orders/$id'
     | '/api/admin/catalog'
+    | '/api/admin/content'
     | '/api/admin/inventory'
     | '/api/admin/orders'
     | '/api/admin/photo'
+    | '/api/content/admin-status'
+    | '/api/content/image'
     | '/api/stripe/webhook'
+    | '/admin/content'
     | '/admin/inventory'
     | '/admin/orders'
+    | '/api/admin/content/image'
   id:
     | '__root__'
     | '/'
@@ -312,17 +400,25 @@ export interface FileRouteTypes {
     | '/testimonials'
     | '/checkout/cancel'
     | '/checkout/success'
+    | '/pages/$slug'
     | '/admin/'
+    | '/admin/content/$pageId'
+    | '/admin/content/new'
     | '/admin/inventory/$key'
     | '/admin/inventory/new'
     | '/admin/orders/$id'
     | '/api/admin/catalog'
+    | '/api/admin/content'
     | '/api/admin/inventory'
     | '/api/admin/orders'
     | '/api/admin/photo'
+    | '/api/content/admin-status'
+    | '/api/content/image'
     | '/api/stripe/webhook'
+    | '/admin/content/'
     | '/admin/inventory/'
     | '/admin/orders/'
+    | '/api/admin/content/image'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -340,10 +436,14 @@ export interface RootRouteChildren {
   TestimonialsRoute: typeof TestimonialsRoute
   CheckoutCancelRoute: typeof CheckoutCancelRoute
   CheckoutSuccessRoute: typeof CheckoutSuccessRoute
+  PagesSlugRoute: typeof PagesSlugRoute
   ApiAdminCatalogRoute: typeof ApiAdminCatalogRoute
+  ApiAdminContentRoute: typeof ApiAdminContentRouteWithChildren
   ApiAdminInventoryRoute: typeof ApiAdminInventoryRoute
   ApiAdminOrdersRoute: typeof ApiAdminOrdersRoute
   ApiAdminPhotoRoute: typeof ApiAdminPhotoRoute
+  ApiContentAdminStatusRoute: typeof ApiContentAdminStatusRoute
+  ApiContentImageRoute: typeof ApiContentImageRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
 }
 
@@ -454,6 +554,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CheckoutSuccessRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pages/$slug': {
+      id: '/pages/$slug'
+      path: '/pages/$slug'
+      fullPath: '/pages/$slug'
+      preLoaderRoute: typeof PagesSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/content/': {
+      id: '/admin/content/'
+      path: '/content'
+      fullPath: '/admin/content/'
+      preLoaderRoute: typeof AdminContentIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/content/$pageId': {
+      id: '/admin/content/$pageId'
+      path: '/content/$pageId'
+      fullPath: '/admin/content/$pageId'
+      preLoaderRoute: typeof AdminContentPageIdRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/content/new': {
+      id: '/admin/content/new'
+      path: '/content/new'
+      fullPath: '/admin/content/new'
+      preLoaderRoute: typeof AdminContentNewRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/inventory/': {
       id: '/admin/inventory/'
       path: '/inventory'
@@ -496,6 +624,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminCatalogRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/content': {
+      id: '/api/admin/content'
+      path: '/api/admin/content'
+      fullPath: '/api/admin/content'
+      preLoaderRoute: typeof ApiAdminContentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/admin/inventory': {
       id: '/api/admin/inventory'
       path: '/api/admin/inventory'
@@ -517,6 +652,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminPhotoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/content/admin-status': {
+      id: '/api/content/admin-status'
+      path: '/api/content/admin-status'
+      fullPath: '/api/content/admin-status'
+      preLoaderRoute: typeof ApiContentAdminStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/content/image': {
+      id: '/api/content/image'
+      path: '/api/content/image'
+      fullPath: '/api/content/image'
+      preLoaderRoute: typeof ApiContentImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/stripe/webhook': {
       id: '/api/stripe/webhook'
       path: '/api/stripe/webhook'
@@ -524,28 +673,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStripeWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/admin/content/image': {
+      id: '/api/admin/content/image'
+      path: '/image'
+      fullPath: '/api/admin/content/image'
+      preLoaderRoute: typeof ApiAdminContentImageRouteImport
+      parentRoute: typeof ApiAdminContentRoute
+    }
   }
 }
 
 interface AdminRouteChildren {
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminContentPageIdRoute: typeof AdminContentPageIdRoute
+  AdminContentNewRoute: typeof AdminContentNewRoute
   AdminInventoryKeyRoute: typeof AdminInventoryKeyRoute
   AdminInventoryNewRoute: typeof AdminInventoryNewRoute
   AdminOrdersIdRoute: typeof AdminOrdersIdRoute
+  AdminContentIndexRoute: typeof AdminContentIndexRoute
   AdminInventoryIndexRoute: typeof AdminInventoryIndexRoute
   AdminOrdersIndexRoute: typeof AdminOrdersIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
   AdminIndexRoute: AdminIndexRoute,
+  AdminContentPageIdRoute: AdminContentPageIdRoute,
+  AdminContentNewRoute: AdminContentNewRoute,
   AdminInventoryKeyRoute: AdminInventoryKeyRoute,
   AdminInventoryNewRoute: AdminInventoryNewRoute,
   AdminOrdersIdRoute: AdminOrdersIdRoute,
+  AdminContentIndexRoute: AdminContentIndexRoute,
   AdminInventoryIndexRoute: AdminInventoryIndexRoute,
   AdminOrdersIndexRoute: AdminOrdersIndexRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
+interface ApiAdminContentRouteChildren {
+  ApiAdminContentImageRoute: typeof ApiAdminContentImageRoute
+}
+
+const ApiAdminContentRouteChildren: ApiAdminContentRouteChildren = {
+  ApiAdminContentImageRoute: ApiAdminContentImageRoute,
+}
+
+const ApiAdminContentRouteWithChildren = ApiAdminContentRoute._addFileChildren(
+  ApiAdminContentRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -562,10 +736,14 @@ const rootRouteChildren: RootRouteChildren = {
   TestimonialsRoute: TestimonialsRoute,
   CheckoutCancelRoute: CheckoutCancelRoute,
   CheckoutSuccessRoute: CheckoutSuccessRoute,
+  PagesSlugRoute: PagesSlugRoute,
   ApiAdminCatalogRoute: ApiAdminCatalogRoute,
+  ApiAdminContentRoute: ApiAdminContentRouteWithChildren,
   ApiAdminInventoryRoute: ApiAdminInventoryRoute,
   ApiAdminOrdersRoute: ApiAdminOrdersRoute,
   ApiAdminPhotoRoute: ApiAdminPhotoRoute,
+  ApiContentAdminStatusRoute: ApiContentAdminStatusRoute,
+  ApiContentImageRoute: ApiContentImageRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
 }
 export const routeTree = rootRouteImport

@@ -23,16 +23,17 @@ export const Route = createFileRoute("/admin")({
 const tabs = [
   { to: "/admin/orders", label: "Orders" },
   { to: "/admin/inventory", label: "Inventory" },
+  { to: "/admin/content", label: "Website content" },
 ] as const;
 
 function AdminLayout() {
   // Same query the Inventory page uses; here only for the signed-in email.
   const { data } = useQuery({ queryKey: ["admin", "inventory"], queryFn: fetchInventory });
   return (
-    <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
+    <section className="mx-auto max-w-[1600px] px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-wide text-copper">Shop admin</p>
+          <p className="text-sm font-semibold uppercase tracking-wide text-copper">Site admin</p>
           <nav aria-label="Admin" className="mt-2 flex gap-2">
             {tabs.map((t) => (
               <Link
@@ -63,7 +64,7 @@ function AdminLayout() {
           </a>
         </div>
       </div>
-      <div className="pt-6">
+      <div className="pt-6" id="admin-content">
         <Outlet />
       </div>
     </section>

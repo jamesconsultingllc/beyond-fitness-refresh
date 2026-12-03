@@ -88,6 +88,9 @@ export const nav = [
   { to: "/contact", label: "Contact" },
 ] as const;
 
+const trainerizeCheckout = (planGUID: string) =>
+  `https://www.trainerize.me/checkout/beyondphysicalfitness/Natasha.Renette?planGUID=${planGUID}&mode=checkout`;
+
 export const trainingPricing = {
   packages: [
     {
@@ -96,9 +99,30 @@ export const trainingPricing = {
       description: "One-on-one personal training.",
       costLabel: "Monthly cost",
       plans: [
-        { sessions: 4, frequency: "Once", halfHour: "$175", hour: "$313" },
-        { sessions: 8, frequency: "Twice", halfHour: "$304", hour: "$548" },
-        { sessions: 12, frequency: "Three times", halfHour: "$391", hour: "$705" },
+        {
+          sessions: 4,
+          frequency: "Once",
+          halfHour: "$175",
+          hour: "$313",
+          halfHourCheckout: trainerizeCheckout("30a6b526321b4acda400c67ece8eda0b"),
+          hourCheckout: trainerizeCheckout("aaf37901163b4bb6ad12c727941b40ed"),
+        },
+        {
+          sessions: 8,
+          frequency: "Twice",
+          halfHour: "$304",
+          hour: "$548",
+          halfHourCheckout: trainerizeCheckout("a422f90bd2164281af973b35e0d30311"),
+          hourCheckout: trainerizeCheckout("976b1b9d3e244ad5bae6f3531cb3f7ba"),
+        },
+        {
+          sessions: 12,
+          frequency: "Three times",
+          halfHour: "$391",
+          hour: "$705",
+          halfHourCheckout: trainerizeCheckout("7082d8bb2af74793974aa574b1a2f44d"),
+          hourCheckout: trainerizeCheckout("c82d2b72091c49ffa6ea4773cd85df5a"),
+        },
       ],
     },
     {
@@ -107,8 +131,22 @@ export const trainingPricing = {
       description: "Personal training with a partner.",
       costLabel: "Monthly cost per person",
       plans: [
-        { sessions: 8, frequency: "Twice", halfHour: "$218", hour: "$391" },
-        { sessions: 12, frequency: "Three times", halfHour: "$288", hour: "$517" },
+        {
+          sessions: 8,
+          frequency: "Twice",
+          halfHour: "$218",
+          hour: "$391",
+          halfHourCheckout: trainerizeCheckout("5f653d0b2a9c40b6a2bc08f5f9b09e88"),
+          hourCheckout: trainerizeCheckout("c96bac7cc2ab4a5c86a0ead6f899ebb3"),
+        },
+        {
+          sessions: 12,
+          frequency: "Three times",
+          halfHour: "$288",
+          hour: "$517",
+          halfHourCheckout: trainerizeCheckout("ef4aca033bd94d4c827701807ab3b164"),
+          hourCheckout: trainerizeCheckout("937c483dfc6c4d74aba25ad727bdad11"),
+        },
       ],
     },
     {
@@ -117,14 +155,33 @@ export const trainingPricing = {
       description: "Personal training together as a group.",
       costLabel: "Monthly cost per person",
       plans: [
-        { sessions: 8, frequency: "Twice", halfHour: "$191", hour: "$345" },
-        { sessions: 12, frequency: "Three times", halfHour: "$248", hour: "$446" },
+        {
+          sessions: 8,
+          frequency: "Twice",
+          halfHour: "$191",
+          hour: "$345",
+          halfHourCheckout: trainerizeCheckout("b00c68e8cf8b474da268f9c9de29d3ba"),
+          hourCheckout: trainerizeCheckout("faba2e4b305d4477bea3f46b94f81a1e"),
+        },
+        {
+          sessions: 12,
+          frequency: "Three times",
+          halfHour: "$248",
+          hour: "$446",
+          halfHourCheckout: trainerizeCheckout("4c9796704ba04cacbe1ff80da2d5bb05"),
+          hourCheckout: trainerizeCheckout("e8b131de9c0f4a4f891fef7130849c17"),
+        },
       ],
     },
   ],
   singleSession: "A single individual personal training session is $49 (30 minutes only).",
+  singleSessionCheckout: trainerizeCheckout("7c90d406e18842ddb65371025b394ef1"),
   notes: [
-    { title: "Measurement consultations", text: "Measurement consultations are $60." },
+    {
+      title: "Measurement consultations",
+      text: "Measurement consultations are $60.",
+      checkout: trainerizeCheckout("433c0441ffae43e68b216309caadcf77"),
+    },
     {
       title: "Youth & senior savings",
       text: "Take 10% off personal training for children under 18 and seniors over 64.",

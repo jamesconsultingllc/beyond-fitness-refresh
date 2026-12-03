@@ -3,6 +3,7 @@ import { Download, Dumbbell, GraduationCap, Laptop, Play, Users } from "lucide-r
 import { Link } from "@tanstack/react-router";
 import type { ContentSection, ImageUse, PageContent } from "@/lib/content";
 import { googleFontsUrl, sectionLabels } from "@/lib/content";
+import { trainingPricing } from "@/lib/site";
 import { GalleryStrip } from "@/components/GalleryStrip";
 import { PageHero } from "@/components/PageHero";
 import { SocialPost } from "@/components/SocialPost";
@@ -79,6 +80,14 @@ function ManagedLink({
       {children}
       {external && <span className="sr-only"> (opens in new tab)</span>}
     </a>
+  );
+}
+
+function BuyLink({ href, product }: { href: string; product: string }) {
+  return (
+    <ManagedLink href={href} className="inline-flex min-h-6 min-w-6 items-center justify-center underline underline-offset-4">
+      Buy<span className="sr-only"> {product} on Trainerize</span>
+    </ManagedLink>
   );
 }
 
@@ -377,13 +386,45 @@ function SectionBody({ section, mode }: { section: ContentSection; mode: ImageMo
               {section.packages.map((pkg) => (
                 <section key={pkg.id} aria-labelledby={`${section.id}-${pkg.id}`} className="overflow-hidden rounded-xl border border-border bg-card">
                   <div className="p-6"><h3 id={`${section.id}-${pkg.id}`} className="text-3xl font-bold uppercase">{pkg.title}</h3><p className="mt-2 text-muted-foreground">{pkg.description}</p></div>
-                  <div className="overflow-x-auto"><table className="w-full text-left text-sm"><caption className="px-3 pb-4 text-left font-semibold">{pkg.costLabel}</caption><thead className="border-y border-border bg-accent"><tr><th scope="col" className="px-3 py-4">Sessions</th><th scope="col" className="px-3 py-4">Times per week</th><th scope="col" className="px-3 py-4 text-right">30 min</th><th scope="col" className="px-3 py-4 text-right">1 hour</th></tr></thead><tbody className="divide-y divide-border">{pkg.plans.map((plan) => <tr key={plan.sessions}><th scope="row" className="px-3 py-4">{plan.sessions}</th><td className="px-3 py-4 text-muted-foreground">{plan.frequency}</td><td className="px-3 py-4 text-right font-semibold">{plan.halfHour}</td><td className="px-3 py-4 text-right font-semibold">{plan.hour}</td></tr>)}</tbody></table></div>
-                  {pkg.id === "individual" && <p className="border-t border-border p-6 text-sm text-muted-foreground">{section.singleSession}</p>}
+                  <div className="overflow-x-auto" role="region" aria-label={`${pkg.title} pricing table`} tabIndex={0}>
+                    <table className="w-full text-left text-sm">
+                      <caption className="px-3 pb-4 text-left font-semibold">{pkg.costLabel}</caption>
+                      <thead className="border-y border-border bg-accent"><tr><th scope="col" className="px-3 py-4">Sessions</th><th scope="col" className="px-3 py-4">Times per week</th><th scope="col" className="px-3 py-4 text-right">30 min</th><th scope="col" className="px-3 py-4 text-right">1 hour</th></tr></thead>
+                      <tbody className="divide-y divide-border">
+                        {pkg.plans.map((plan) => {
+                          const knownPackage = trainingPricing.packages.find((item) => item.id === pkg.id && item.title === pkg.title);
+                          const knownPlan = knownPackage?.plans.find((item) => item.sessions === plan.sessions && item.frequency === plan.frequency);
+                          return (
+                            <tr key={plan.sessions}>
+                              <th scope="row" className="px-3 py-4">{plan.sessions}</th>
+                              <td className="px-3 py-4 text-muted-foreground">{plan.frequency}</td>
+                              <td className="px-3 py-4 text-right font-semibold">
+                                <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                                  <span>{plan.halfHour}</span>
+                                  {knownPlan?.halfHour === plan.halfHour && <BuyLink href={knownPlan.halfHourCheckout} product={`${pkg.title}, ${plan.sessions} sessions, 30 minutes, ${plan.halfHour}`} />}
+                                </span>
+                              </td>
+                              <td className="px-3 py-4 text-right font-semibold">
+                                <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                                  <span>{plan.hour}</span>
+                                  {knownPlan?.hour === plan.hour && <BuyLink href={knownPlan.hourCheckout} product={`${pkg.title}, ${plan.sessions} sessions, 1 hour, ${plan.hour}`} />}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {pkg.id === "individual" && <p className="border-t border-border p-6 text-sm text-muted-foreground">{section.singleSession} {section.singleSession === trainingPricing.singleSession && <BuyLink href={trainingPricing.singleSessionCheckout} product="a single individual session, 30 minutes, $49" />}</p>}
                 </section>
               ))}
             </div>
           </section>
-          <section aria-label="Good to know" className="border-y border-border bg-accent"><div className="mx-auto max-w-7xl px-4 py-16 sm:px-6"><h2 className="text-3xl font-bold uppercase">Good to know</h2><dl className="mt-8 grid grid-cols-1 gap-8">{section.notes.map((note) => <div key={note.title}><dt className="text-xl font-semibold">{note.title}</dt><dd className="mt-2 text-muted-foreground">{note.text}</dd></div>)}</dl></div></section>
+          <section aria-label="Good to know" className="border-y border-border bg-accent"><div className="mx-auto max-w-7xl px-4 py-16 sm:px-6"><h2 className="text-3xl font-bold uppercase">Good to know</h2><dl className="mt-8 grid grid-cols-1 gap-8">{section.notes.map((note) => {
+            const knownNote = trainingPricing.notes.find((item) => item.title === note.title && item.text === note.text);
+            return <div key={note.title}><dt className="text-xl font-semibold">{note.title}</dt><dd className="mt-2 text-muted-foreground">{note.text} {knownNote?.checkout && <BuyLink href={knownNote.checkout} product={`${note.title}, $60`} />}</dd></div>;
+          })}</dl></div></section>
         </>
       );
     case "contact":

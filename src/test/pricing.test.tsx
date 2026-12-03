@@ -1,4 +1,6 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { seedPages } from "@/lib/content-seeds";
+import { pageContentSchema, type PageContent } from "@/lib/content";
 import { createRouter, RouterContextProvider } from "@tanstack/react-router";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,14 +12,21 @@ import { Route as AboutRoute } from "@/routes/about";
 
 afterEach(cleanup);
 
-function renderPage(route: typeof HomeRoute | typeof PricingRoute | typeof AboutRoute) {
-  const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+function renderPage(route: typeof HomeRoute | typeof PricingRoute | typeof AboutRoute, pricing?: PageContent) {
+  const queryClient = new QueryClient();
+  for (const content of Object.values(seedPages)) {
+    queryClient.setQueryData(["published-page", content.slug], { content, version: 1 });
+  }
+  if (pricing) queryClient.setQueryData(["published-page", "/pricing"], { content: pricing, version: 1 });
+  const router = createRouter({ routeTree, context: { queryClient } });
   const Component = route.options.component;
   if (!Component) throw new Error("Page component is missing");
   return render(
-    <RouterContextProvider router={router}>
-      <Component />
-    </RouterContextProvider>,
+    <QueryClientProvider client={queryClient}>
+      <RouterContextProvider router={router}>
+        <Component />
+      </RouterContextProvider>
+    </QueryClientProvider>,
   );
 }
 
@@ -70,7 +79,7 @@ describe("Personal training pricing", () => {
   });
 
   it("links only the listed products to their distinct Trainerize checkouts", () => {
-    renderPage(PricingRoute);
+    renderPage(PricingRoute, pageContentSchema.parse(seedPages["pricing"]));
 
     const expectedProducts = [
       ["Individual, 4 sessions, 30 minutes, $175", "30a6b526321b4acda400c67ece8eda0b"],
@@ -121,6 +130,25 @@ describe("Personal training pricing", () => {
             });
         });
     });
+  });
+
+  it("does not offer a mismatched checkout when saved pricing content changes", () => {
+    const pricing = pageContentSchema.parse(seedPages["pricing"]);
+    const section = pricing.sections.find((item) => item.type === "pricing");
+    if (!section || section.type !== "pricing") throw new Error("Pricing section is missing");
+    const individual = section.packages.find((pkg) => pkg.id === "individual");
+    const plan = individual?.plans.find((item) => item.sessions === 4);
+    const consultation = section.notes.find((note) => note.title === "Measurement consultations");
+    if (!plan || !consultation) throw new Error("Pricing content is missing");
+    plan.halfHour = "$200";
+    section.singleSession = "A single session is $55.";
+    consultation.text = "Measurement consultations are $65.";
+
+    renderPage(PricingRoute, pricing);
+    expect(screen.queryByRole("link", { name: /Individual, 4 sessions, 30 minutes/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Individual, 4 sessions, 1 hour/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /single individual session/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Measurement consultations/ })).not.toBeInTheDocument();
   });
 
   it("directs package inquiries to pricing and keeps PDF links out of the current tab", () => {

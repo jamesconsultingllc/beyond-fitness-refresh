@@ -1,8 +1,16 @@
 # Roadmap
+- [x] Upgrade existing editorial pages with precise trainer/photo selection, section and item composition, formatted copy, real device previews, autosave, undo/redo, and conflict review
+- [x] Demonstrate About photo/crop/testimonial benchmark, draft reload, undo, failed save, two-tab conflict, public phone/desktop matching, four-publish retention, restore, and visibility Recheck in dev preview
+- [ ] Verify signed-in and signed-out editor isolation on the real Cloudflare preview — waiting on Cloudflare Access, D1 migrations, and R2 setup
+- [ ] Verify real checkout after editor changes — waiting on a configured Stripe catalog and checkout credentials
 - [x] Modernized site (home, about, testimonials, gallery, contact, shop)
-- [ ] Add Ecwid store ID in src/lib/site.ts — waiting on user
-- [ ] Sync updated home content and page scriptures from the original site.
-- [ ] Add About video and X post.
-- [ ] Import every testimonial with its matching quote.
-- [ ] Restore complete gallery groups with easy scrolling.
-- [ ] Identify original chat service and reuse it if supported.
+- [x] Native storefront and cart; Ecwid is no longer used
+- [x] Sync home content, scriptures, About video/X post, all testimonials, grouped galleries, and identify chat
+- [x] Build admin visual content editor with shared public/preview renderer
+- [x] Add D1-backed pages, drafts, three-version publishing, restore, and stale-edit protection
+- [x] Add private R2 image uploads with fit/focal-point controls and retained-version references
+- [x] Add admin dashboard, direct-page editing, new pages, navigation controls, and live-status checks
+- [x] Add owner-controlled color and font choices, defaulting to the current accessible site palette
+- [x] Add owner guide and authorization, accessibility, and version-history tests
+- [ ] Run the real Cloudflare preview workflow — waiting on Cloudflare authentication to create `bpf-content-preview-images` and migrate `bpf-content-preview`
+- [ ] Production D1 migration and R2 setup — waiting on owner approval

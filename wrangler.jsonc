@@ -1,9 +1,8 @@
 // Read by Nitro at build time and merged into the generated .output/server/wrangler.json.
 // Nitro sets `main`, `assets` and compatibility settings itself; only set what it can't infer.
 {
-  // Defaults to the DEV Worker on purpose: a deploy/preview command that forgets --name
-  // can only ever touch dev. The production Worker's build commands must pass
-  // `--name beyond-fitness-refresh` explicitly.
+  // Default builds target dev. nitro.config.ts selects the matching CONTENT_DB
+  // and only overrides this name for an explicit production build.
   "name": "beyond-fitness-refresh-dev",
   // Keep variables set in the dashboard on the dev/production Workers when deploying
   // (otherwise `wrangler deploy` replaces them with the `vars` below, of which there are none).
@@ -14,9 +13,12 @@
   "send_email": [{ "name": "STOCK_ALERT_EMAIL" }],
   // Workers Previews (`wrangler preview`). Previews don't inherit top-level bindings or vars,
   // and each Preview build resets its vars to this block, so anything the code reads from
-  // env must be here (secrets are set separately and persist).
+  // env must be here (secrets are set separately and persist). Root D1 and R2 bindings
+  // are selected in nitro.config.ts; declaring them in both places creates duplicates.
   "previews": {
     "send_email": [{ "name": "STOCK_ALERT_EMAIL" }],
+    "d1_databases": [{ "binding": "CONTENT_DB", "database_name": "bpf-content-preview", "database_id": "1f65c723-9193-4ab2-87cb-b42d848d5d05", "migrations_dir": "../../migrations" }],
+    "r2_buckets": [{ "binding": "CONTENT_IMAGES", "bucket_name": "bpf-content-preview-images" }],
     "vars": {
       // Admin sign-in (docs/admin-roadmap.md). Not secrets: the team URL and the Access
       // application's AUD tag (it appears in every Access sign-in redirect). This is the

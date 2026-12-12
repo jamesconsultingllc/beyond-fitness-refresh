@@ -1,5 +1,5 @@
 /** Browser-side helpers for the admin API (same-origin JSON; Access cookie goes along). */
-import type { CatalogAction } from "./admin-catalog-core";
+import type { CatalogAction, ImportMatch } from "./admin-catalog-core";
 import type { InventoryRow, StockUpdate } from "./admin-inventory-core";
 import type { OrderAction, OrderDetail, OrderListItem, OrderView } from "./admin-orders-core";
 
@@ -44,10 +44,19 @@ export const saveStock = (update: StockUpdate) =>
 
 /** One admin product edit (see src/lib/admin-catalog-core.ts for the actions). */
 export const catalogAction = (action: CatalogAction) =>
-  call<{ key?: string; ok?: true }>("/api/admin/catalog", {
+  call<{ key?: string; productIds?: string[]; ok?: true }>("/api/admin/catalog", {
     method: "POST",
     body: JSON.stringify(action),
   });
+
+/** The item an earlier import created with this key, or null. */
+export const findImport = async (importKey: string) =>
+  (
+    await call<{ found: ImportMatch | null }>("/api/admin/catalog", {
+      method: "POST",
+      body: JSON.stringify({ action: "findImport", importKey } satisfies CatalogAction),
+    })
+  ).found;
 
 export const fetchOrders = (view: OrderView, cursor?: string) =>
   call<{ orders: OrderListItem[]; nextCursor: string | null }>(

@@ -1,6 +1,8 @@
 /** Server-only: admin product editing (POST /api/admin/catalog), applied to Stripe. */
 import type Stripe from "stripe";
 import {
+  IMPORT_COLOR,
+  IMPORT_KEY,
   catalogActionSchema,
   colorMetadata,
   colorsProblem,
@@ -12,6 +14,7 @@ import {
   sizePriceParams,
   sizesProblem,
   type CatalogAction,
+  type ImportMatch,
 } from "./admin-catalog-core";
 import { requireAdmin } from "./admin-auth.server";
 import { adminStripeErrorMessage } from "./admin-inventory.server";
@@ -86,31 +89,63 @@ async function activePricesOf(stripe: CatalogStripe, product: string) {
     .autoPagingToArray({ limit: 200 });
 }
 
+/**
+ * Creates a product with a price per size. If a price fails, the product is archived before the
+ * error is rethrown, so no half-made product is left in the shop (or counted as imported).
+ */
+async function createWithPrices(
+  stripe: CatalogStripe,
+  params: Stripe.ProductCreateParams,
+  sizes: readonly { label: string | null; price: number; inStock: number | null }[],
+) {
+  const product = await stripe.products.create(params);
+  try {
+    for (const size of sizes) await stripe.prices.create(sizePriceParams(product.id, size));
+  } catch (error) {
+    // Archived and untagged, so a later import of the same item tries this color again.
+    await stripe.products
+      .update(product.id, { active: false, metadata: { [IMPORT_KEY]: "", [IMPORT_COLOR]: "" } })
+      .catch((archiveError: unknown) =>
+        console.error("archiving a half-created product failed", archiveError),
+      );
+    throw error;
+  }
+  return product;
+}
+
 /** All active managed products (to find an item's colors and the styles in use). */
 /** createProduct with several colors: one Stripe product per color, grouped by `style`. */
 async function createInColors(
   stripe: CatalogStripe,
   action: Extract<CatalogAction, { action: "createProduct" }>,
   colors: NonNullable<Extract<CatalogAction, { action: "createProduct" }>["colors"]>,
+  all: Stripe.Product[],
 ) {
   const problem = colorsProblem(colors);
   if (problem) throw new CatalogError(problem);
-  const all = await managedProducts(stripe);
   const style = styleSlugFor(
     action.name,
     all.map((p) => p.metadata?.[STYLE_KEY]).filter((v): v is string => Boolean(v)),
   );
   const created: string[] = [];
+  const productIds: string[] = [];
   for (const c of colors) {
     try {
       const base = productCreateParams({ ...action, imageUrl: c.imageUrl });
-      const product = await stripe.products.create({
-        ...base,
-        metadata: { ...base.metadata, [STYLE_KEY]: style, ...colorMetadata(c.color, c.colorHex) },
-      });
-      for (const size of c.sizes) {
-        await stripe.prices.create(sizePriceParams(product.id, size));
-      }
+      const product = await createWithPrices(
+        stripe,
+        {
+          ...base,
+          metadata: {
+            ...base.metadata,
+            [STYLE_KEY]: style,
+            ...colorMetadata(c.color, c.colorHex),
+            ...(action.importKey ? { [IMPORT_COLOR]: c.color } : {}),
+          },
+        },
+        c.sizes,
+      );
+      productIds.push(product.id);
       created.push(c.color);
     } catch (error) {
       if (!created.length) throw error;
@@ -122,12 +157,12 @@ async function createInColors(
       );
     }
   }
-  return { key: style };
+  return { key: style, productIds };
 }
 
-async function managedProducts(stripe: CatalogStripe) {
+async function managedProducts(stripe: CatalogStripe, { archived = false } = {}) {
   const all = await stripe.products
-    .list({ active: true, limit: 100 })
+    .list({ ...(archived ? {} : { active: true }), limit: 100 })
     .autoPagingToArray({ limit: 1000 });
   return all.filter(isManagedProduct);
 }
@@ -152,17 +187,38 @@ async function sizesToCopy(stripe: CatalogStripe, product: string) {
 export async function applyCatalogAction(
   stripe: CatalogStripe,
   action: CatalogAction,
-): Promise<{ key: string } | { ok: true }> {
+): Promise<{ key: string; productIds?: string[] } | { ok: true } | { found: ImportMatch | null }> {
   switch (action.action) {
     case "createProduct": {
       const problem = sizesProblem(action.sizes);
       if (problem) throw new CatalogError(problem);
-      if (action.colors?.length) return createInColors(stripe, action, action.colors);
-      const product = await stripe.products.create(productCreateParams(action));
-      for (const size of action.sizes) {
-        await stripe.prices.create(sizePriceParams(product.id, size));
+      const all =
+        action.colors?.length || action.importKey ? await managedProducts(stripe) : undefined;
+      if (action.importKey && all?.some((p) => p.metadata?.[IMPORT_KEY] === action.importKey)) {
+        throw new CatalogError("Already imported.", 409);
       }
-      return { key: product.id };
+      if (action.colors?.length) return createInColors(stripe, action, action.colors, all!);
+      const product = await createWithPrices(stripe, productCreateParams(action), action.sizes);
+      return { key: product.id, productIds: [product.id] };
+    }
+
+    case "findImport": {
+      // Archived colors count too, so a re-run doesn't bring back colors the admin removed.
+      const products = (await managedProducts(stripe, { archived: true })).filter(
+        (p) => p.metadata?.[IMPORT_KEY] === action.importKey,
+      );
+      if (!products.length) return { found: null };
+      const live = products.find((p) => p.active);
+      return {
+        found: {
+          key: live ? live.metadata?.[STYLE_KEY] || live.id : null,
+          colors: products.map((p) => ({
+            productId: p.id,
+            color: p.metadata?.[IMPORT_COLOR] || p.metadata?.[COLOR_KEY] || null,
+            active: p.active,
+          })),
+        },
+      };
     }
 
     case "updateItem": {
@@ -233,6 +289,10 @@ export async function applyCatalogAction(
     }
 
     case "addColor": {
+      if (action.sizes) {
+        const problem = sizesProblem(action.sizes);
+        if (problem) throw new CatalogError(problem);
+      }
       const source = await managedProduct(stripe, action.sourceProductId);
       const all = await managedProducts(stripe);
       let style = source.metadata?.[STYLE_KEY]?.trim() || null;
@@ -262,28 +322,36 @@ export async function applyCatalogAction(
       ) {
         throw new CatalogError(`This product already has ${action.color}.`);
       }
-      const sizes = await sizesToCopy(stripe, source.id);
+      // Explicit sizes keep their own prices and stock; copied sizes start at 0 (sold out) so
+      // nothing sells before it's counted.
+      const sizes =
+        action.sizes ??
+        (await sizesToCopy(stripe, source.id)).map((p) => ({
+          label: p.metadata?.["variant"] || p.nickname || null,
+          price: p.unit_amount!,
+          inStock: 0,
+        }));
       if (!sizes.length) throw new CatalogError("This product has no sizes to copy.");
       const taxCode = typeof source.tax_code === "string" ? source.tax_code : source.tax_code?.id;
-      const product = await stripe.products.create({
-        name: source.name,
-        ...(source.description ? { description: source.description } : {}),
-        ...(taxCode ? { tax_code: taxCode } : {}),
-        ...(action.imageUrl ? { images: [action.imageUrl] } : {}),
-        metadata: {
-          [SHOP_FLAG_KEY]: source.metadata?.[SHOP_FLAG_KEY] ?? "false",
-          ...(source.metadata?.["sort"] ? { sort: source.metadata["sort"] } : {}),
-          [STYLE_KEY]: style,
-          ...colorMetadata(action.color, action.colorHex),
+      await createWithPrices(
+        stripe,
+        {
+          name: source.name,
+          ...(source.description ? { description: source.description } : {}),
+          ...(taxCode ? { tax_code: taxCode } : {}),
+          ...(action.imageUrl ? { images: [action.imageUrl] } : {}),
+          metadata: {
+            [SHOP_FLAG_KEY]: source.metadata?.[SHOP_FLAG_KEY] ?? "false",
+            ...(source.metadata?.["sort"] ? { sort: source.metadata["sort"] } : {}),
+            ...(source.metadata?.[IMPORT_KEY]
+              ? { [IMPORT_KEY]: source.metadata[IMPORT_KEY], [IMPORT_COLOR]: action.color }
+              : {}),
+            [STYLE_KEY]: style,
+            ...colorMetadata(action.color, action.colorHex),
+          },
         },
-      });
-      // Stock starts at 0 (sold out) so nothing sells before it's counted.
-      for (const p of sizes) {
-        const label = p.metadata?.["variant"] || p.nickname || null;
-        await stripe.prices.create(
-          sizePriceParams(product.id, { label, price: p.unit_amount!, inStock: 0 }),
-        );
-      }
+        sizes,
+      );
       return { key: style };
     }
 
@@ -361,7 +429,7 @@ export async function handleCatalog(
   try {
     const stripe = deps.stripe ?? getStripe();
     const result = await applyCatalogAction(stripe, parsed.data);
-    invalidateCatalog();
+    if (parsed.data.action !== "findImport") invalidateCatalog();
     console.log(
       JSON.stringify({ msg: "admin catalog", by: user.email, action: parsed.data.action }),
     );

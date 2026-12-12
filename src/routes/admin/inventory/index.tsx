@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useId, useMemo, useState } from "react";
-import { ChevronRight, Plus, Search } from "lucide-react";
+import { ChevronRight, Plus, Search, Upload } from "lucide-react";
 import { ProductImage } from "@/components/ProductImage";
 import { Choice } from "@/components/admin/form";
 import { RadioGroup } from "@/components/ui/radio-group";
@@ -60,9 +60,14 @@ function InventoryList({ rows }: { rows: InventoryRow[] }) {
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-4xl font-bold uppercase">Inventory</h1>
-        <Link to="/admin/inventory/new" className="btn-copper !px-4 !py-2 text-sm">
-          <Plus className="size-4" aria-hidden="true" /> New product
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/admin/inventory/import" className="btn-outline !px-4 !py-2 text-sm">
+            <Upload className="size-4" aria-hidden="true" /> Import from Shopify
+          </Link>
+          <Link to="/admin/inventory/new" className="btn-copper !px-4 !py-2 text-sm">
+            <Plus className="size-4" aria-hidden="true" /> New product
+          </Link>
+        </div>
       </div>
       <p className="mt-1 text-sm text-muted-foreground">
         Sales are deducted automatically. Low at {inventoryConfig.lowStockThreshold} or fewer.

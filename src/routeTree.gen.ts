@@ -30,6 +30,7 @@ import { Route as AdminContentPageIdRouteImport } from './routes/admin/content/$
 import { Route as AdminContentNewRouteImport } from './routes/admin/content/new'
 import { Route as AdminInventoryIndexRouteImport } from './routes/admin/inventory/index'
 import { Route as AdminInventoryKeyRouteImport } from './routes/admin/inventory/$key'
+import { Route as AdminInventoryImportRouteImport } from './routes/admin/inventory/import'
 import { Route as AdminInventoryNewRouteImport } from './routes/admin/inventory/new'
 import { Route as AdminOrdersIndexRouteImport } from './routes/admin/orders/index'
 import { Route as AdminOrdersIdRouteImport } from './routes/admin/orders/$id'
@@ -148,6 +149,11 @@ const AdminInventoryKeyRoute = AdminInventoryKeyRouteImport.update({
   path: '/inventory/$key',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminInventoryImportRoute = AdminInventoryImportRouteImport.update({
+  id: '/inventory/import',
+  path: '/inventory/import',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminInventoryNewRoute = AdminInventoryNewRouteImport.update({
   id: '/inventory/new',
   path: '/inventory/new',
@@ -229,6 +235,7 @@ export interface FileRoutesByFullPath {
   '/admin/content/$pageId': typeof AdminContentPageIdRoute
   '/admin/content/new': typeof AdminContentNewRoute
   '/admin/inventory/$key': typeof AdminInventoryKeyRoute
+  '/admin/inventory/import': typeof AdminInventoryImportRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
@@ -263,6 +270,7 @@ export interface FileRoutesByTo {
   '/admin/content/$pageId': typeof AdminContentPageIdRoute
   '/admin/content/new': typeof AdminContentNewRoute
   '/admin/inventory/$key': typeof AdminInventoryKeyRoute
+  '/admin/inventory/import': typeof AdminInventoryImportRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
@@ -299,6 +307,7 @@ export interface FileRoutesById {
   '/admin/content/$pageId': typeof AdminContentPageIdRoute
   '/admin/content/new': typeof AdminContentNewRoute
   '/admin/inventory/$key': typeof AdminInventoryKeyRoute
+  '/admin/inventory/import': typeof AdminInventoryImportRoute
   '/admin/inventory/new': typeof AdminInventoryNewRoute
   '/admin/orders/$id': typeof AdminOrdersIdRoute
   '/api/admin/catalog': typeof ApiAdminCatalogRoute
@@ -336,6 +345,7 @@ export interface FileRouteTypes {
     | '/admin/content/$pageId'
     | '/admin/content/new'
     | '/admin/inventory/$key'
+    | '/admin/inventory/import'
     | '/admin/inventory/new'
     | '/admin/orders/$id'
     | '/api/admin/catalog'
@@ -370,6 +380,7 @@ export interface FileRouteTypes {
     | '/admin/content/$pageId'
     | '/admin/content/new'
     | '/admin/inventory/$key'
+    | '/admin/inventory/import'
     | '/admin/inventory/new'
     | '/admin/orders/$id'
     | '/api/admin/catalog'
@@ -405,6 +416,7 @@ export interface FileRouteTypes {
     | '/admin/content/$pageId'
     | '/admin/content/new'
     | '/admin/inventory/$key'
+    | '/admin/inventory/import'
     | '/admin/inventory/new'
     | '/admin/orders/$id'
     | '/api/admin/catalog'
@@ -596,6 +608,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminInventoryKeyRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/inventory/import': {
+      id: '/admin/inventory/import'
+      path: '/inventory/import'
+      fullPath: '/admin/inventory/import'
+      preLoaderRoute: typeof AdminInventoryImportRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/inventory/new': {
       id: '/admin/inventory/new'
       path: '/inventory/new'
@@ -688,6 +707,7 @@ interface AdminRouteChildren {
   AdminContentPageIdRoute: typeof AdminContentPageIdRoute
   AdminContentNewRoute: typeof AdminContentNewRoute
   AdminInventoryKeyRoute: typeof AdminInventoryKeyRoute
+  AdminInventoryImportRoute: typeof AdminInventoryImportRoute
   AdminInventoryNewRoute: typeof AdminInventoryNewRoute
   AdminOrdersIdRoute: typeof AdminOrdersIdRoute
   AdminContentIndexRoute: typeof AdminContentIndexRoute
@@ -700,6 +720,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminContentPageIdRoute: AdminContentPageIdRoute,
   AdminContentNewRoute: AdminContentNewRoute,
   AdminInventoryKeyRoute: AdminInventoryKeyRoute,
+  AdminInventoryImportRoute: AdminInventoryImportRoute,
   AdminInventoryNewRoute: AdminInventoryNewRoute,
   AdminOrdersIdRoute: AdminOrdersIdRoute,
   AdminContentIndexRoute: AdminContentIndexRoute,

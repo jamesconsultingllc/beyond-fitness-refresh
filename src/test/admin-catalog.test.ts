@@ -4,6 +4,8 @@ import {
   lookupKeyFor,
   replacementPriceParams,
   sizesProblem,
+  styleSlugFor,
+  type ImportMatch,
 } from "@/lib/admin-catalog-core";
 import { applyCatalogAction, handleCatalog, type CatalogStripe } from "@/lib/admin-catalog.server";
 
@@ -75,7 +77,9 @@ const stripe = {
       if (!prod) throw missing();
       return prod;
     }),
-    list: vi.fn(() => page([...products.values()].filter((p) => p.active))),
+    list: vi.fn((q?: { active?: boolean }) =>
+      page([...products.values()].filter((p) => q?.active === undefined || p.active === q.active)),
+    ),
   },
   prices: {
     create: vi.fn(async (p: Record<string, unknown>) => {
@@ -662,5 +666,144 @@ describe("colors and archiving", () => {
     expect(products.get("prod_w")!.active).toBe(true);
     await run({ action: "archiveItem", key: "bpf-training-tee" });
     expect(products.get("prod_w")!.active).toBe(false);
+  });
+});
+
+describe("imports", () => {
+  const sizes = [{ label: "S", price: 4500, inStock: 10 }];
+  const imported = (importKey: string, colors?: unknown) =>
+    run({
+      action: "createProduct",
+      name: "BPF Logo Hoods (Zip-Up)",
+      description: "",
+      imageUrl: null,
+      taxCategory: "clothing",
+      visible: false,
+      sizes,
+      importKey,
+      ...(colors ? { colors } : {}),
+    });
+
+  it("tags imported products, returns their IDs and refuses the same import twice", async () => {
+    const res = await imported("shopify:bpf-logo-hoods:zip-up", [
+      { color: "Black", colorHex: "#000000", imageUrl: null, sizes },
+    ]);
+    expect(res).toEqual({
+      key: "bpf-logo-hoods-zip-up",
+      productIds: [expect.stringMatching(/^prod_new/)],
+    });
+    const [id] = (res as { productIds: string[] }).productIds;
+    expect(products.get(id!)!.metadata).toMatchObject({
+      shop: "false",
+      import_key: "shopify:bpf-logo-hoods:zip-up",
+      color: "Black",
+    });
+    await expect(imported("shopify:bpf-logo-hoods:zip-up")).rejects.toMatchObject({ status: 409 });
+    expect(await imported("shopify:bpf-logo-hoods:hoodie")).toMatchObject({
+      productIds: [expect.any(String)],
+    });
+  });
+
+  it("adds a color with its own sizes, prices and stock, keeping the import tag", async () => {
+    products.get("prod_w")!.metadata["import_key"] = "shopify:tee";
+    const gold = {
+      action: "addColor",
+      sourceProductId: "prod_w",
+      color: "Gold",
+      colorHex: "#d4a017",
+      sourceColor: null,
+      sourceColorHex: null,
+      imageUrl: null,
+      sizes: [
+        { label: "M", price: 2700, inStock: 8 },
+        { label: "XXL", price: 2900, inStock: null },
+      ],
+    };
+    await run(gold);
+    const created = [...products.values()].find((p) => p.metadata["color"] === "Gold")!;
+    expect(created.metadata["import_key"]).toBe("shopify:tee");
+    expect(
+      [...prices.values()]
+        .filter((p) => p.product === created.id)
+        .map((p) => [p.nickname, p.unit_amount, p.metadata["st_remaining_stock_quantity"]]),
+    ).toEqual([
+      ["M", 2700, "8"],
+      ["XXL", 2900, undefined],
+    ]);
+    await expect(
+      run({
+        ...gold,
+        color: "Teal",
+        sizes: [
+          { label: "M", price: 2700, inStock: 1 },
+          { label: "m", price: 2700, inStock: 1 },
+        ],
+      }),
+    ).rejects.toThrow(/only be listed once/);
+  });
+
+  it("never gives an item the key of an admin page", () => {
+    expect(styleSlugFor("Import", [])).toBe("import-2");
+    expect(styleSlugFor("New", [])).toBe("new-2");
+  });
+
+  it("finds an earlier import's colors by their imported names, archived ones included", async () => {
+    expect(await run({ action: "findImport", importKey: "shopify:hoods:zip-up" })).toEqual({
+      found: null,
+    });
+    const res = await imported("shopify:hoods:zip-up", [
+      { color: "Black", colorHex: null, imageUrl: null, sizes },
+      { color: "Pink", colorHex: null, imageUrl: null, sizes },
+    ]);
+    const [black, pink] = (res as { productIds: string[] }).productIds;
+    await run({ action: "updateColor", productId: black, color: "Jet Black", colorHex: null });
+    await run({ action: "archiveProduct", productId: pink });
+    await run({
+      action: "addColor",
+      sourceProductId: black,
+      color: "Red",
+      colorHex: null,
+      sourceColor: null,
+      sourceColorHex: null,
+      sizes,
+    });
+    const found = await run({ action: "findImport", importKey: "shopify:hoods:zip-up" });
+    expect(found).toEqual({
+      found: {
+        key: "bpf-logo-hoods-zip-up",
+        colors: expect.arrayContaining([
+          { productId: black, color: "Black", active: true },
+          { productId: pink, color: "Pink", active: false },
+          { productId: expect.stringMatching(/^prod_new/), color: "Red", active: true },
+        ]),
+      },
+    });
+    expect((found as { found: ImportMatch }).found.colors).toHaveLength(3);
+  });
+
+  it("archives a product whose prices fail, so it doesn't count as imported", async () => {
+    const create = stripe.prices.create as unknown as ReturnType<typeof vi.fn>;
+    const real = create.getMockImplementation()!;
+    create.mockImplementationOnce(real).mockRejectedValueOnce(new Error("Stripe down"));
+    await expect(
+      run({
+        action: "createProduct",
+        name: "Shaker",
+        description: "",
+        imageUrl: null,
+        taxCategory: "general",
+        visible: false,
+        sizes: [
+          { label: "S", price: 1500, inStock: null },
+          { label: "L", price: 1500, inStock: null },
+        ],
+        importKey: "shopify:shaker",
+      }),
+    ).rejects.toThrow("Stripe down");
+    const shaker = [...products.values()].find((p) => p.name === "Shaker")!;
+    expect(shaker.active).toBe(false);
+    expect(await run({ action: "findImport", importKey: "shopify:shaker" })).toEqual({
+      found: null,
+    });
   });
 });

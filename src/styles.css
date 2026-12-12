@@ -67,7 +67,8 @@
     border-color: var(--color-border);
     scrollbar-color: var(--copper) var(--background);
   }
-  html { scroll-behavior: smooth; }
+  /* Keep focused elements and anchor targets clear of the sticky site header (WCAG 2.4.11). */
+  html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);

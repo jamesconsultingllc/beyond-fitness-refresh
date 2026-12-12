@@ -25,6 +25,14 @@ export type TaxCategory = keyof typeof TAX_CODES;
 
 const REMAINING = "st_remaining_stock_quantity";
 
+/**
+ * Metadata marking where an imported product came from (e.g. "shopify:bpf-logo-hoods:zip-up").
+ * Every color of the item carries it, so the same import can't create the item twice.
+ */
+export const IMPORT_KEY = "import_key";
+/** The color name an import gave a product. Renaming the color later doesn't change it. */
+export const IMPORT_COLOR = "import_color";
+
 const name = z.string().trim().min(1, "Enter a name").max(100);
 const description = z.string().trim().max(500);
 const price = z.number().int().min(MIN_PRICE_CENTS, "Prices start at $0.50").max(MAX_PRICE_CENTS);
@@ -47,6 +55,7 @@ const colorHex = z
   .transform((v) => v.toLowerCase())
   .nullable();
 const styleSlug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/);
+const importKey = z.string().regex(/^[a-z0-9][a-z0-9:-]{0,199}$/);
 
 /** Why a createProduct color list can't be used, or null. */
 export function colorsProblem(
@@ -88,6 +97,8 @@ export const catalogActionSchema = z.discriminatedUnion("action", [
       .array(z.object({ color: colorName, colorHex, imageUrl, sizes: sizesSchema }))
       .max(MAX_COLORS)
       .optional(),
+    /** Imports only: refused when an active product already has this import key. */
+    importKey: importKey.optional(),
   }),
   z.object({
     action: z.literal("updateItem"),
@@ -111,14 +122,30 @@ export const catalogActionSchema = z.discriminatedUnion("action", [
     sourceColorHex: colorHex,
     /** The new color's photo (uploaded or a link); optional. */
     imageUrl: imageUrl.optional(),
+    /**
+     * Optional: the new color's own sizes, prices and stock. Without it the source's sizes and
+     * prices are copied with stock 0.
+     */
+    sizes: sizesSchema.optional(),
   }),
   z.object({ action: z.literal("updateColor"), productId, color: colorName, colorHex }),
   /** Move a color into another item (`style`), or split it off on its own (null). */
   z.object({ action: z.literal("moveColor"), productId, toStyle: styleSlug.nullable() }),
   z.object({ action: z.literal("archiveProduct"), productId }),
   z.object({ action: z.literal("archiveItem"), key: itemKey }),
+  /** Imports only (read-only): the item an earlier import created with this key, if any. */
+  z.object({ action: z.literal("findImport"), importKey }),
 ]);
 export type CatalogAction = z.infer<typeof catalogActionSchema>;
+
+/**
+ * An earlier import's item: its admin page key (null when every color was archived) and every
+ * color it created, archived ones included, by the color name the import gave it.
+ */
+export type ImportMatch = {
+  key: string | null;
+  colors: { productId: string; color: string | null; active: boolean }[];
+};
 
 /** A one-size product has exactly one size with no label; sized products have unique labels. */
 export function sizesProblem(sizes: { label: string | null }[]): string | null {
@@ -149,7 +176,10 @@ export function productCreateParams(
     ...(a.description ? { description: a.description } : {}),
     ...(a.imageUrl ? { images: [a.imageUrl] } : {}),
     tax_code: TAX_CODES[a.taxCategory],
-    metadata: { [SHOP_FLAG_KEY]: a.visible ? "true" : "false" },
+    metadata: {
+      [SHOP_FLAG_KEY]: a.visible ? "true" : "false",
+      ...(a.importKey ? { [IMPORT_KEY]: a.importKey } : {}),
+    },
   };
 }
 
@@ -200,6 +230,9 @@ export function itemUpdateParams(
 export const isManagedProduct = (p: { metadata?: Stripe.Metadata | null }) =>
   p.metadata?.[SHOP_FLAG_KEY] === "true" || p.metadata?.[SHOP_FLAG_KEY] === "false";
 
+/** Admin pages under /admin/inventory/ that an item key (its URL) must never shadow. */
+const RESERVED_ITEM_KEYS = ["new", "import"];
+
 /** "BPF Training Tee" → "bpf-training-tee", made unique against `taken`. */
 export function styleSlugFor(name: string, taken: Iterable<string>) {
   const base =
@@ -209,7 +242,7 @@ export function styleSlugFor(name: string, taken: Iterable<string>) {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 60) || "item";
-  const used = new Set(taken);
+  const used = new Set([...taken, ...RESERVED_ITEM_KEYS]);
   if (!used.has(base)) return base;
   for (let i = 2; ; i++) if (!used.has(`${base}-${i}`)) return `${base}-${i}`;
 }

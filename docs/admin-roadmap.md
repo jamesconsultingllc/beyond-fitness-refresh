@@ -191,3 +191,56 @@ Test (Preview):
 4. Refund it in Stripe. It shows **Refunded** under All only.
 5. New product: add sizes M and L, **Add colors** Black and Red with photos and stock, create.
    The product page shows both colors with their stock; the shop shows the swatches.
+
+## Shopify import
+
+- **Import from Shopify** (Inventory, then Import from Shopify, `/admin/inventory/import`)
+  creates shop products from a Shopify product export: names, descriptions, colors, sizes,
+  prices, stock and photos.
+- Export in Shopify (the file, up to 10 MB, is read in the browser and never uploaded):
+  1. Open **Products**.
+  2. Select **Export**.
+  3. Choose **All products** and a CSV format.
+  4. Select **Export products**.
+- The review list shows every item before anything is created. Draft and archived Shopify
+  products start unticked, each item's type (clothing or other goods) can be changed, and new
+  items are hidden from the shop unless **Show in the shop right away** is ticked.
+- How Shopify options map:
+  - The **Color** option becomes the item's colors (one Stripe product per color, as usual).
+  - The **Size** option (or the only other option) becomes the sizes, each with its own price
+    and stock. Untracked stock, or "continue selling when out of stock", stays unlimited.
+  - Any other option, such as Fabric or Type, splits into separate items named
+    "Title (Value)", for example "BPF Logo Hoods (Zip-Up)".
+  - Each color's photo is its variant photo (the photo set on that color in Shopify), or the
+    product's main photo when it has none.
+- Not imported (listed under **Can't be imported**, each with its reason): gift cards, products
+  with two color options, and products over a shop limit, such as more than 12 colors or sizes,
+  or a price outside $0.50 to $10,000.
+- Each item is tagged in Stripe metadata (`import_key` = `shopify:<handle>:<option values>`,
+  where the handle is the product's URL name in Shopify). Importing the same file again skips
+  finished items and adds any colors an earlier run didn't finish. Colors are matched by the
+  name Shopify gave them (stored as `import_color`), so a color renamed or archived since the
+  import stays as it is. **Add color** copies the tag to the new color.
+- Photos are downloaded from Shopify's image server (`cdn.shopify.com` only), shrunk like any
+  other photo, and stored in Stripe through `POST /api/admin/photo`. A photo that fails is
+  noted on the result and the item is still created.
+- The browser sends one request per color (`createProduct` with `importKey`, then `addColor`
+  with each color's own sizes), which keeps each request under the Workers subrequest limit
+  (Cloudflare's cap on outbound calls per request).
+  A big store takes a few minutes and the page must stay open. **Stop after this item**
+  finishes the current item; an expired sign-in stops the import too. Import the file again to
+  finish.
+- A product whose prices can't all be created is archived, here and in the New product and
+  Add color forms, so no half-made product is left in the shop.
+- Key permissions needed: the same as New product and photo uploads.
+
+Test (Preview):
+
+1. Export all products from Shopify and choose the file under Import from Shopify. Check the
+   review list: the hoodies split into Hoodie and Zip-Up, and the tees into Cotton and Dri Fit.
+2. Import two items. Each result says Created with its colors, and links to the item.
+3. Open an imported item: colors, sizes, prices, stock and photos match Shopify, and it is
+   hidden from the shop until shown.
+4. Import the same file again with those two items ticked. Both say Skipped (already imported).
+5. Start a full import, select **Stop after this item** during the second item, then import the
+   file again: the finished items say Skipped and the rest are created.

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { scriptures, site, trainingPricing } from "./site";
 
 export const MAX_PAGE_SECTIONS = 30;
 export const RESERVED_PAGE_PATHS = [
@@ -253,6 +254,7 @@ export const sectionSchema = z.discriminatedUnion("type", [
   commerceSection,
 ]).and(z.object({ layout: layoutSchema.optional() }));
 export type ContentSection = z.infer<typeof sectionSchema>;
+export type InsertableSectionType = Exclude<ContentSection["type"], "header" | "homeHero" | "contact" | "commerce">;
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a six-digit color, such as #E4A885.");
 const fontName = z
@@ -407,7 +409,7 @@ export function validatePageContent(content: unknown, existing = false) {
   return parsed;
 }
 
-export function newSection(type: "header" | "text" | "photoText" | "trainers" | "testimonials" | "gallery" | "cta", id: string): ContentSection {
+export function newSection(type: "header" | InsertableSectionType, id: string): ContentSection {
   const emptyImage: ImageUse = {
     src: "https://img1.wsimg.com/isteam/ip/29020586-335f-44e1-834a-ec220d0bf812/Fitness%20Studio%20(2).jpg/:/rs=w:1400",
     alt: "Beyond Physical Fitness training studio",
@@ -430,5 +432,25 @@ export function newSection(type: "header" | "text" | "photoText" | "trainers" | 
       return { id, type, groups: [] };
     case "cta":
       return { id, type, heading: "Ready to get started?", text: "", buttonLabel: "Contact us", buttonHref: "/contact" };
+    case "scripture":
+      return { id, type, ...scriptures.home };
+    case "video":
+      return { id, type, heading: "Why train with us", youtubeId: site.whyTrainVideo };
+    case "social":
+      return { id, type, heading: "Read about us", text: site.shoutOut.text, url: site.shoutOut.url };
+    case "offers":
+      return { id, type, eyebrow: "What we offer", heading: "Training built around you", offers: [
+        { icon: "certificate", title: "Certified trainers", text: "" },
+        { icon: "levels", title: "All fitness levels", text: "" },
+        { icon: "online", title: "Online and in person training", text: "" },
+        { icon: "groups", title: "Senior and group discounts", text: "" },
+      ] };
+    case "documents":
+      return { id, type, heading: "Personal training documents", text: "Complete these documents before your first session.", documents: [
+        { label: "Liability waiver (PDF)", href: site.waiver },
+        { label: "BPF application (PDF)", href: site.intake },
+      ] };
+    case "pricing":
+      return sectionSchema.parse({ id, type, eyebrow: "Personal training", heading: "Find your fit", documentLabel: "Price packages (PDF)", documentHref: site.packages, singleSession: trainingPricing.singleSession, packages: trainingPricing.packages, notes: trainingPricing.notes });
   }
 }

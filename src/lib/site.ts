@@ -1,8 +1,15 @@
 const IMG = "https://img1.wsimg.com/isteam/ip/29020586-335f-44e1-834a-ec220d0bf812";
 export const img = (file: string, w = 1200) => `${IMG}/${file}/:/rs=w:${w}`;
 
-// The store catalog (products, sizes, prices, photos, stock) lives in Stripe: see
-// src/lib/catalog-core.ts and docs/stripe-setup.md. Seed data: scripts/stripe-setup.sh.
+// Shopify manages the live catalog, stock and orders. API tokens stay server-side.
+export const shopifyConfig = {
+  storeDomain: "ug26vv-6x.myshopify.com",
+  storefrontDomain: "shop.beyondphysicalfitness.com",
+  apiVersion: "2026-10",
+  country: "US",
+  customerAccountUrl: "https://shop.beyondphysicalfitness.com/account",
+  adminUrl: "https://ug26vv-6x.myshopify.com/admin",
+} as const;
 
 /**
  * The only hosts search engines may index. Every other host (dev, branch Previews, workers.dev,
@@ -22,7 +29,7 @@ export const adminHostAliases: Record<string, string> = {
 /** Most of any single item a customer can put in the cart. */
 export const MAX_QTY_PER_LINE = 10;
 
-/** Stripe Checkout settings. IDs are public (not secrets); the Stripe key lives in the Worker env. */
+/** Legacy Stripe settings retained only for historical orders and in-flight webhooks. */
 export const checkoutConfig = {
   /** Stripe Shipping Rate IDs offered at checkout, in display order. */
   shippingRateIds: ["shr_0UfNHZLYESPKnWBq61yhMWVC"],

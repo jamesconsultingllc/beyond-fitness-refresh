@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, ShoppingCart, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import {
   Sheet,
   SheetContent,
@@ -20,6 +19,7 @@ export function CartButton() {
   const { count, setOpen } = useCart();
   return (
     <button
+      id="cart-button"
       type="button"
       onClick={() => setOpen(true)}
       className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border transition-colors hover:border-copper"
@@ -39,42 +39,98 @@ export function CartButton() {
 }
 
 export function CartDrawer() {
-  const { lines, resolve, count, subtotal, isOpen, setOpen, setQuantity, remove } = useCart();
+  const {
+    lines,
+    resolve,
+    count,
+    subtotal,
+    currency,
+    ready,
+    catalogError,
+    isOpen,
+    setOpen,
+    setQuantity,
+    remove,
+    returnFocus,
+  } = useCart();
   const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const removeButtons = useRef(new Map<string, HTMLButtonElement>());
+  const removedIndex = useRef<number | null>(null);
+  const browseLink = useRef<HTMLAnchorElement>(null);
+  const navigating = useRef(false);
+  const invalidCart = lines.some((line) => !resolve(line) || resolve(line)?.soldOut);
+
+  useEffect(() => {
+    if (removedIndex.current === null) return;
+    const line = lines[Math.min(removedIndex.current, lines.length - 1)];
+    (line ? removeButtons.current.get(line.priceId) : browseLink.current)?.focus();
+    removedIndex.current = null;
+  }, [lines]);
+
+  function removeItem(priceId: string) {
+    removedIndex.current = lines.findIndex((line) => line.priceId === priceId);
+    remove(priceId);
+    setError("");
+  }
 
   async function checkout() {
+    if (pending || !ready || invalidCart) return;
     setPending(true);
+    setError("");
     try {
       const { url } = await startCheckout(
         lines.map(({ priceId, quantity }) => ({ priceId, quantity })),
       );
       window.location.href = url;
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Checkout failed. Please try again.");
+      setError(e instanceof Error ? e.message : "Checkout failed. Please try again.");
       setPending(false);
     }
   }
 
   return (
     <>
-      {/* Announces cart changes to screen readers without moving focus. */}
-      <p className="sr-only" aria-live="polite">
-        {count > 0 ? `${count} ${count === 1 ? "item" : "items"} in cart` : ""}
-      </p>
       <Sheet open={isOpen} onOpenChange={setOpen}>
-        <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+        <SheetContent
+          className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (!navigating.current) returnFocus();
+            navigating.current = false;
+          }}
+        >
           <SheetHeader className="border-b border-border p-6 text-left">
             <SheetTitle className="font-display text-3xl font-bold uppercase">Your cart</SheetTitle>
             <SheetDescription>
               {count === 0 ? "Your cart is empty." : `${count} ${count === 1 ? "item" : "items"}`}
             </SheetDescription>
           </SheetHeader>
+          <p role="status" aria-atomic="true" className="sr-only">
+            {pending
+              ? "Starting Shopify checkout."
+              : catalogError
+                ? "Your cart couldn't load. Please reload the shop."
+                : !ready
+                  ? "Loading your cart."
+                  : count
+                    ? `${count} ${count === 1 ? "item" : "items"} in cart. Subtotal ${formatMoney(subtotal, currency)}.`
+                    : "Your cart is empty."}
+          </p>
 
           {lines.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
               <ShoppingCart className="size-12 text-muted-foreground" aria-hidden="true" />
               <p className="text-muted-foreground">Nothing here yet.</p>
-              <Link to="/shop" className="btn-copper" onClick={() => setOpen(false)}>
+              <Link
+                ref={browseLink}
+                to="/shop"
+                className="btn-copper"
+                onClick={() => {
+                  navigating.current = true;
+                  setOpen(false);
+                }}
+              >
                 Browse the shop
               </Link>
             </div>
@@ -86,9 +142,35 @@ export function CartDrawer() {
               >
                 {lines.map((line) => {
                   const r = resolve(line);
-                  if (!r) return null;
+                  if (!r)
+                    return (
+                      <li
+                        key={line.priceId}
+                        className="flex items-center justify-between gap-4 py-5"
+                      >
+                        <p>
+                          {ready
+                            ? "This item is no longer available."
+                            : "Item details are unavailable."}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={pending}
+                          ref={(button) => {
+                            if (button) removeButtons.current.set(line.priceId, button);
+                            else removeButtons.current.delete(line.priceId);
+                          }}
+                          onClick={() => removeItem(line.priceId)}
+                          className="btn-outline"
+                          aria-label={`Remove unavailable item ${lines.indexOf(line) + 1} from cart`}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    );
+                  const optionLabel = r.product.optionLabel ?? "Size";
                   const label = r.variant
-                    ? `${productLabel(r.product)}, size ${r.variant.label}`
+                    ? `${productLabel(r.product)}, ${optionLabel}: ${r.variant.label}`
                     : productLabel(r.product);
                   return (
                     <li key={line.priceId} className="flex gap-4 py-5">
@@ -106,12 +188,12 @@ export function CartDrawer() {
                             )}
                             {r.variant && (
                               <p className="text-sm text-muted-foreground">
-                                Size {r.variant.label}
+                                {optionLabel}: {r.variant.label}
                               </p>
                             )}
                           </div>
                           <p className="font-semibold">
-                            {formatMoney(r.unitPrice * line.quantity)}
+                            {formatMoney(r.unitPrice * line.quantity, r.product.currency)}
                           </p>
                         </div>
                         <div className="flex items-center justify-between">
@@ -119,16 +201,27 @@ export function CartDrawer() {
                             value={line.quantity}
                             onChange={(q) => setQuantity(line.priceId, q)}
                             label={label}
+                            disabled={pending}
                           />
                           <button
                             type="button"
-                            onClick={() => remove(line.priceId)}
+                            disabled={pending}
+                            ref={(button) => {
+                              if (button) removeButtons.current.set(line.priceId, button);
+                              else removeButtons.current.delete(line.priceId);
+                            }}
+                            onClick={() => removeItem(line.priceId)}
                             className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-destructive"
                             aria-label={`Remove ${label} from cart`}
                           >
                             <Trash2 className="size-4" aria-hidden="true" />
                           </button>
                         </div>
+                        {r.soldOut && (
+                          <p className="text-sm">
+                            This item is sold out. Please remove it to continue.
+                          </p>
+                        )}
                       </div>
                     </li>
                   );
@@ -137,15 +230,31 @@ export function CartDrawer() {
               <div className="border-t border-border p-6">
                 <div className="flex items-center justify-between text-lg font-bold">
                   <span>Subtotal</span>
-                  <span>{formatMoney(subtotal)}</span>
+                  <span>
+                    {ready && !invalidCart ? formatMoney(subtotal, currency) : "Unavailable"}
+                  </span>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Shipping and tax calculated at checkout.
                 </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  You'll complete your purchase securely on Shopify.
+                </p>
+                {catalogError && (
+                  <p className="mt-3">
+                    Cart details couldn't load. Please reload the shop and try again.
+                  </p>
+                )}
+                {invalidCart && ready && (
+                  <p className="mt-3">Remove unavailable items before checking out.</p>
+                )}
+                <p role="alert" aria-atomic="true" className={error ? "mt-3 text-sm" : "sr-only"}>
+                  {error}
+                </p>
                 <button
                   type="button"
                   onClick={checkout}
-                  disabled={pending}
+                  disabled={pending || !ready || invalidCart}
                   className="btn-copper mt-5 w-full justify-center disabled:opacity-60"
                 >
                   {pending ? (

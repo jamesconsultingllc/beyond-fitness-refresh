@@ -1,6 +1,7 @@
 # Beyond Fitness Refresh
 
-I want to modernize my website https://beyondphysicalfitness.com You can use all assets you see on the website. Please use the color scheme. Make sure it's fully accessible. I will also be embedding a ECWID store
+Beyond Physical Fitness uses its own accessible React storefront with Shopify
+Storefront API for products, inventory availability and hosted checkout.
 
 This project was built with [Lovable](https://lovable.dev).
 
@@ -22,6 +23,55 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## Shopify headless storefront
+
+The existing BPF product cards, color picker and cart use Shopify's Storefront
+API. Products, variants, images, prices and availability come from the Headless
+sales channel; Shopify admin owns inventory, orders and fulfillment.
+
+1. In Shopify admin, add the **Headless** sales channel and create a storefront.
+2. Publish the products you want to sell to that channel. Enable inventory
+   tracking and leave **Continue selling when out of stock** off when overselling
+   is not intended.
+3. Copy the **public Storefront access token** into the server-only
+   `SHOPIFY_STOREFRONT_ACCESS_TOKEN` setting. For local development, use an ignored
+   `.env.local` file. Configure the setting separately for Cloudflare development,
+   preview and production deployments. Do not use an Admin API or private
+   Storefront token, and never prefix it with `VITE_`.
+4. Configure payments, shipping, taxes and customer accounts in Shopify, then
+   test with Shopify's test payment mode before enabling real payments.
+
+Public store configuration lives in `src/lib/site.ts`: API domain
+`ug26vv-6x.myshopify.com`, customer-facing domain `shop.beyondphysicalfitness.com`,
+Storefront API version `2026-10`, and the US market.
+
+The full product and variant connections are paginated. Catalog reads are cached
+for up to one minute; failures are shown explicitly. At checkout the server
+accepts only published catalog variant IDs and quantities, creates a Shopify
+cart, and checks Shopify's returned items and quantities before redirecting to
+its hosted checkout. Partial carts, stock-adjustment warnings and unexpected
+checkout destinations are rejected. Cart creation does not reserve inventory;
+Shopify enforces availability again at checkout according to your inventory policy.
+The browser cart remains available if the customer returns without purchasing;
+this site does not claim payment success from a redirect.
+
+The **Customer account** link uses Shopify-hosted accounts. Enable customer
+accounts in Shopify and use its **checkout and accounts editor** for BPF's logo,
+colors and supported typography settings. Exact custom account layouts and
+in-site customer authentication are not implemented.
+
+`/admin` opens the website-content editor; its **Shopify admin** link opens the
+commerce backend. Old local product, inventory, photo-upload and order APIs
+return an authenticated `410 Gone` response instead of writing to Stripe.
+Historical Stripe order-summary pages and in-flight webhooks remain available
+for purchases made before migration; keep their secrets while those are needed.
+Do not use the old Stripe setup/stock scripts or product-import-to-Stripe branch
+for the new Shopify storefront.
+
+Live catalog and checkout verification require the Storefront token. Hosted
+account sign-in and branding require Shopify's customer-account configuration
+and a browser check.
 
 ## Legacy content
 

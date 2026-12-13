@@ -67,8 +67,8 @@ const defaultDeps: WebhookDeps = {
     const stripe = getStripe();
     return {
       loadCatalog: async () => {
-        const { getCatalog } = await import("./catalog.server");
-        return getCatalog();
+        const { getStripeCatalog } = await import("./catalog.server");
+        return getStripeCatalog();
       },
       listLineItems: async (sessionId) => {
         const items = await stripe.checkout.sessions.listLineItems(sessionId, { limit: 100 });

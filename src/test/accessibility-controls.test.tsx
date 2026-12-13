@@ -9,7 +9,13 @@ import type { Product } from "@/lib/catalog-core";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
 import { seedPages } from "@/lib/content-seeds";
 
-const mocks = vi.hoisted(() => ({ add: vi.fn(), navigate: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  add: vi.fn(),
+  navigate: vi.fn(),
+  catalogError: false,
+  catalogFetching: false,
+  refetch: vi.fn(),
+}));
 const products: Product[] = [
   {
     id: "red",
@@ -67,7 +73,13 @@ const rows: InventoryRow[] = [
 
 vi.mock("@/lib/catalog", () => ({
   catalogQuery: {},
-  useCatalog: () => ({ data: products, isPending: false, isError: false }),
+  useCatalog: () => ({
+    data: products,
+    isPending: false,
+    isError: mocks.catalogError,
+    isFetching: mocks.catalogFetching,
+    refetch: mocks.refetch,
+  }),
 }));
 vi.mock("@/lib/cart", () => ({
   useCart: () => ({ add: mocks.add, setOpen: vi.fn() }),
@@ -87,6 +99,8 @@ vi.mock("@/components/admin/photo-upload", () => ({
 }));
 
 beforeEach(() => {
+  mocks.catalogError = false;
+  mocks.catalogFetching = false;
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -114,11 +128,52 @@ async function move(from: HTMLElement, key: string, to: HTMLElement) {
 }
 
 describe("Accessible selection controls", () => {
+  it.each([true, false])(
+    "preserves catalog retry focus without stealing moved focus (%s)",
+    async (stayOnRetry) => {
+      mocks.catalogError = true;
+      let finish: ((value: { isError: boolean }) => void) | undefined;
+      mocks.refetch.mockImplementation(
+        () =>
+          new Promise<{ isError: boolean }>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const Page = ShopRoute.options.component!;
+      const client = new QueryClient();
+      client.setQueryData(["published-page", "/shop"], { content: seedPages["shop"], version: 1 });
+      render(
+        <QueryClientProvider client={client}>
+          <Page />
+        </QueryClientProvider>,
+      );
+      const retry = screen.getByRole("button", { name: "Try again" });
+      retry.focus();
+      fireEvent.click(retry);
+      expect(retry).toBeInTheDocument();
+      expect(retry).toBeDisabled();
+      const account = screen.getByRole("link", { name: "Customer account" });
+      if (!stayOnRetry) account.focus();
+      mocks.catalogError = false;
+      finish?.({ isError: false });
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument(),
+      );
+      expect(
+        stayOnRetry ? screen.getByRole("heading", { name: "Shop products" }) : account,
+      ).toHaveFocus();
+    },
+  );
+
   it("navigates shop colors without losing focus and resets only the purchase options", async () => {
     const Page = ShopRoute.options.component!;
     const client = new QueryClient();
     client.setQueryData(["published-page", "/shop"], { content: seedPages["shop"], version: 1 });
-    render(<QueryClientProvider client={client}><Page /></QueryClientProvider>);
+    render(
+      <QueryClientProvider client={client}>
+        <Page />
+      </QueryClientProvider>,
+    );
     const group = screen.getByRole("radiogroup", { name: "Training Tee color" });
     const red = within(group).getByRole("radio", { name: "Red" });
     const blue = within(group).getByRole("radio", { name: "Blue" });

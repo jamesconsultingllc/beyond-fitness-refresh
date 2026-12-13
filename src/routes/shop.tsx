@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { ExternalLink, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { ContentRenderer } from "@/components/content/ContentRenderer";
@@ -14,11 +14,14 @@ import { formatMoney } from "@/lib/checkout";
 import { catalogQuery, useCatalog, type Product } from "@/lib/catalog";
 import { groupByStyle, productLabel, type ShopStyle } from "@/lib/catalog-core";
 import { cn } from "@/lib/utils";
-import { site } from "@/lib/site";
+import { shopifyConfig, site } from "@/lib/site";
 
 export const Route = createFileRoute("/shop")({
-  // Server-render with the catalog; a Stripe failure shows the error state below, not a crash.
-  loader: async ({ context }) => { await context.queryClient.prefetchQuery(catalogQuery); return loadPage(context.queryClient, "/shop"); },
+  // Server-render with the catalog; a Shopify failure shows the error state below, not a crash.
+  loader: async ({ context }) => {
+    await context.queryClient.prefetchQuery(catalogQuery);
+    return loadPage(context.queryClient, "/shop");
+  },
   head: ({ loaderData }) => contentHeadForLoader(loaderData),
   component: Shop,
 });
@@ -28,12 +31,25 @@ function Shop() {
   if (!data) return null;
   return (
     <>
-      <ContentRenderer content={data.content} commerce={<section className="mx-auto max-w-7xl px-4 py-20 sm:px-6" aria-labelledby="products-heading">
-        <h2 id="products-heading" className="sr-only">
-          Products
-        </h2>
-        <Products />
-      </section>} />
+      <ContentRenderer
+        content={data.content}
+        commerce={
+          <section
+            className="mx-auto max-w-7xl px-4 py-20 sm:px-6"
+            aria-labelledby="products-heading"
+          >
+            <h2 id="products-heading" className="sr-only">
+              Products
+            </h2>
+            <div className="mb-8 flex justify-end">
+              <a href={shopifyConfig.customerAccountUrl} className="btn-outline">
+                Customer account
+              </a>
+            </div>
+            <Products />
+          </section>
+        }
+      />
       <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6" aria-labelledby="nutrition-heading">
         <div className="flex flex-col items-start justify-between gap-6 rounded-xl border border-border bg-accent p-8 md:flex-row md:items-center">
           <div>
@@ -60,41 +76,72 @@ function Shop() {
 }
 
 function Products() {
-  const { data, isPending, isError, refetch } = useCatalog();
-  if (isPending) {
-    return (
-      <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
-        {[0, 1, 2].map((i) => (
-          <li key={i} className="aspect-[3/4] animate-pulse rounded-xl bg-accent" />
-        ))}
-      </ul>
-    );
-  }
-  if (isError) {
-    return (
-      <div className="rounded-xl border border-border p-8 text-center">
-        <p className="text-lg">The shop couldn't load right now.</p>
-        <button type="button" onClick={() => refetch()} className="btn-copper mt-4">
-          Try again
-        </button>
-      </div>
-    );
-  }
-  if (!data.length) {
-    return (
-      <p className="rounded-xl border border-border p-8 text-center text-lg text-muted-foreground">
-        New gear is coming soon. Check back shortly!
-      </p>
-    );
+  const { data, isPending, isFetching, isError, refetch } = useCatalog();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [retrying, setRetrying] = useState(false);
+  const status = isFetching
+    ? "Loading products."
+    : isError
+      ? "The shop couldn't load right now. Try again."
+      : `${groupByStyle(data ?? []).length} products available to browse.`;
+  async function retry(event: React.MouseEvent<HTMLButtonElement>) {
+    const button = event.currentTarget;
+    const hadFocus = document.activeElement === button;
+    setRetrying(true);
+    const result = await refetch();
+    const focusStayed =
+      document.activeElement === button || (hadFocus && document.activeElement === document.body);
+    setRetrying(false);
+    if (!result.isError && focusStayed) {
+      heading.current?.focus();
+    }
   }
   return (
-    <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-      {groupByStyle(data).map((style) => (
-        <li key={style.key}>
-          <StyleCard style={style} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <h3
+        ref={heading}
+        tabIndex={-1}
+        className="sr-only focus:not-sr-only focus:mb-4 focus:rounded-md focus:ring-2 focus:ring-ring"
+      >
+        Shop products
+      </h3>
+      <p role="status" aria-atomic="true" className="sr-only">
+        {status}
+      </p>
+      <div aria-busy={isFetching}>
+        {isPending && !retrying ? (
+          <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="aspect-[3/4] animate-pulse rounded-xl bg-accent" />
+            ))}
+          </ul>
+        ) : isError || retrying ? (
+          <div className="rounded-xl border border-border p-8 text-center">
+            <p className="text-lg">The shop couldn't load right now.</p>
+            <button
+              type="button"
+              onClick={retry}
+              className="btn-copper mt-4"
+              disabled={isFetching || retrying}
+            >
+              Try again
+            </button>
+          </div>
+        ) : !data || data.length === 0 ? (
+          <p className="rounded-xl border border-border p-8 text-center text-lg text-muted-foreground">
+            New gear is coming soon. Check back shortly!
+          </p>
+        ) : (
+          <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+            {groupByStyle(data).map((style) => (
+              <li key={style.key}>
+                <StyleCard style={style} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -192,7 +239,10 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
     product.soldOut ||
     (product.variants?.length ? product.variants.every((v) => v.soldOut) : false);
   const soldOut = allSoldOut || Boolean(variant?.soldOut);
-  const label = variant ? `${productLabel(product)}, size ${variant.label}` : productLabel(product);
+  const optionLabel = product.optionLabel ?? "Size";
+  const label = variant
+    ? `${productLabel(product)}, ${optionLabel}: ${variant.label}`
+    : productLabel(product);
 
   function addToCart() {
     add({ productId: product.id, priceId, variantLabel: variant?.label, quantity: qty });
@@ -219,7 +269,7 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
         <div>
           <h3 className="text-2xl font-bold uppercase">{product.name}</h3>
           <p className="mt-1 text-lg font-semibold text-copper">
-            {formatMoney(variant?.price ?? product.price)}
+            {formatMoney(variant?.price ?? product.price, product.currency)}
           </p>
           <p className="mt-2 text-muted-foreground">{product.description}</p>
         </div>
@@ -228,7 +278,7 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
           {product.variants?.length ? (
             <div className="flex flex-col gap-1.5">
               <label htmlFor={selectId} className="text-sm font-semibold">
-                Size
+                {optionLabel}
               </label>
               <select
                 id={selectId}

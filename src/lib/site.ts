@@ -75,6 +75,7 @@ export const site = {
   address: "PO Box 382094, Duncanville, Texas 75138",
   trainerize: "https://www.trainerize.me/profile/beyondphysicalfitness/Natasha.Renette/",
   nutrition: "https://beyondphysical.herbalife.com/en-us/u",
+  recommendedEquipment: "https://a.co/0gLX15K2",
   logo: img("BPF%20Logo%20Smaller.jpg", 1400),
   studio: img("Fitness%20Studio%20(2).jpg", 1400),
   aboutHero: img("c9f84ef0c211c96129762915f32da4fa.jpg", 1400),

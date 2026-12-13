@@ -30,7 +30,7 @@ requires the real Cloudflare database and bucket, and shows the normal sign-in.
 
 1. Choose **Create page**, enter a title, a unique address such as `/pages/summer-bootcamp`, and a search description.
 2. Adding the page to navigation is a separate checkbox. It takes effect only on publish.
-3. Add pre-styled page header, text, photo-with-text, trainer, testimonial, gallery, and call-to-action sections. Use **Move up**, **Move down**, and **Remove** to arrange them. The design system supplies layout, spacing, heading structure, and responsive behavior; no code or freeform HTML is accepted.
+3. The page header is created automatically. Use **Add section here**, **Above**, or **Below** to add Text, Photo with text, Meet the trainers, Client stories, Photo collection, Invitation, Scripture, Video, Social post, What we offer, Documents, or Pricing sections on new or existing pages. Scripture includes editable verse text and a reference. New sections start with editable defaults; review document links, videos and prices before publishing. Use **Move up**, **Move down**, and **Remove** to arrange them. Page headings, contact forms and Shop checkout remain protected rather than library choices. The design system supplies layout, spacing, heading structure, and responsive behavior; no code or freeform HTML is accepted.
 4. Save the draft, check phone and desktop previews, then publish.
 
 ## Size a photo

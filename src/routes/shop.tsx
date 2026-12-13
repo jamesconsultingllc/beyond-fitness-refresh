@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useId, useRef, useState, type ReactNode } from "react";
-import { ExternalLink, ShoppingCart } from "lucide-react";
+import { ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { ContentRenderer } from "@/components/content/ContentRenderer";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -14,7 +14,6 @@ import { formatMoney } from "@/lib/checkout";
 import { catalogQuery, useCatalog, type Product } from "@/lib/catalog";
 import { groupByStyle, productLabel, type ShopStyle } from "@/lib/catalog-core";
 import { cn } from "@/lib/utils";
-import { site } from "@/lib/site";
 import { shopifyStoreQuery, useShopifyStore } from "@/lib/shopify";
 
 export const Route = createFileRoute("/shop")({
@@ -55,27 +54,6 @@ function Shop() {
           </section>
         }
       />
-      <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6" aria-labelledby="nutrition-heading">
-        <div className="flex flex-col items-start justify-between gap-6 rounded-xl border border-border bg-accent p-8 md:flex-row md:items-center">
-          <div>
-            <h2 id="nutrition-heading" className="text-3xl font-bold uppercase">
-              Looking for nutrition?
-            </h2>
-            <p className="mt-2 text-muted-foreground">
-              Shakes, supplements and more from our Herbalife nutrition line.
-            </p>
-          </div>
-          <a
-            href={site.nutrition}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-outline shrink-0"
-          >
-            Shop nutrition <ExternalLink className="size-4" aria-hidden="true" />
-            <span className="sr-only"> on Herbalife (opens in new tab)</span>
-          </a>
-        </div>
-      </section>
     </>
   );
 }

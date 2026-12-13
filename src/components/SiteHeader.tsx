@@ -1,13 +1,14 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Menu, X } from "lucide-react";
+import { Menu, UserRound, X } from "lucide-react";
 import { site } from "@/lib/site";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { navigationQueryOptions } from "@/lib/content.functions";
 import { SiteNavLink } from "@/components/SiteNavLink";
 import { CartButton } from "@/components/CartDrawer";
 
-export function SiteHeader() {
+/** `accountUrl` is Shopify's sign-in/orders page; null hides the link when the store isn't configured. */
+export function SiteHeader({ accountUrl }: { accountUrl?: string | null }) {
   const [open, setOpen] = useState(false);
   const { data: navigation } = useSuspenseQuery(navigationQueryOptions());
   return (
@@ -29,12 +30,24 @@ export function SiteHeader() {
           <ul className="flex items-center gap-1">
             {navigation.map((item) => (
               <li key={item.slug}>
-                <SiteNavLink item={item} className="rounded-md px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground" />
+                <SiteNavLink
+                  item={item}
+                  className="rounded-md px-3 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
+                />
               </li>
             ))}
           </ul>
         </nav>
         <div className="flex items-center gap-2">
+          {accountUrl && (
+            <a
+              href={accountUrl}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-border px-3 text-sm font-semibold transition-colors hover:border-copper"
+            >
+              <UserRound className="size-5" aria-hidden="true" />
+              <span className="sr-only sm:not-sr-only">My Account</span>
+            </a>
+          )}
           <CartButton />
           <button
             type="button"
@@ -53,9 +66,20 @@ export function SiteHeader() {
           <ul className="mx-auto max-w-7xl px-4 py-2">
             {navigation.map((item) => (
               <li key={item.slug}>
-                <SiteNavLink item={item} onClick={() => setOpen(false)} className="block py-3 text-lg font-semibold" />
+                <SiteNavLink
+                  item={item}
+                  onClick={() => setOpen(false)}
+                  className="block py-3 text-lg font-semibold"
+                />
               </li>
             ))}
+            {accountUrl && (
+              <li>
+                <a href={accountUrl} className="block py-3 text-lg font-semibold">
+                  My Account
+                </a>
+              </li>
+            )}
           </ul>
         </nav>
       )}

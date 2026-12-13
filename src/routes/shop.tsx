@@ -14,15 +14,11 @@ import { formatMoney } from "@/lib/checkout";
 import { catalogQuery, useCatalog, type Product } from "@/lib/catalog";
 import { groupByStyle, productLabel, type ShopStyle } from "@/lib/catalog-core";
 import { cn } from "@/lib/utils";
-import { shopifyStoreQuery, useShopifyStore } from "@/lib/shopify";
 
 export const Route = createFileRoute("/shop")({
   // Server-render with the catalog; a Shopify failure shows the error state below, not a crash.
   loader: async ({ context }) => {
-    await Promise.all([
-      context.queryClient.prefetchQuery(catalogQuery),
-      context.queryClient.ensureQueryData(shopifyStoreQuery),
-    ]);
+    await context.queryClient.prefetchQuery(catalogQuery);
     return loadPage(context.queryClient, "/shop");
   },
   head: ({ loaderData }) => contentHeadForLoader(loaderData),
@@ -31,7 +27,6 @@ export const Route = createFileRoute("/shop")({
 
 function Shop() {
   const { data } = useSuspenseQuery(pageQueryOptions("/shop"));
-  const { data: shopifyStore } = useShopifyStore();
   if (!data) return null;
   return (
     <>
@@ -45,11 +40,6 @@ function Shop() {
             <h2 id="products-heading" className="sr-only">
               Products
             </h2>
-            <div className="mb-8 flex justify-end">
-              <a href={shopifyStore.customerAccountUrl} className="btn-outline">
-                Customer account
-              </a>
-            </div>
             <Products />
           </section>
         }

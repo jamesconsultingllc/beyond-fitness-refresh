@@ -16,6 +16,7 @@ import { CartDrawer } from "@/components/CartDrawer";
 import { Toaster } from "@/components/ui/sonner";
 import { CartProvider } from "@/lib/cart";
 import { navigationQueryOptions } from "@/lib/content.functions";
+import { shopifyStoreQuery } from "@/lib/shopify";
 import { AdminEditLink } from "@/components/AdminEditLink";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -81,7 +82,14 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  loader: ({ context }) => context.queryClient.ensureQueryData(navigationQueryOptions()),
+  loader: async ({ context }) => {
+    // Loader data reaches the browser; a misconfigured store hides the account link, not the site.
+    const [, store] = await Promise.all([
+      context.queryClient.ensureQueryData(navigationQueryOptions()),
+      context.queryClient.fetchQuery(shopifyStoreQuery).catch(() => undefined),
+    ]);
+    return { accountUrl: store?.customerAccountUrl ?? null };
+  },
   head: () => ({
     // Replace these placeholders with the app's name and description when first building the app.
     // Each content route, / included, must still set its own head(). Never add og:image or
@@ -141,6 +149,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const { accountUrl } = Route.useLoaderData();
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -152,7 +161,7 @@ function RootComponent() {
         >
           Skip to main content
         </a>
-        <SiteHeader />
+        <SiteHeader accountUrl={accountUrl} />
         <AdminEditLink />
         <main id="main" tabIndex={-1}>
           <Outlet />

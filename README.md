@@ -82,7 +82,9 @@ Shopify enforces availability again at checkout according to your inventory poli
 The browser cart remains available if the customer returns without purchasing;
 this site does not claim payment success from a redirect.
 
-The **Customer account** link uses Shopify-hosted accounts. Enable customer
+The header's **My Account** link (on every page and in the mobile menu) uses
+Shopify-hosted accounts, where customers sign in and see past orders. It is
+hidden if the store domain is misconfigured. Enable customer
 accounts in Shopify and use its **checkout and accounts editor** for BPF's logo,
 colors and supported typography settings. Exact custom account layouts and
 in-site customer authentication are not implemented.

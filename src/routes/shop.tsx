@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { ContentRenderer } from "@/components/content/ContentRenderer";
@@ -14,65 +14,117 @@ import { formatMoney } from "@/lib/checkout";
 import { catalogQuery, useCatalog, type Product } from "@/lib/catalog";
 import { groupByStyle, productLabel, type ShopStyle } from "@/lib/catalog-core";
 import { cn } from "@/lib/utils";
+import { shopifyStoreQuery, useShopifyStore } from "@/lib/shopify";
 
 export const Route = createFileRoute("/shop")({
-  // Server-render with the catalog; a Stripe failure shows the error state below, not a crash.
-  loader: async ({ context }) => { await context.queryClient.prefetchQuery(catalogQuery); return loadPage(context.queryClient, "/shop"); },
+  // Server-render with the catalog; a Shopify failure shows the error state below, not a crash.
+  loader: async ({ context }) => {
+    await Promise.all([
+      context.queryClient.prefetchQuery(catalogQuery),
+      context.queryClient.ensureQueryData(shopifyStoreQuery),
+    ]);
+    return loadPage(context.queryClient, "/shop");
+  },
   head: ({ loaderData }) => contentHeadForLoader(loaderData),
   component: Shop,
 });
 
 function Shop() {
   const { data } = useSuspenseQuery(pageQueryOptions("/shop"));
+  const { data: shopifyStore } = useShopifyStore();
   if (!data) return null;
   return (
     <>
-      <ContentRenderer content={data.content} commerce={<section className="mx-auto max-w-7xl px-4 py-20 sm:px-6" aria-labelledby="products-heading">
-        <h2 id="products-heading" className="sr-only">
-          Products
-        </h2>
-        <Products />
-      </section>} />
+      <ContentRenderer
+        content={data.content}
+        commerce={
+          <section
+            className="mx-auto max-w-7xl px-4 py-20 sm:px-6"
+            aria-labelledby="products-heading"
+          >
+            <h2 id="products-heading" className="sr-only">
+              Products
+            </h2>
+            <div className="mb-8 flex justify-end">
+              <a href={shopifyStore.customerAccountUrl} className="btn-outline">
+                Customer account
+              </a>
+            </div>
+            <Products />
+          </section>
+        }
+      />
     </>
   );
 }
 
 function Products() {
-  const { data, isPending, isError, refetch } = useCatalog();
-  if (isPending) {
-    return (
-      <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
-        {[0, 1, 2].map((i) => (
-          <li key={i} className="aspect-[3/4] animate-pulse rounded-xl bg-accent" />
-        ))}
-      </ul>
-    );
-  }
-  if (isError) {
-    return (
-      <div className="rounded-xl border border-border p-8 text-center">
-        <p className="text-lg">The shop couldn't load right now.</p>
-        <button type="button" onClick={() => refetch()} className="btn-copper mt-4">
-          Try again
-        </button>
-      </div>
-    );
-  }
-  if (!data.length) {
-    return (
-      <p className="rounded-xl border border-border p-8 text-center text-lg text-muted-foreground">
-        New gear is coming soon. Check back shortly!
-      </p>
-    );
+  const { data, isPending, isFetching, isError, refetch } = useCatalog();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [retrying, setRetrying] = useState(false);
+  const status = isFetching
+    ? "Loading products."
+    : isError
+      ? "The shop couldn't load right now. Try again."
+      : `${groupByStyle(data ?? []).length} products available to browse.`;
+  async function retry(event: React.MouseEvent<HTMLButtonElement>) {
+    const button = event.currentTarget;
+    const hadFocus = document.activeElement === button;
+    setRetrying(true);
+    const result = await refetch();
+    const focusStayed =
+      document.activeElement === button || (hadFocus && document.activeElement === document.body);
+    setRetrying(false);
+    if (!result.isError && focusStayed) {
+      heading.current?.focus();
+    }
   }
   return (
-    <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-      {groupByStyle(data).map((style) => (
-        <li key={style.key}>
-          <StyleCard style={style} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <h3
+        ref={heading}
+        tabIndex={-1}
+        className="sr-only focus:not-sr-only focus:mb-4 focus:rounded-md focus:ring-2 focus:ring-ring"
+      >
+        Shop products
+      </h3>
+      <p role="status" aria-atomic="true" className="sr-only">
+        {status}
+      </p>
+      <div aria-busy={isFetching}>
+        {isPending && !retrying ? (
+          <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <li key={i} className="aspect-[3/4] animate-pulse rounded-xl bg-accent" />
+            ))}
+          </ul>
+        ) : isError || retrying ? (
+          <div className="rounded-xl border border-border p-8 text-center">
+            <p className="text-lg">The shop couldn't load right now.</p>
+            <button
+              type="button"
+              onClick={retry}
+              className="btn-copper mt-4"
+              disabled={isFetching || retrying}
+            >
+              Try again
+            </button>
+          </div>
+        ) : !data || data.length === 0 ? (
+          <p className="rounded-xl border border-border p-8 text-center text-lg text-muted-foreground">
+            New gear is coming soon. Check back shortly!
+          </p>
+        ) : (
+          <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+            {groupByStyle(data).map((style) => (
+              <li key={style.key}>
+                <StyleCard style={style} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -156,24 +208,75 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
   const { add, setOpen } = useCart();
   const selectId = useId();
   const firstAvailable = product.variants?.find((v) => !v.soldOut) ?? product.variants?.[0];
+  const firstOptions = Object.fromEntries(
+    firstAvailable?.options?.map(({ name, value }) => [name, value]) ?? [],
+  );
+  // Each option's values in Shopify's order; option names follow their first appearance.
+  const optionValues = new Map<string, string[]>();
+  for (const option of product.variants?.flatMap((v) => v.options ?? []) ?? []) {
+    const values = optionValues.get(option.name) ?? [];
+    if (!values.includes(option.value)) values.push(option.value);
+    optionValues.set(option.name, values);
+  }
+  const optionNames = [...optionValues.keys()];
   const [previousId, setPreviousId] = useState(product.id);
   const [priceId, setPriceId] = useState(firstAvailable?.priceId ?? product.priceId ?? "");
+  const [selections, setSelections] = useState<Record<string, string>>(firstOptions);
   const [qty, setQty] = useState(1);
   // Reset the purchase options without remounting the focused color radio.
   if (previousId !== product.id) {
     setPreviousId(product.id);
     setPriceId(firstAvailable?.priceId ?? product.priceId ?? "");
+    setSelections(firstOptions);
     setQty(1);
   }
-  const variant = product.variants?.find((v) => v.priceId === priceId);
+  // A refreshed catalog can rename or drop a choice; ask again instead of picking another variant.
+  const missing = optionNames.filter(
+    (name) => !optionValues.get(name)!.includes(selections[name] ?? ""),
+  );
+  const variant = product.variants?.find((v) =>
+    optionNames.length
+      ? optionNames.every((name) =>
+          v.options?.some((option) => option.name === name && option.value === selections[name]),
+        )
+      : v.priceId === priceId,
+  );
   const allSoldOut =
     product.soldOut ||
     (product.variants?.length ? product.variants.every((v) => v.soldOut) : false);
-  const soldOut = allSoldOut || Boolean(variant?.soldOut);
-  const label = variant ? `${productLabel(product)}, size ${variant.label}` : productLabel(product);
+  const unavailable = Boolean(product.variants?.length && !variant);
+  const soldOut = allSoldOut || Boolean(variant?.soldOut) || unavailable;
+  const purchaseId = product.variants?.length ? (variant?.priceId ?? "") : (product.priceId ?? "");
+  const optionLabel = product.optionLabel ?? "Size";
+  const selectionLabel = optionNames.length
+    ? optionNames
+        .map((name) => `${name}: ${missing.includes(name) ? "not selected" : selections[name]}`)
+        .join(", ")
+    : variant
+      ? `${optionLabel}: ${variant.label}`
+      : "";
+  const availability = missing.length
+    ? `Choose ${missing.join(" and ")}.`
+    : unavailable
+      ? "This combination is unavailable. Choose different options."
+      : soldOut
+        ? "Sold out"
+        : "Available";
+  const blockedLabel = missing.length ? "Choose options" : unavailable ? "Unavailable" : "Sold out";
+  const availabilityId = `${selectId}-availability`;
+  const label = variant ? `${productLabel(product)}, ${selectionLabel}` : productLabel(product);
 
   function addToCart() {
-    add({ productId: product.id, priceId, variantLabel: variant?.label, quantity: qty });
+    if (!purchaseId || soldOut) {
+      toast.error("Please select an available product option.");
+      return;
+    }
+    add({
+      productId: product.id,
+      priceId: purchaseId,
+      variantLabel: variant?.label,
+      quantity: qty,
+    });
     toast.success(`Added ${qty} × ${label} to your cart`, {
       action: { label: "View cart", onClick: () => setOpen(true) },
     });
@@ -197,20 +300,75 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
         <div>
           <h3 className="text-2xl font-bold uppercase">{product.name}</h3>
           <p className="mt-1 text-lg font-semibold text-copper">
-            {formatMoney(variant?.price ?? product.price)}
+            {unavailable ? "From " : ""}
+            {formatMoney(variant?.price ?? product.price, product.currency)}
           </p>
           <p className="mt-2 text-muted-foreground">{product.description}</p>
         </div>
         <div className="mt-auto flex flex-col gap-4">
           {colorPicker}
-          {product.variants?.length ? (
+          {optionNames.length ? (
+            optionNames.map((name, index) => {
+              const id = `${selectId}-${index}`;
+              const unselected = missing.includes(name);
+              return (
+                <div key={name} className="flex flex-col gap-1.5">
+                  <label htmlFor={id} className="text-sm font-semibold">
+                    {name}
+                  </label>
+                  <select
+                    id={id}
+                    value={unselected ? "" : selections[name]}
+                    aria-describedby={availabilityId}
+                    onChange={(event) =>
+                      setSelections((current) => ({ ...current, [name]: event.target.value }))
+                    }
+                    className="h-11 rounded-md border border-border bg-background px-3 font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {unselected && (
+                      <option value="" disabled>
+                        Choose {name}
+                      </option>
+                    )}
+                    {optionValues.get(name)!.map((value) => {
+                      // Choices still to be made don't rule anything out yet.
+                      const matches = product.variants?.filter((v) =>
+                        optionNames.every(
+                          (optionName) =>
+                            (optionName !== name && missing.includes(optionName)) ||
+                            v.options?.some(
+                              (option) =>
+                                option.name === optionName &&
+                                option.value ===
+                                  (optionName === name ? value : selections[optionName]),
+                            ),
+                        ),
+                      );
+                      const status = !matches?.length
+                        ? " — unavailable"
+                        : matches.every((v) => v.soldOut)
+                          ? " — sold out"
+                          : "";
+                      return (
+                        <option key={value} value={value}>
+                          {value}
+                          {status}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              );
+            })
+          ) : product.variants?.length ? (
             <div className="flex flex-col gap-1.5">
               <label htmlFor={selectId} className="text-sm font-semibold">
-                Size
+                {optionLabel}
               </label>
               <select
                 id={selectId}
                 value={priceId}
+                aria-describedby={availabilityId}
                 onChange={(e) => setPriceId(e.target.value)}
                 className="h-11 rounded-md border border-border bg-background px-3 font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -223,6 +381,21 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
               </select>
             </div>
           ) : null}
+          <p
+            id={availabilityId}
+            role="status"
+            aria-atomic="true"
+            className="text-sm text-muted-foreground"
+          >
+            <span className="sr-only">
+              {selectionLabel}
+              {selectionLabel ? ". " : ""}
+              {unavailable
+                ? "No price for this combination. "
+                : `${formatMoney(variant?.price ?? product.price, product.currency)}. `}
+            </span>
+            {availability}
+          </p>
           <div className="flex flex-wrap items-center gap-3">
             <QuantityStepper value={qty} onChange={setQty} label={label} disabled={soldOut} />
             <button
@@ -232,7 +405,7 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
               className="btn-copper min-w-36 flex-1 justify-center whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
             >
               {soldOut ? (
-                "Sold out"
+                blockedLabel
               ) : (
                 <>
                   <ShoppingCart className="size-4" aria-hidden="true" /> Add to cart

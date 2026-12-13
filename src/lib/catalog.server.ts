@@ -1,4 +1,4 @@
-/** Server-only: loads the shop catalog from Stripe, cached briefly per Worker isolate. */
+/** Server-only catalog access. Stripe is retained solely for historical order handling. */
 import type Stripe from "stripe";
 import { buildCatalog, type Product } from "./catalog-core";
 import { getStripe } from "./stripe.server";
@@ -22,7 +22,7 @@ async function fetchCatalog(stripe: Stripe): Promise<Product[]> {
  * The current catalog. Serves the cached copy for up to a minute; if Stripe fails after that,
  * keeps serving the last good copy rather than emptying the shop.
  */
-export async function getCatalog({ fresh = false } = {}): Promise<Product[]> {
+export async function getStripeCatalog({ fresh = false } = {}): Promise<Product[]> {
   if (!fresh && cached && Date.now() - cached.at < TTL_MS) return cached.catalog;
   inflight ??= fetchCatalog(getStripe())
     .then((catalog) => {
@@ -45,4 +45,9 @@ export async function getCatalog({ fresh = false } = {}): Promise<Product[]> {
 /** Drops the cached catalog (after an admin edit) so the next read is fresh. */
 export function invalidateCatalog() {
   cached = undefined;
+}
+
+export async function getCatalog(): Promise<Product[]> {
+  const { getShopifyCatalog } = await import("./shopify.server");
+  return getShopifyCatalog();
 }

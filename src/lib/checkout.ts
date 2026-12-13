@@ -20,7 +20,7 @@ const getOrderSummaryFn = createServerFn({ method: "GET" })
   });
 
 /**
- * Starts a Stripe Checkout session and returns its URL.
+ * Creates an authoritative Shopify cart and returns its hosted checkout URL.
  * Throws an Error whose message is safe to show the customer (e.g. an item sold out).
  */
 export async function startCheckout(lines: CheckoutLine[]): Promise<{ url: string }> {

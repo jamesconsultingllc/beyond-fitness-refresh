@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -17,7 +18,8 @@ export type CartLine = {
   quantity: number;
 };
 
-const STORAGE_KEY = "bpf-cart-v1";
+// Do not carry Stripe Price IDs into the new Shopify cart.
+const STORAGE_KEY = "bpf-shopify-cart-v1";
 
 const clampQty = (n: number) => Math.max(1, Math.min(MAX_QTY_PER_LINE, Math.floor(n)));
 
@@ -92,12 +94,16 @@ type CartContextValue = {
   resolve: (line: CartLine) => ReturnType<typeof resolveLine>;
   count: number;
   subtotal: number;
+  currency: string;
+  ready: boolean;
+  catalogError: boolean;
   isOpen: boolean;
   setOpen: (open: boolean) => void;
   add: (line: CartLine) => void;
   setQuantity: (priceId: string, quantity: number) => void;
   remove: (priceId: string) => void;
   clear: () => void;
+  returnFocus: () => void;
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -105,8 +111,21 @@ const CartContext = createContext<CartContextValue | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([]);
   const [hydrated, setHydrated] = useState(false);
-  const [isOpen, setOpen] = useState(false);
-  const { data: catalog } = useCatalog();
+  const [isOpen, setIsOpen] = useState(false);
+  const { data: catalog, isError } = useCatalog();
+  const opener = useRef<HTMLElement | null>(null);
+  const setOpen = useCallback((open: boolean) => {
+    if (open && document.activeElement instanceof HTMLElement) {
+      opener.current = document.activeElement;
+    }
+    setIsOpen(open);
+  }, []);
+  const returnFocus = useCallback(() => {
+    const target = opener.current?.isConnected
+      ? opener.current
+      : document.getElementById("cart-button");
+    target?.focus();
+  }, []);
 
   // Read storage only on the client, after hydration, so SSR markup matches.
   useEffect(() => {
@@ -118,15 +137,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
     setHydrated(true);
   }, []);
-
-  // Once the catalog loads, drop lines for products or sizes that no longer exist.
-  useEffect(() => {
-    if (!hydrated || !catalog) return;
-    setLines((ls) => {
-      const kept = sanitizeLines(ls, catalog);
-      return kept.length === ls.length ? ls : kept;
-    });
-  }, [hydrated, catalog]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -156,14 +166,31 @@ export function CartProvider({ children }: { children: ReactNode }) {
       resolve,
       count: lines.reduce((n, l) => n + l.quantity, 0),
       subtotal: catalog ? cartSubtotal(lines, catalog) : 0,
+      currency: catalog?.[0]?.currency ?? "USD",
+      ready: hydrated && !!catalog && !isError,
+      catalogError: isError,
       isOpen,
       setOpen,
       add,
       setQuantity,
       remove,
       clear,
+      returnFocus,
     }),
-    [lines, resolve, catalog, isOpen, add, setQuantity, remove, clear],
+    [
+      lines,
+      resolve,
+      catalog,
+      hydrated,
+      isError,
+      isOpen,
+      setOpen,
+      add,
+      setQuantity,
+      remove,
+      clear,
+      returnFocus,
+    ],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

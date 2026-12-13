@@ -1,0 +1,414 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  buildShopifyCatalog,
+  shopifyCartSchema,
+  shopifyCartInput,
+  shopifyCheckoutUrl,
+  type ShopifyProduct,
+  resolveShopifyStoreConfig,
+} from "@/lib/shopify-core";
+import {
+  createShopifyCheckout,
+  loadShopifyCatalog,
+  requestStorefront,
+  getShopifyCatalog,
+  type StorefrontRequest,
+} from "@/lib/shopify.server";
+import { colorSwatches, shopifyConfig } from "@/lib/site";
+import type { Product } from "@/lib/catalog-core";
+
+const variant = (id: number, color: string, size: string, availableForSale = true) => ({
+  id: `gid://shopify/ProductVariant/${id}`,
+  availableForSale,
+  price: { amount: "25.50", currencyCode: "USD" },
+  selectedOptions: [
+    { name: "Color", value: color },
+    { name: "Size", value: size },
+  ],
+  image: { url: `https://cdn.shopify.com/${color}.jpg` },
+});
+const product = (): ShopifyProduct => ({
+  id: "gid://shopify/Product/1",
+  title: "Training Tee",
+  description: "BPF tee",
+  featuredImage: { url: "https://cdn.shopify.com/tee.jpg" },
+  variants: {
+    nodes: [variant(11, "Black", "M"), variant(12, "Black", "L", false), variant(13, "White", "M")],
+    pageInfo: { hasNextPage: false, endCursor: null },
+  },
+});
+const checkoutResult = () => ({
+  cartCreate: {
+    cart: {
+      checkoutUrl: `https://${shopifyConfig.storefrontDomain}/cart/c/test?key=opaque`,
+      lines: {
+        nodes: [{ quantity: 2, merchandise: { id: "gid://shopify/ProductVariant/11" } }],
+        pageInfo: { hasNextPage: false },
+      },
+    },
+    userErrors: [],
+    warnings: [],
+  },
+});
+const cartLines = [{ priceId: "gid://shopify/ProductVariant/11", quantity: 2 }];
+const requested = [{ merchandiseId: "gid://shopify/ProductVariant/11", quantity: 2 }];
+
+describe("Shopify store configuration", () => {
+  it("preserves live branding and isolates development store destinations", () => {
+    expect(resolveShopifyStoreConfig()).toEqual(shopifyConfig);
+    expect(resolveShopifyStoreConfig(" BPF-DEVELOPMENT.myshopify.com ")).toMatchObject({
+      storeDomain: "bpf-development.myshopify.com",
+      storefrontDomain: "bpf-development.myshopify.com",
+      customerAccountUrl: "https://bpf-development.myshopify.com/account",
+      adminUrl: "https://bpf-development.myshopify.com/admin",
+    });
+  });
+
+  it.each([
+    "",
+    "https://bpf-development.myshopify.com/",
+    "bpf-development.myshopify.com.attacker.example",
+    "user@bpf-development.myshopify.com",
+    "bpf-development.myshopify.com:443",
+    123,
+  ])("rejects an invalid store domain without falling back to production: %s", (domain) => {
+    expect(() => resolveShopifyStoreConfig(domain)).toThrow(/SHOPIFY_STORE_DOMAIN/);
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("Shopify catalog", () => {
+  it("preserves separate option values and colors swatches from Shopify, else the site palette", () => {
+    const p = product();
+    p.options = [
+      { name: "Color", optionValues: [{ name: "Black", swatch: { color: "#101010" } }] },
+    ];
+    p.variants.nodes.push(variant(16, "navy", "M"));
+    for (const v of p.variants.nodes) v.selectedOptions.push({ name: "Type", value: "Unisex" });
+    const [black, white, navy] = buildShopifyCatalog([p]);
+    expect(black).toMatchObject({
+      color: "Black",
+      colorHex: "#101010",
+      variants: [
+        {
+          priceId: "gid://shopify/ProductVariant/11",
+          options: [
+            { name: "Size", value: "M" },
+            { name: "Type", value: "Unisex" },
+          ],
+        },
+        { priceId: "gid://shopify/ProductVariant/12" },
+      ],
+    });
+    expect(navy?.colorHex).toBe(colorSwatches["Navy"]);
+    expect(white?.colorHex).toBeUndefined();
+  });
+
+  it("keeps the color-card design and maps each size's identity, price, image and stock", () => {
+    const catalog = buildShopifyCatalog([product()]);
+    expect(catalog).toHaveLength(2);
+    expect(catalog[0]).toMatchObject({
+      style: "gid://shopify/Product/1",
+      color: "Black",
+      image: "https://cdn.shopify.com/Black.jpg",
+      price: 2550,
+      currency: "USD",
+      optionLabel: "Size",
+      variants: [
+        { priceId: "gid://shopify/ProductVariant/11", label: "M", soldOut: false },
+        { priceId: "gid://shopify/ProductVariant/12", label: "L", soldOut: true },
+      ],
+    });
+    expect(catalog[1]?.color).toBe("White");
+  });
+
+  it("does not invent size choices for a default-only product", () => {
+    const p = product();
+    p.variants.nodes = [
+      {
+        ...variant(14, "", ""),
+        selectedOptions: [{ name: "Title", value: "Default Title" }],
+        availableForSale: false,
+        image: null,
+      },
+    ];
+    expect(buildShopifyCatalog([p])[0]).toMatchObject({
+      id: p.id,
+      priceId: "gid://shopify/ProductVariant/14",
+      soldOut: true,
+      image: "https://cdn.shopify.com/tee.jpg",
+    });
+    expect(buildShopifyCatalog([p])[0]?.variants).toBeUndefined();
+  });
+
+  it("labels arbitrary options and refuses mixed currency totals", () => {
+    const p = product();
+    p.variants.nodes = [
+      {
+        ...variant(15, "", ""),
+        selectedOptions: [
+          { name: "Material", value: "Cotton" },
+          { name: "Fit", value: "Regular" },
+        ],
+      },
+    ];
+    expect(buildShopifyCatalog([p])[0]).toMatchObject({
+      optionLabel: "Options",
+      variants: [{ label: "Material: Cotton, Fit: Regular" }],
+    });
+    p.variants.nodes.push({
+      ...variant(16, "", ""),
+      price: { amount: "30.00", currencyCode: "CAD" },
+    });
+    expect(() => buildShopifyCatalog([p])).toThrow(/currencies/);
+  });
+
+  it("reads subsequent product and variant pages without losing variants", async () => {
+    const p = product();
+    p.variants.nodes = [variant(11, "Black", "M")];
+    p.variants.pageInfo = { hasNextPage: true, endCursor: "variants-1" };
+    const responses = [
+      { products: { nodes: [p], pageInfo: { hasNextPage: true, endCursor: "products-1" } } },
+      {
+        node: {
+          variants: {
+            nodes: [variant(12, "Black", "L")],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      },
+      { products: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } },
+    ];
+    const variables: Record<string, unknown>[] = [];
+    const request: StorefrontRequest = async (_query, vars, schema) => {
+      variables.push(vars);
+      return schema.parse(responses.shift());
+    };
+    const catalog = await loadShopifyCatalog(request);
+    expect(catalog[0]?.variants).toHaveLength(2);
+    expect(variables).toEqual([
+      { cursor: null, country: "US" },
+      { id: p.id, cursor: "variants-1", country: "US" },
+      { cursor: "products-1", country: "US" },
+    ]);
+  });
+
+  it("fails explicitly when pagination would repeat a page", async () => {
+    const request: StorefrontRequest = async (_query, _vars, schema) =>
+      schema.parse({
+        products: { nodes: [], pageInfo: { hasNextPage: true, endCursor: "same" } },
+      });
+    await expect(loadShopifyCatalog(request)).rejects.toThrow(/pagination/);
+  });
+});
+
+describe("Shopify checkout", () => {
+  it("uses the selected store's checkout allowlist instead of the live store", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STORE_DOMAIN", "bpf-development.myshopify.com");
+    const response = checkoutResult();
+    response.cartCreate.cart.checkoutUrl = "https://bpf-development.myshopify.com/cart/c/test";
+    const request: StorefrontRequest = async (_query, _vars, schema) => schema.parse(response);
+    await expect(
+      createShopifyCheckout(cartLines, buildShopifyCatalog([product()]), request),
+    ).resolves.toEqual({ url: response.cartCreate.cart.checkoutUrl });
+    response.cartCreate.cart.checkoutUrl = checkoutResult().cartCreate.cart.checkoutUrl;
+    await expect(
+      createShopifyCheckout(cartLines, buildShopifyCatalog([product()]), request),
+    ).rejects.toThrow(/destination/);
+  });
+
+  it("sends only allowlisted variant IDs and quantities, never a browser-supplied price", async () => {
+    let variables: Record<string, unknown> | undefined;
+    const request: StorefrontRequest = async (_query, vars, schema) => {
+      variables = vars;
+      return schema.parse(checkoutResult());
+    };
+    await expect(
+      createShopifyCheckout(
+        [{ ...cartLines[0], price: 1 }],
+        buildShopifyCatalog([product()]),
+        request,
+      ),
+    ).resolves.toEqual({ url: checkoutResult().cartCreate.cart.checkoutUrl });
+    expect(variables).toEqual({
+      input: { lines: requested, buyerIdentity: { countryCode: "US" } },
+    });
+    expect(() =>
+      shopifyCartInput(
+        [{ priceId: "gid://shopify/ProductVariant/999", quantity: 1 }],
+        buildShopifyCatalog([product()]),
+      ),
+    ).toThrow(/no longer available/);
+    const legacy: Product[] = [
+      { id: "old", name: "Old", description: "", price: 100, priceId: "price_old" },
+    ];
+    expect(() => shopifyCartInput([{ priceId: "price_old", quantity: 1 }], legacy)).toThrow(
+      /old item/,
+    );
+  });
+
+  it("blocks checkout when Shopify reduces stock quantities or omits an item", () => {
+    const data = checkoutResult();
+    data.cartCreate.cart.lines.nodes[0]!.quantity = 1;
+    expect(() => shopifyCheckoutUrl(shopifyCartSchema.parse(data), requested)).toThrow(
+      /limited stock/,
+    );
+    data.cartCreate.cart.lines.nodes = [];
+    expect(() => shopifyCheckoutUrl(shopifyCartSchema.parse(data), requested)).toThrow(
+      /limited stock/,
+    );
+  });
+
+  it("blocks checkout on Shopify user errors, warnings and truncated carts", () => {
+    const base = checkoutResult();
+    expect(() =>
+      shopifyCheckoutUrl(
+        shopifyCartSchema.parse({
+          cartCreate: {
+            ...base.cartCreate,
+            userErrors: [{ code: "INVALID", message: "Unavailable" }],
+          },
+        }),
+        requested,
+      ),
+    ).toThrow(/couldn't accept/);
+    expect(() =>
+      shopifyCheckoutUrl(
+        shopifyCartSchema.parse({
+          cartCreate: {
+            ...base.cartCreate,
+            warnings: [{ code: "MERCHANDISE_NOT_ENOUGH_STOCK", message: "Stock changed" }],
+          },
+        }),
+        requested,
+      ),
+    ).toThrow(/couldn't accept/);
+    base.cartCreate.cart.lines.pageInfo.hasNextPage = true;
+    expect(() => shopifyCheckoutUrl(shopifyCartSchema.parse(base), requested)).toThrow(
+      /incomplete/,
+    );
+  });
+
+  it.each([
+    "http://shop.beyondphysicalfitness.com/checkout",
+    "https://shop.beyondphysicalfitness.com.attacker.example/checkout",
+    "https://attacker.example/checkout",
+    "https://user:password@shop.beyondphysicalfitness.com/checkout",
+    "https://shop.beyondphysicalfitness.com:444/checkout",
+  ])("rejects an unexpected checkout destination: %s", (url) => {
+    const data = checkoutResult();
+    data.cartCreate.cart.checkoutUrl = url;
+    expect(() => shopifyCheckoutUrl(shopifyCartSchema.parse(data), requested)).toThrow(
+      /destination/,
+    );
+  });
+});
+
+describe("Shopify transport", () => {
+  it("targets the configured store and does not reuse another store's cached catalog", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "catalog-domain-test-token");
+    vi.stubEnv("SHOPIFY_STORE_DOMAIN", "bpf-development.myshopify.com");
+    let title = "First store tee";
+    const fetcher = vi.fn(async () =>
+      Response.json({
+        data: {
+          products: {
+            nodes: [{ ...product(), title }],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    expect((await getShopifyCatalog())[0]?.name).toBe(title);
+    await getShopifyCatalog();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      `https://bpf-development.myshopify.com/api/${shopifyConfig.apiVersion}/graphql.json`,
+      expect.anything(),
+    );
+    vi.stubEnv("SHOPIFY_STORE_DOMAIN", "other-development.myshopify.com");
+    title = "Second store tee";
+    expect((await getShopifyCatalog())[0]?.name).toBe(title);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("requires a Storefront token and keeps it in the server request header", async () => {
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "");
+    vi.stubGlobal("__env__", undefined);
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.redirect === "error")
+        throw new TypeError("The error redirect mode is not implemented in Workers.");
+      return Response.json({ data: { value: true } });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const { z } = await import("zod");
+    const schema = z.object({ value: z.boolean() });
+    await expect(requestStorefront("query Example { value }", {}, schema)).rejects.toThrow(
+      /not configured/,
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "public-storefront-test-token");
+    await expect(requestStorefront("query Example { value }", {}, schema)).resolves.toEqual({
+      value: true,
+    });
+    expect(fetcher).toHaveBeenCalledWith(
+      `https://${shopifyConfig.storeDomain}/api/${shopifyConfig.apiVersion}/graphql.json`,
+      expect.objectContaining({
+        method: "POST",
+        redirect: "manual",
+        headers: expect.objectContaining({
+          "X-Shopify-Storefront-Access-Token": "public-storefront-test-token",
+        }),
+      }),
+    );
+  });
+
+  it("rejects redirects without following them or forwarding the Storefront token", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "public-storefront-test-token");
+    const fetcher = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://untrusted.example/graphql.json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const { z } = await import("zod");
+    await expect(
+      requestStorefront("query Example { value }", {}, z.object({ value: z.boolean() })),
+    ).rejects.toThrow("Shopify Storefront HTTP 302");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      `https://${shopifyConfig.storeDomain}/api/${shopifyConfig.apiVersion}/graphql.json`,
+      expect.objectContaining({ redirect: "manual" }),
+    );
+  });
+
+  it("does not treat HTTP or GraphQL errors as an empty successful catalog", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "public-storefront-test-token");
+    const { z } = await import("zod");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("", { status: 429 })),
+    );
+    await expect(
+      requestStorefront("query Example { value }", {}, z.object({ value: z.boolean() })),
+    ).rejects.toThrow(/HTTP 429/);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ errors: [{ message: "Sensitive upstream detail" }] })),
+    );
+    await expect(
+      requestStorefront("query Example { value }", {}, z.object({ value: z.boolean() })),
+    ).rejects.toThrow("Shopify Storefront returned GraphQL errors.");
+  });
+});

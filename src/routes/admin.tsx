@@ -1,11 +1,11 @@
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
-import { fetchInventory } from "@/lib/admin-api";
+import { shopifyStoreQuery, useShopifyStore } from "@/lib/shopify";
 
 // Admin area. Cloudflare Access guards /admin* before the Worker runs; the API behind it
 // re-verifies the Access token on every request. Nothing sensitive is server-rendered here.
 export const Route = createFileRoute("/admin")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(shopifyStoreQuery),
   head: () => ({
     meta: [
       { title: "Shop admin | Beyond Physical Fitness" },
@@ -20,21 +20,25 @@ export const Route = createFileRoute("/admin")({
   component: AdminLayout,
 });
 
-const tabs = [
-  { to: "/admin/orders", label: "Orders" },
-  { to: "/admin/inventory", label: "Inventory" },
-  { to: "/admin/content", label: "Website content" },
-] as const;
+const tabs = [{ to: "/admin/content", label: "Website content" }] as const;
 
 function AdminLayout() {
-  // Same query the Inventory page uses; here only for the signed-in email.
-  const { data } = useQuery({ queryKey: ["admin", "inventory"], queryFn: fetchInventory });
+  const { data: shopifyStore } = useShopifyStore();
+  const commerce = useRouterState({
+    select: (state) => /^\/admin\/(orders|inventory)(\/|$)/.test(state.location.pathname),
+  });
   return (
     <section className="mx-auto max-w-[1600px] px-4 py-10 sm:px-6">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div>
           <p className="text-sm font-semibold uppercase tracking-wide text-copper">Site admin</p>
           <nav aria-label="Admin" className="mt-2 flex gap-2">
+            <a
+              href={shopifyStore.adminUrl}
+              className="rounded-md px-3 py-2 font-semibold text-muted-foreground hover:text-foreground"
+            >
+              Shopify admin
+            </a>
             {tabs.map((t) => (
               <Link
                 key={t.to}
@@ -48,7 +52,6 @@ function AdminLayout() {
           </nav>
         </div>
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          {data?.user && <span>{data.user}</span>}
           {/* Cloudflare Access sign-out endpoint (served at the edge, not by the app);
               returnTo sends the user to the shop's home page instead of Access's "logged out" page. */}
           <a
@@ -65,7 +68,20 @@ function AdminLayout() {
         </div>
       </div>
       <div className="pt-6" id="admin-content">
-        <Outlet />
+        {commerce ? (
+          <div className="rounded-xl border border-border bg-card p-8">
+            <h1 className="text-3xl font-bold uppercase">Manage your shop in Shopify</h1>
+            <p className="mt-3 text-muted-foreground">
+              Products, inventory, customer accounts and orders now live in Shopify. Your
+              website-content editor stays here.
+            </p>
+            <a href={shopifyStore.adminUrl} className="btn-copper mt-6">
+              Open Shopify admin
+            </a>
+          </div>
+        ) : (
+          <Outlet />
+        )}
       </div>
     </section>
   );

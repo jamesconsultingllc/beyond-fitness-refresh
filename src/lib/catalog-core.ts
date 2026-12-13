@@ -16,22 +16,27 @@ import type Stripe from "stripe";
 export type ProductVariant = {
   /** Shown in the size/option selector, e.g. "M". */
   label: string;
-  /** Stripe Price ID for this variant. */
+  /** Shopify variant GID; historical Stripe catalogs use Price IDs in this same UI contract. */
   priceId: string;
   /** Display price in cents. */
   price: number;
   soldOut?: boolean;
+  /** Independent Shopify option selections, excluding color and the default title. */
+  options?: { name: string; value: string }[];
 };
 
 export type Product = {
-  /** Stripe Product ID. */
+  /** Catalog entry ID (a Shopify product/color combination, or a legacy Stripe Product ID). */
   id: string;
   name: string;
   description: string;
   image?: string | undefined;
   /** Display price in cents (the lowest option's price). Stripe charges per Price at checkout. */
   price: number;
-  /** Stripe Price ID for products without variants. */
+  currency?: string;
+  /** Label for the variant selector, derived from Shopify option names. */
+  optionLabel?: string;
+  /** Purchasable variant identifier for products without options. */
   priceId?: string | undefined;
   variants?: ProductVariant[] | undefined;
   soldOut?: boolean;
@@ -39,7 +44,7 @@ export type Product = {
   style?: string | undefined;
   /** Color name (metadata `color`), e.g. "White". */
   color?: string | undefined;
-  /** Swatch color, "#rrggbb" (metadata `color_hex`). */
+  /** Swatch color, "#rrggbb": Shopify's swatch or the site palette (legacy: metadata `color_hex`). */
   colorHex?: string | undefined;
 };
 

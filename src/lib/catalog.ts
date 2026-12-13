@@ -14,7 +14,7 @@ const getCatalogFn = createServerFn({ method: "GET" }).handler(async (): Promise
   }
 });
 
-/** The shop catalog (from Stripe). Prefetched by the shop route for server rendering. */
+/** The Shopify catalog. Prefetched by the shop route for server rendering. */
 export const catalogQuery = queryOptions({
   queryKey: ["catalog"],
   queryFn: () => getCatalogFn(),

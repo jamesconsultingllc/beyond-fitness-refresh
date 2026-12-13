@@ -6,8 +6,8 @@ export const Route = createFileRoute("/api/admin/catalog")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { handleCatalog } = await import("@/lib/admin-catalog.server");
-        return handleCatalog(request);
+        const { handleRetiredCommerce } = await import("@/lib/commerce-retired.server");
+        return handleRetiredCommerce(request);
       },
     },
   },

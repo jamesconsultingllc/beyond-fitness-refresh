@@ -8,10 +8,18 @@ import { Route as InventoryRoute } from "@/routes/admin/inventory/index";
 import type { Product } from "@/lib/catalog-core";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
 import { seedPages } from "@/lib/content-seeds";
+import { resolveShopifyStoreConfig } from "@/lib/shopify-core";
 import { ContentRenderer } from "@/components/content/ContentRenderer";
 import { site } from "@/lib/site";
 
-const mocks = vi.hoisted(() => ({ add: vi.fn(), navigate: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  add: vi.fn(),
+  navigate: vi.fn(),
+  catalogError: false,
+  catalogFetching: false,
+  refetch: vi.fn(),
+}));
+let customProducts: Product[] | undefined;
 const products: Product[] = [
   {
     id: "red",
@@ -19,6 +27,7 @@ const products: Product[] = [
     name: "Training Tee",
     description: "Test tee",
     color: "Red",
+    colorHex: "#ff0000",
     price: 2500,
     variants: [
       { priceId: "red-s", label: "S", price: 2500 },
@@ -43,6 +52,7 @@ const products: Product[] = [
     name: "Training Tee",
     description: "Test tee",
     color: "Green",
+    image: "https://cdn.shopify.com/tee.jpg",
     price: 2000,
     priceId: "green-price",
     soldOut: true,
@@ -69,7 +79,19 @@ const rows: InventoryRow[] = [
 
 vi.mock("@/lib/catalog", () => ({
   catalogQuery: {},
-  useCatalog: () => ({ data: products, isPending: false, isError: false }),
+  useCatalog: () => ({
+    data: customProducts ?? products,
+    isPending: false,
+    isError: mocks.catalogError,
+    isFetching: mocks.catalogFetching,
+    refetch: mocks.refetch,
+  }),
+}));
+vi.mock("@/lib/shopify", () => ({
+  shopifyStoreQuery: {},
+  useShopifyStore: () => ({
+    data: resolveShopifyStoreConfig("bpf-development.myshopify.com"),
+  }),
 }));
 vi.mock("@/lib/cart", () => ({
   useCart: () => ({ add: mocks.add, setOpen: vi.fn() }),
@@ -89,6 +111,9 @@ vi.mock("@/components/admin/photo-upload", () => ({
 }));
 
 beforeEach(() => {
+  customProducts = undefined;
+  mocks.catalogError = false;
+  mocks.catalogFetching = false;
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -115,23 +140,193 @@ async function move(from: HTMLElement, key: string, to: HTMLElement) {
   fireEvent.keyUp(to, { key });
 }
 
+function renderShop() {
+  const Page = ShopRoute.options.component!;
+  const client = new QueryClient();
+  client.setQueryData(["published-page", "/shop"], { content: seedPages["shop"], version: 1 });
+  const page = () => (
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>
+  );
+  const view = render(page());
+  return { rerender: () => view.rerender(page()) };
+}
+
+const sizeAndType = (size: string, type: string, typeName = "Type") => [
+  { name: "Size", value: size },
+  { name: typeName, value: type },
+];
+
 describe("Accessible selection controls", () => {
+  it("selects size and type independently and refuses missing or sold-out combinations", () => {
+    const options = sizeAndType;
+    customProducts = [
+      {
+        id: "structured-tee",
+        name: "Training Tee",
+        description: "Test tee",
+        price: 2500,
+        variants: [
+          {
+            priceId: "tee-s-unisex",
+            label: "Size: S, Type: Unisex",
+            price: 2500,
+            options: options("S", "Unisex"),
+          },
+          {
+            priceId: "tee-m-unisex",
+            label: "Size: M, Type: Unisex",
+            price: 3500,
+            options: options("M", "Unisex"),
+          },
+          {
+            priceId: "tee-m-women",
+            label: "Size: M, Type: Women's",
+            price: 4000,
+            options: options("M", "Women's"),
+            soldOut: true,
+          },
+        ],
+      },
+    ];
+    renderShop();
+    const size = screen.getByRole("combobox", { name: "Size" });
+    const type = screen.getByRole("combobox", { name: "Type" });
+    expect(size).toHaveValue("S");
+    expect(type).toHaveValue("Unisex");
+    fireEvent.change(size, { target: { value: "M" } });
+    expect(type).toHaveValue("Unisex");
+    expect(screen.getByText("$35.00")).toBeInTheDocument();
+    fireEvent.change(type, { target: { value: "Women's" } });
+    expect(size).toHaveValue("M");
+    expect(screen.getByRole("button", { name: "Sold out" })).toBeDisabled();
+    expect(screen.getByRole("spinbutton", { name: "Quantity" })).toBeDisabled();
+    fireEvent.change(size, { target: { value: "S" } });
+    expect(type).toHaveValue("Women's");
+    expect(screen.getByRole("button", { name: "Unavailable" })).toBeDisabled();
+    const statusId = size.getAttribute("aria-describedby")!;
+    expect(document.getElementById(statusId)).toHaveTextContent("This combination is unavailable");
+    expect(document.getElementById(statusId)).toHaveAttribute("role", "status");
+    expect(mocks.add).not.toHaveBeenCalled();
+    fireEvent.change(type, { target: { value: "Unisex" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+    expect(mocks.add).toHaveBeenCalledWith({
+      productId: "structured-tee",
+      priceId: "tee-s-unisex",
+      variantLabel: "Size: S, Type: Unisex",
+      quantity: 1,
+    });
+  });
+
+  it("asks again when a catalog refresh renames a choice instead of picking another variant", () => {
+    const tee = (typeName: string, type: string): Product[] => [
+      {
+        id: "structured-tee",
+        name: "Training Tee",
+        description: "Test tee",
+        price: 2500,
+        variants: ["S", "M"].map((size) => ({
+          priceId: `tee-${size}`,
+          label: `Size: ${size}, ${typeName}: ${type}`,
+          price: 2500,
+          options: sizeAndType(size, type, typeName),
+        })),
+      },
+    ];
+    customProducts = tee("Type", "Unisex");
+    const view = renderShop();
+    fireEvent.change(screen.getByRole("combobox", { name: "Size" }), { target: { value: "M" } });
+    customProducts = tee("Fit", "Regular");
+    view.rerender();
+    const size = screen.getByRole("combobox", { name: "Size" });
+    const fit = screen.getByRole("combobox", { name: "Fit" });
+    expect(size).toHaveValue("M");
+    expect(fit).toHaveValue("");
+    expect(within(fit).getByRole("option", { name: "Choose Fit" })).toBeDisabled();
+    expect(within(size).getByRole("option", { name: "S" })).toBeInTheDocument();
+    expect(document.getElementById(fit.getAttribute("aria-describedby")!)).toHaveTextContent(
+      "Choose Fit.",
+    );
+    expect(screen.getByRole("button", { name: "Choose options" })).toBeDisabled();
+    fireEvent.change(fit, { target: { value: "Regular" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+    expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({ priceId: "tee-M" }));
+  });
+
+  it.each([true, false])(
+    "preserves catalog retry focus without stealing moved focus (%s)",
+    async (stayOnRetry) => {
+      mocks.catalogError = true;
+      let finish: ((value: { isError: boolean }) => void) | undefined;
+      mocks.refetch.mockImplementation(
+        () =>
+          new Promise<{ isError: boolean }>((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const Page = ShopRoute.options.component!;
+      const client = new QueryClient();
+      client.setQueryData(["published-page", "/shop"], { content: seedPages["shop"], version: 1 });
+      render(
+        <QueryClientProvider client={client}>
+          <Page />
+        </QueryClientProvider>,
+      );
+      const retry = screen.getByRole("button", { name: "Try again" });
+      retry.focus();
+      fireEvent.click(retry);
+      expect(retry).toBeInTheDocument();
+      expect(retry).toBeDisabled();
+      const account = screen.getByRole("link", { name: "Customer account" });
+      if (!stayOnRetry) account.focus();
+      mocks.catalogError = false;
+      finish?.({ isError: false });
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument(),
+      );
+      expect(
+        stayOnRetry ? screen.getByRole("heading", { name: "Shop products" }) : account,
+      ).toHaveFocus();
+    },
+  );
+
   it("shows both external shop resources in the hero before products", () => {
     const Page = ShopRoute.options.component!;
     const client = new QueryClient();
     client.setQueryData(["published-page", "/shop"], { content: seedPages["shop"], version: 1 });
-    render(<QueryClientProvider client={client}><Page /></QueryClientProvider>);
+    render(
+      <QueryClientProvider client={client}>
+        <Page />
+      </QueryClientProvider>,
+    );
     const resources = screen.getByRole("navigation", { name: "More ways to shop" });
     const heading = screen.getByRole("heading", { level: 1 });
     expect(heading.closest("section")).toContainElement(resources);
-    const nutrition = within(resources).getByRole("link", { name: "Shop nutrition on Herbalife (opens in new tab)" });
-    const equipment = within(resources).getByRole("link", { name: "Recommended equipment on Amazon (opens in new tab)" });
-    const nutritionCard = within(resources).getByRole("heading", { name: "Looking for nutrition?", level: 2 }).parentElement!;
+    const nutrition = within(resources).getByRole("link", {
+      name: "Shop nutrition on Herbalife (opens in new tab)",
+    });
+    const equipment = within(resources).getByRole("link", {
+      name: "Recommended equipment on Amazon (opens in new tab)",
+    });
+    const nutritionCard = within(resources).getByRole("heading", {
+      name: "Looking for nutrition?",
+      level: 2,
+    }).parentElement!;
     expect(nutritionCard).toContainElement(nutrition);
-    expect(within(nutritionCard).getByText("Shakes, supplements and more from our Herbalife nutrition line.")).toBeInTheDocument();
-    const equipmentCard = within(resources).getByRole("heading", { name: "Looking for equipment?", level: 2 }).parentElement!;
+    expect(
+      within(nutritionCard).getByText(
+        "Shakes, supplements and more from our Herbalife nutrition line.",
+      ),
+    ).toBeInTheDocument();
+    const equipmentCard = within(resources).getByRole("heading", {
+      name: "Looking for equipment?",
+      level: 2,
+    }).parentElement!;
     expect(equipmentCard).toContainElement(equipment);
-    expect(within(equipmentCard).getByText("Browse our recommended workout equipment on Amazon.")).toBeInTheDocument();
+    expect(
+      within(equipmentCard).getByText("Browse our recommended workout equipment on Amazon."),
+    ).toBeInTheDocument();
     expect(nutrition).toHaveAttribute("href", site.nutrition);
     expect(equipment).toHaveAttribute("href", "https://a.co/0gLX15K2");
     for (const link of [nutrition, equipment]) {
@@ -139,7 +334,10 @@ describe("Accessible selection controls", () => {
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
       link.focus();
       expect(link).toHaveFocus();
-      expect(link.compareDocumentPosition(screen.getByRole("heading", { name: "Products" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        link.compareDocumentPosition(screen.getByRole("heading", { name: "Products" })) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
     }
     expect(screen.getAllByRole("link", { name: /Shop nutrition/ })).toHaveLength(1);
   });
@@ -153,7 +351,13 @@ describe("Accessible selection controls", () => {
       const event = new MouseEvent("click", { bubbles: true, cancelable: true });
       link.addEventListener("click", (click) => click.preventDefault(), { once: true });
       let canceledByEditor = true;
-      link.addEventListener("click", () => { canceledByEditor = event.defaultPrevented; }, { capture: true, once: true });
+      link.addEventListener(
+        "click",
+        () => {
+          canceledByEditor = event.defaultPrevented;
+        },
+        { capture: true, once: true },
+      );
       fireEvent(link, event);
       expect(canceledByEditor).toBe(false);
     }
@@ -168,11 +372,23 @@ describe("Accessible selection controls", () => {
     const Page = ShopRoute.options.component!;
     const client = new QueryClient();
     client.setQueryData(["published-page", "/shop"], { content: seedPages["shop"], version: 1 });
-    render(<QueryClientProvider client={client}><Page /></QueryClientProvider>);
+    render(
+      <QueryClientProvider client={client}>
+        <Page />
+      </QueryClientProvider>,
+    );
     const group = screen.getByRole("radiogroup", { name: "Training Tee color" });
+    expect(screen.getByRole("link", { name: "Customer account" })).toHaveAttribute(
+      "href",
+      "https://bpf-development.myshopify.com/account",
+    );
     const red = within(group).getByRole("radio", { name: "Red" });
     const blue = within(group).getByRole("radio", { name: "Blue" });
     const green = within(group).getByRole("radio", { name: "Green (sold out)" });
+    expect(red.querySelector("span")).toHaveStyle({ backgroundColor: "#ff0000" });
+    expect(blue).toHaveTextContent("Blue");
+    expect(green.querySelector("img")).toBeNull();
+    expect(green).toHaveTextContent("Green");
     fireEvent.change(screen.getByRole("combobox", { name: "Size" }), {
       target: { value: "red-m" },
     });

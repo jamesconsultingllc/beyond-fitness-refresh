@@ -82,6 +82,56 @@ afterEach(() => {
 });
 
 describe("Shopify catalog", () => {
+  it("preserves separate option values and Shopify's actual color and image swatches", () => {
+    const p = product();
+    p.options = [
+      {
+        name: "Color",
+        optionValues: [
+          { name: "Black", swatch: { color: "#101010", image: null } },
+          {
+            name: "White",
+            swatch: {
+              color: null,
+              image: { previewImage: { url: "https://cdn.shopify.com/white-swatch.jpg" } },
+            },
+          },
+        ],
+      },
+    ];
+    for (const v of p.variants.nodes) v.selectedOptions.push({ name: "Type", value: "Unisex" });
+    const catalog = buildShopifyCatalog([p]);
+    expect(catalog[0]).toMatchObject({
+      color: "Black",
+      colorHex: "#101010",
+      variants: [
+        {
+          priceId: "gid://shopify/ProductVariant/11",
+          options: [
+            { name: "Size", value: "M" },
+            { name: "Type", value: "Unisex" },
+          ],
+        },
+        { priceId: "gid://shopify/ProductVariant/12" },
+      ],
+    });
+    expect(catalog[1]).toMatchObject({
+      color: "White",
+      colorSwatchImage: "https://cdn.shopify.com/white-swatch.jpg",
+    });
+  });
+
+  it("never identifies a color by Shopify's featured-photo fallback", () => {
+    const p = product();
+    // Shopify returns the featured photo for variants without their own.
+    p.variants.nodes[0]!.image = { url: "https://cdn.shopify.com/tee.jpg" };
+    p.variants.nodes[2]!.image = { url: "https://cdn.shopify.com/tee.jpg" };
+    const [black, white] = buildShopifyCatalog([p]);
+    expect(black?.colorSwatchImage).toBe("https://cdn.shopify.com/Black.jpg");
+    expect(white?.image).toBe("https://cdn.shopify.com/tee.jpg");
+    expect(white?.colorSwatchImage).toBeUndefined();
+  });
+
   it("keeps the color-card design and maps each size's identity, price, image and stock", () => {
     const catalog = buildShopifyCatalog([product()]);
     expect(catalog).toHaveLength(2);

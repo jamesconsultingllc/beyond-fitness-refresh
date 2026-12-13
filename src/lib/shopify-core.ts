@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Product } from "./catalog-core";
+import { normalizeHex, type Product } from "./catalog-core";
 import { CheckoutError, parseCheckoutLines } from "./checkout-core";
 import { shopifyConfig } from "./site";
 
@@ -45,6 +45,24 @@ export const shopifyProductSchema = z.object({
   title: z.string().min(1),
   description: z.string(),
   featuredImage: imageSchema.nullable(),
+  options: z
+    .array(
+      z.object({
+        name: z.string(),
+        optionValues: z.array(
+          z.object({
+            name: z.string(),
+            swatch: z
+              .object({
+                color: z.string().nullable(),
+                image: z.object({ previewImage: imageSchema.nullable() }).nullable(),
+              })
+              .nullable(),
+          }),
+        ),
+      }),
+    )
+    .optional(),
   variants: z.object({ nodes: z.array(shopifyVariantSchema), pageInfo: pageInfoSchema }),
 });
 export const shopifyCatalogPageSchema = z.object({
@@ -89,15 +107,26 @@ export function buildShopifyCatalog(products: ShopifyProduct[]): Product[] {
       const optionNames = [...new Set(options.flatMap((o) => o.remaining.map((v) => v.name)))];
       const single = options.length === 1 && options[0]!.remaining.length === 0;
       const first = variants[0]!;
+      const swatch = product.options
+        ?.find((option) => isColor(option.name))
+        ?.optionValues.find((value) => value.name === color)?.swatch;
+      const ownPhoto = variants.find((v) => v.image)?.image?.url;
+      // Shopify also returns the featured photo for variants without their own, so it can't
+      // identify a color; it may show another color.
+      const colorPhoto = color
+        ? variants.map((v) => v.image?.url).find((url) => url && url !== product.featuredImage?.url)
+        : undefined;
       const base: Product = {
         id: color ? `${product.id}#${encodeURIComponent(color)}` : product.id,
         style: product.id,
         name: product.title,
         description: product.description,
-        image: variants.find((v) => v.image)?.image?.url ?? product.featuredImage?.url,
+        image: ownPhoto ?? product.featuredImage?.url,
         price: Math.min(...variants.map((v) => cents(v.price.amount))),
         currency: first.price.currencyCode,
         ...(color ? { color } : {}),
+        colorHex: normalizeHex(swatch?.color ?? undefined),
+        colorSwatchImage: swatch?.image?.previewImage?.url ?? colorPhoto,
         soldOut: variants.every((v) => !v.availableForSale),
       };
       if (single) return { ...base, priceId: first.id };
@@ -108,6 +137,7 @@ export function buildShopifyCatalog(products: ShopifyProduct[]): Product[] {
           priceId: variant.id,
           price: cents(variant.price.amount),
           soldOut: !variant.availableForSale,
+          options: remaining.map(({ name, value }) => ({ name, value })),
           label:
             remaining.length === 1
               ? remaining[0]!.value

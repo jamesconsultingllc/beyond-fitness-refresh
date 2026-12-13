@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   catalogFetching: false,
   refetch: vi.fn(),
 }));
+let customProducts: Product[] | undefined;
 const products: Product[] = [
   {
     id: "red",
@@ -24,6 +25,7 @@ const products: Product[] = [
     name: "Training Tee",
     description: "Test tee",
     color: "Red",
+    colorHex: "#ff0000",
     price: 2500,
     variants: [
       { priceId: "red-s", label: "S", price: 2500 },
@@ -36,6 +38,7 @@ const products: Product[] = [
     name: "Training Tee",
     description: "Test tee",
     color: "Blue",
+    colorSwatchImage: "https://cdn.shopify.com/blue-swatch.jpg",
     price: 3500,
     variants: [
       { priceId: "blue-s", label: "S", price: 3500, soldOut: true },
@@ -48,6 +51,7 @@ const products: Product[] = [
     name: "Training Tee",
     description: "Test tee",
     color: "Green",
+    image: "https://cdn.shopify.com/tee.jpg",
     price: 2000,
     priceId: "green-price",
     soldOut: true,
@@ -75,7 +79,7 @@ const rows: InventoryRow[] = [
 vi.mock("@/lib/catalog", () => ({
   catalogQuery: {},
   useCatalog: () => ({
-    data: products,
+    data: customProducts ?? products,
     isPending: false,
     isError: mocks.catalogError,
     isFetching: mocks.catalogFetching,
@@ -106,6 +110,7 @@ vi.mock("@/components/admin/photo-upload", () => ({
 }));
 
 beforeEach(() => {
+  customProducts = undefined;
   mocks.catalogError = false;
   mocks.catalogFetching = false;
   vi.stubGlobal(
@@ -134,7 +139,141 @@ async function move(from: HTMLElement, key: string, to: HTMLElement) {
   fireEvent.keyUp(to, { key });
 }
 
+function renderShop() {
+  const Page = ShopRoute.options.component!;
+  const client = new QueryClient();
+  client.setQueryData(["published-page", "/shop"], { content: seedPages["shop"], version: 1 });
+  const page = () => (
+    <QueryClientProvider client={client}>
+      <Page />
+    </QueryClientProvider>
+  );
+  const view = render(page());
+  return { rerender: () => view.rerender(page()) };
+}
+
+const sizeAndType = (size: string, type: string, typeName = "Type") => [
+  { name: "Size", value: size },
+  { name: typeName, value: type },
+];
+
 describe("Accessible selection controls", () => {
+  it("selects size and type independently and refuses missing or sold-out combinations", () => {
+    const options = sizeAndType;
+    customProducts = [
+      {
+        id: "structured-tee",
+        name: "Training Tee",
+        description: "Test tee",
+        price: 2500,
+        variants: [
+          {
+            priceId: "tee-s-unisex",
+            label: "Size: S, Type: Unisex",
+            price: 2500,
+            options: options("S", "Unisex"),
+          },
+          {
+            priceId: "tee-m-unisex",
+            label: "Size: M, Type: Unisex",
+            price: 3500,
+            options: options("M", "Unisex"),
+          },
+          {
+            priceId: "tee-m-women",
+            label: "Size: M, Type: Women's",
+            price: 4000,
+            options: options("M", "Women's"),
+            soldOut: true,
+          },
+        ],
+      },
+    ];
+    renderShop();
+    const size = screen.getByRole("combobox", { name: "Size" });
+    const type = screen.getByRole("combobox", { name: "Type" });
+    expect(size).toHaveValue("S");
+    expect(type).toHaveValue("Unisex");
+    fireEvent.change(size, { target: { value: "M" } });
+    expect(type).toHaveValue("Unisex");
+    expect(screen.getByText("$35.00")).toBeInTheDocument();
+    fireEvent.change(type, { target: { value: "Women's" } });
+    expect(size).toHaveValue("M");
+    expect(screen.getByRole("button", { name: "Sold out" })).toBeDisabled();
+    expect(screen.getByRole("spinbutton", { name: "Quantity" })).toBeDisabled();
+    fireEvent.change(size, { target: { value: "S" } });
+    expect(type).toHaveValue("Women's");
+    expect(screen.getByRole("button", { name: "Unavailable" })).toBeDisabled();
+    const statusId = size.getAttribute("aria-describedby")!;
+    expect(document.getElementById(statusId)).toHaveTextContent("This combination is unavailable");
+    expect(document.getElementById(statusId)).toHaveAttribute("role", "status");
+    expect(mocks.add).not.toHaveBeenCalled();
+    fireEvent.change(type, { target: { value: "Unisex" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+    expect(mocks.add).toHaveBeenCalledWith({
+      productId: "structured-tee",
+      priceId: "tee-s-unisex",
+      variantLabel: "Size: S, Type: Unisex",
+      quantity: 1,
+    });
+  });
+
+  it("asks again when a catalog refresh renames a choice instead of picking another variant", () => {
+    const tee = (typeName: string, type: string): Product[] => [
+      {
+        id: "structured-tee",
+        name: "Training Tee",
+        description: "Test tee",
+        price: 2500,
+        variants: ["S", "M"].map((size) => ({
+          priceId: `tee-${size}`,
+          label: `Size: ${size}, ${typeName}: ${type}`,
+          price: 2500,
+          options: sizeAndType(size, type, typeName),
+        })),
+      },
+    ];
+    customProducts = tee("Type", "Unisex");
+    const view = renderShop();
+    fireEvent.change(screen.getByRole("combobox", { name: "Size" }), { target: { value: "M" } });
+    customProducts = tee("Fit", "Regular");
+    view.rerender();
+    const size = screen.getByRole("combobox", { name: "Size" });
+    const fit = screen.getByRole("combobox", { name: "Fit" });
+    expect(size).toHaveValue("M");
+    expect(fit).toHaveValue("");
+    expect(within(fit).getByRole("option", { name: "Choose Fit" })).toBeDisabled();
+    expect(within(size).getByRole("option", { name: "S" })).toBeInTheDocument();
+    expect(document.getElementById(fit.getAttribute("aria-describedby")!)).toHaveTextContent(
+      "Choose Fit.",
+    );
+    expect(screen.getByRole("button", { name: "Choose options" })).toBeDisabled();
+    fireEvent.change(fit, { target: { value: "Regular" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+    expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({ priceId: "tee-M" }));
+  });
+
+  it("names colors that share one swatch photo", () => {
+    const color = (name: string): Product => ({
+      id: name,
+      style: "hood",
+      name: "Logo Hood",
+      description: "Test hood",
+      color: name,
+      colorSwatchImage: "https://cdn.shopify.com/shared.jpg",
+      price: 4000,
+      priceId: `${name}-price`,
+    });
+    customProducts = [color("Black"), color("Navy")];
+    renderShop();
+    const group = screen.getByRole("radiogroup", { name: "Logo Hood color" });
+    for (const name of ["Black", "Navy"]) {
+      const radio = within(group).getByRole("radio", { name });
+      expect(radio.querySelector("img")).toBeNull();
+      expect(radio).toHaveTextContent(name);
+    }
+  });
+
   it.each([true, false])(
     "preserves catalog retry focus without stealing moved focus (%s)",
     async (stayOnRetry) => {
@@ -189,6 +328,15 @@ describe("Accessible selection controls", () => {
     const red = within(group).getByRole("radio", { name: "Red" });
     const blue = within(group).getByRole("radio", { name: "Blue" });
     const green = within(group).getByRole("radio", { name: "Green (sold out)" });
+    expect(red.querySelector("span")).toHaveStyle({ backgroundColor: "#ff0000" });
+    expect(blue.querySelector("img")).toHaveAttribute(
+      "src",
+      "https://cdn.shopify.com/blue-swatch.jpg",
+    );
+    expect(blue.querySelector("img")).toHaveAttribute("alt", "");
+    expect(blue).not.toHaveTextContent("Blue");
+    expect(green.querySelector("img")).toBeNull();
+    expect(green).toHaveTextContent("Green");
     fireEvent.change(screen.getByRole("combobox", { name: "Size" }), {
       target: { value: "red-m" },
     });

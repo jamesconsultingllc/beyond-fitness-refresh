@@ -50,6 +50,10 @@ sales channel; Shopify admin owns inventory, orders and fulfillment.
 
    Use preview-specific settings; do not replace production credentials. A dev
    store's products and test orders are separate from the live store.
+   With the generated Wrangler config used by Workers Builds, append
+   `--var SHOPIFY_STORE_DOMAIN:bpf-development.myshopify.com` to this branch's
+   preview deploy command so subsequent builds retain the development domain.
+   Do not add that override to the production deploy command.
 
 5. Configure payments, shipping, taxes and customer accounts in Shopify, then
    test with Shopify's test payment mode before enabling real payments.
@@ -63,7 +67,15 @@ and Shopify admin. Only public configuration reaches the browser; tokens remain
 server-side. Checkout rejects destinations belonging to a different store.
 
 The full product and variant connections are paginated. Catalog reads are cached
-for up to one minute; failures are shown explicitly. At checkout the server
+for up to one minute per store/token pair; failures are shown explicitly.
+Shopify's non-color options (such as Size and Type) have independent selectors.
+Missing or sold-out combinations remain visible but cannot be added to the cart.
+Color radios use Shopify's swatch colors or images, falling back to a photo
+assigned to that color's variants. The product's featured photo never counts,
+because Shopify also returns it for variants without a photo; colors that share
+a photo or have none show their name. Color names stay available to assistive
+technology.
+At checkout the server
 accepts only published catalog variant IDs and quantities, creates a Shopify
 cart, and checks Shopify's returned items and quantities before redirecting to
 its hosted checkout. Partial carts, stock-adjustment warnings and unexpected

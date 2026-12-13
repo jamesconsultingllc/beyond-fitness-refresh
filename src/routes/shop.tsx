@@ -172,6 +172,13 @@ function ColorPicker({
   onSelect: (productId: string) => void;
 }) {
   const current = style.products.find((p) => p.id === selected);
+  // A photo shared by several colors can't tell them apart, so those colors show their names.
+  const imageUses = new Map<string, number>();
+  for (const p of style.products) {
+    if (p.colorSwatchImage) {
+      imageUses.set(p.colorSwatchImage, (imageUses.get(p.colorSwatchImage) ?? 0) + 1);
+    }
+  }
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-sm font-semibold">
@@ -189,6 +196,10 @@ function ColorPicker({
         {style.products.map((p, i) => {
           const name = p.color ?? `Option ${i + 1}`;
           const active = p.id === selected;
+          const swatchImage =
+            p.colorSwatchImage && imageUses.get(p.colorSwatchImage) === 1
+              ? p.colorSwatchImage
+              : undefined;
           return (
             <RadioGroupItem key={p.id} value={p.id} asChild>
               <button
@@ -205,6 +216,13 @@ function ColorPicker({
                     aria-hidden="true"
                     className="size-7 rounded-full border border-foreground/40"
                     style={{ backgroundColor: p.colorHex }}
+                  />
+                ) : swatchImage ? (
+                  <img
+                    src={swatchImage}
+                    alt=""
+                    loading="lazy"
+                    className="size-7 rounded-full border border-foreground/40 object-cover"
                   />
                 ) : (
                   <span aria-hidden="true" className="px-3 text-sm font-semibold">
@@ -230,27 +248,75 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
   const { add, setOpen } = useCart();
   const selectId = useId();
   const firstAvailable = product.variants?.find((v) => !v.soldOut) ?? product.variants?.[0];
+  const firstOptions = Object.fromEntries(
+    firstAvailable?.options?.map(({ name, value }) => [name, value]) ?? [],
+  );
+  // Each option's values in Shopify's order; option names follow their first appearance.
+  const optionValues = new Map<string, string[]>();
+  for (const option of product.variants?.flatMap((v) => v.options ?? []) ?? []) {
+    const values = optionValues.get(option.name) ?? [];
+    if (!values.includes(option.value)) values.push(option.value);
+    optionValues.set(option.name, values);
+  }
+  const optionNames = [...optionValues.keys()];
   const [previousId, setPreviousId] = useState(product.id);
   const [priceId, setPriceId] = useState(firstAvailable?.priceId ?? product.priceId ?? "");
+  const [selections, setSelections] = useState<Record<string, string>>(firstOptions);
   const [qty, setQty] = useState(1);
   // Reset the purchase options without remounting the focused color radio.
   if (previousId !== product.id) {
     setPreviousId(product.id);
     setPriceId(firstAvailable?.priceId ?? product.priceId ?? "");
+    setSelections(firstOptions);
     setQty(1);
   }
-  const variant = product.variants?.find((v) => v.priceId === priceId);
+  // A refreshed catalog can rename or drop a choice; ask again instead of picking another variant.
+  const missing = optionNames.filter(
+    (name) => !optionValues.get(name)!.includes(selections[name] ?? ""),
+  );
+  const variant = product.variants?.find((v) =>
+    optionNames.length
+      ? optionNames.every((name) =>
+          v.options?.some((option) => option.name === name && option.value === selections[name]),
+        )
+      : v.priceId === priceId,
+  );
   const allSoldOut =
     product.soldOut ||
     (product.variants?.length ? product.variants.every((v) => v.soldOut) : false);
-  const soldOut = allSoldOut || Boolean(variant?.soldOut);
+  const unavailable = Boolean(product.variants?.length && !variant);
+  const soldOut = allSoldOut || Boolean(variant?.soldOut) || unavailable;
+  const purchaseId = product.variants?.length ? (variant?.priceId ?? "") : (product.priceId ?? "");
   const optionLabel = product.optionLabel ?? "Size";
-  const label = variant
-    ? `${productLabel(product)}, ${optionLabel}: ${variant.label}`
-    : productLabel(product);
+  const selectionLabel = optionNames.length
+    ? optionNames
+        .map((name) => `${name}: ${missing.includes(name) ? "not selected" : selections[name]}`)
+        .join(", ")
+    : variant
+      ? `${optionLabel}: ${variant.label}`
+      : "";
+  const availability = missing.length
+    ? `Choose ${missing.join(" and ")}.`
+    : unavailable
+      ? "This combination is unavailable. Choose different options."
+      : soldOut
+        ? "Sold out"
+        : "Available";
+  const blockedLabel = missing.length ? "Choose options" : unavailable ? "Unavailable" : "Sold out";
+  const availabilityId = `${selectId}-availability`;
+  const label = variant ? `${productLabel(product)}, ${selectionLabel}` : productLabel(product);
 
   function addToCart() {
-    add({ productId: product.id, priceId, variantLabel: variant?.label, quantity: qty });
+    if (!purchaseId || soldOut) {
+      toast.error("Please select an available product option.");
+      return;
+    }
+    add({
+      productId: product.id,
+      priceId: purchaseId,
+      variantLabel: variant?.label,
+      quantity: qty,
+    });
     toast.success(`Added ${qty} × ${label} to your cart`, {
       action: { label: "View cart", onClick: () => setOpen(true) },
     });
@@ -274,13 +340,67 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
         <div>
           <h3 className="text-2xl font-bold uppercase">{product.name}</h3>
           <p className="mt-1 text-lg font-semibold text-copper">
+            {unavailable ? "From " : ""}
             {formatMoney(variant?.price ?? product.price, product.currency)}
           </p>
           <p className="mt-2 text-muted-foreground">{product.description}</p>
         </div>
         <div className="mt-auto flex flex-col gap-4">
           {colorPicker}
-          {product.variants?.length ? (
+          {optionNames.length ? (
+            optionNames.map((name, index) => {
+              const id = `${selectId}-${index}`;
+              const unselected = missing.includes(name);
+              return (
+                <div key={name} className="flex flex-col gap-1.5">
+                  <label htmlFor={id} className="text-sm font-semibold">
+                    {name}
+                  </label>
+                  <select
+                    id={id}
+                    value={unselected ? "" : selections[name]}
+                    aria-describedby={availabilityId}
+                    onChange={(event) =>
+                      setSelections((current) => ({ ...current, [name]: event.target.value }))
+                    }
+                    className="h-11 rounded-md border border-border bg-background px-3 font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {unselected && (
+                      <option value="" disabled>
+                        Choose {name}
+                      </option>
+                    )}
+                    {optionValues.get(name)!.map((value) => {
+                      // Choices still to be made don't rule anything out yet.
+                      const matches = product.variants?.filter((v) =>
+                        optionNames.every(
+                          (optionName) =>
+                            (optionName !== name && missing.includes(optionName)) ||
+                            v.options?.some(
+                              (option) =>
+                                option.name === optionName &&
+                                option.value ===
+                                  (optionName === name ? value : selections[optionName]),
+                            ),
+                        ),
+                      );
+                      const status = !matches?.length
+                        ? " — unavailable"
+                        : matches.every((v) => v.soldOut)
+                          ? " — sold out"
+                          : "";
+                      return (
+                        <option key={value} value={value}>
+                          {value}
+                          {status}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              );
+            })
+          ) : product.variants?.length ? (
             <div className="flex flex-col gap-1.5">
               <label htmlFor={selectId} className="text-sm font-semibold">
                 {optionLabel}
@@ -288,6 +408,7 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
               <select
                 id={selectId}
                 value={priceId}
+                aria-describedby={availabilityId}
                 onChange={(e) => setPriceId(e.target.value)}
                 className="h-11 rounded-md border border-border bg-background px-3 font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -300,6 +421,21 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
               </select>
             </div>
           ) : null}
+          <p
+            id={availabilityId}
+            role="status"
+            aria-atomic="true"
+            className="text-sm text-muted-foreground"
+          >
+            <span className="sr-only">
+              {selectionLabel}
+              {selectionLabel ? ". " : ""}
+              {unavailable
+                ? "No price for this combination. "
+                : `${formatMoney(variant?.price ?? product.price, product.currency)}. `}
+            </span>
+            {availability}
+          </p>
           <div className="flex flex-wrap items-center gap-3">
             <QuantityStepper value={qty} onChange={setQty} label={label} disabled={soldOut} />
             <button
@@ -309,7 +445,7 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
               className="btn-copper min-w-36 flex-1 justify-center whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
             >
               {soldOut ? (
-                "Sold out"
+                blockedLabel
               ) : (
                 <>
                   <ShoppingCart className="size-4" aria-hidden="true" /> Add to cart

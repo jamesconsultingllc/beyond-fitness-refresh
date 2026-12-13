@@ -21,6 +21,8 @@ export type ProductVariant = {
   /** Display price in cents. */
   price: number;
   soldOut?: boolean;
+  /** Independent Shopify option selections, excluding color and the default title. */
+  options?: { name: string; value: string }[];
 };
 
 export type Product = {
@@ -44,6 +46,8 @@ export type Product = {
   color?: string | undefined;
   /** Swatch color, "#rrggbb" (metadata `color_hex`). */
   colorHex?: string | undefined;
+  /** Identifies this color: Shopify's swatch image, else a photo assigned to this color's variants. */
+  colorSwatchImage?: string | undefined;
 };
 
 /** Colors of one item, shown as one card in the shop. A product without a style is its own. */

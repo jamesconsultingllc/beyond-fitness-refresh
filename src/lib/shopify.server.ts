@@ -21,6 +21,10 @@ const CATALOG_QUERY = `
     products(first: 100, after: $cursor, sortKey: TITLE) {
       nodes {
         id title description featuredImage { url }
+        options {
+          name
+          optionValues { name swatch { color image { previewImage { url } } } }
+        }
         variants(first: 250) {
           nodes { ${VARIANT_FIELDS} }
           pageInfo { hasNextPage endCursor }

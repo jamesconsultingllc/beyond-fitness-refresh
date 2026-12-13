@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ContentRenderer } from "@/components/content/ContentRenderer";
 import { seedPages } from "@/lib/content-seeds";
 import { pageContentSchema, type PageContent } from "@/lib/content";
 import { createRouter, RouterContextProvider } from "@tanstack/react-router";
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
 import { Route as HomeRoute } from "@/routes/index";
@@ -30,9 +31,63 @@ function renderPage(route: typeof HomeRoute | typeof PricingRoute | typeof About
   );
 }
 
+function packageSummary(name: string) {
+  const summary = screen.getByRole("heading", { name, level: 3 }).closest("summary");
+  if (!summary) throw new Error(`Missing pricing accordion for ${name}`);
+  return summary;
+}
+
+function openPackages() {
+  for (const name of ["Individual", "Partner", "Group"]) fireEvent.click(packageSummary(name));
+}
+
 describe("Personal training pricing", () => {
+  it("keeps the correct photo with each collapsed package and lets visitors compare open packages", () => {
+    const pricing = pageContentSchema.parse(seedPages["pricing"]);
+    const section = pricing.sections.find((item) => item.type === "pricing");
+    if (!section) throw new Error("Pricing section is missing");
+    section.packages.reverse();
+    const group = section.packages.find((pkg) => pkg.id === "group");
+    if (!group) throw new Error("Group package is missing");
+    group.title = "Small group";
+    renderPage(PricingRoute, pricing);
+
+    for (const pkg of section.packages) {
+      const summary = packageSummary(pkg.title);
+      expect(summary.closest("details")).not.toHaveAttribute("open");
+      expect(summary.querySelector("img")).toHaveAttribute("src", `/images/pricing/${pkg.id}.jpg`);
+      expect(summary.querySelector("img")).toHaveAttribute("alt", "");
+      expect(screen.getByText(pkg.description)).not.toBeVisible();
+    }
+
+    const individual = packageSummary("Individual");
+    const partner = packageSummary("Partner");
+    fireEvent.click(individual);
+    fireEvent.click(partner);
+    const individualTable = screen.getByRole("region", { name: "Individual pricing table" });
+    const partnerTable = screen.getByRole("region", { name: "Partner pricing table" });
+    expect(individualTable).toBeVisible();
+    expect(partnerTable).toBeVisible();
+    fireEvent.click(individual);
+    expect(individualTable).not.toBeVisible();
+    expect(partnerTable).toBeVisible();
+  });
+
+  it("can open package details while selecting the pricing section in the editor", () => {
+    const select = vi.fn();
+    const page = pageContentSchema.parse(seedPages["pricing"]);
+    const section = page.sections.find((item) => item.type === "pricing");
+    if (!section) throw new Error("Pricing section is missing");
+    render(<ContentRenderer content={{ ...page, sections: [section] }} mode="draft" onSelectTarget={select} />);
+
+    fireEvent.click(packageSummary("Partner"));
+    expect(select).toHaveBeenCalledWith({ sectionId: section.id });
+    expect(screen.getByText("Personal training with a partner.")).toBeVisible();
+  });
+
   it("shows all monthly packages with the correct session durations and per-person labels", () => {
     renderPage(PricingRoute);
+    openPackages();
 
     expect(screen.getByRole("link", { name: /Price packages \(PDF\)/ })).toHaveAttribute(
       "target",
@@ -80,6 +135,7 @@ describe("Personal training pricing", () => {
 
   it("links only the listed products to their distinct Trainerize checkouts", () => {
     renderPage(PricingRoute, pageContentSchema.parse(seedPages["pricing"]));
+    openPackages();
 
     const expectedProducts = [
       ["Individual, 4 sessions, 30 minutes, $175", "30a6b526321b4acda400c67ece8eda0b"],
@@ -103,13 +159,9 @@ describe("Personal training pricing", () => {
     expect(links).toHaveLength(expectedProducts.length);
 
     expectedProducts.forEach(([product, guid]) => {
-      const link = screen.getByRole("link", {
-        name: `Buy ${product} on Trainerize (opens in new tab)`,
-      });
-      expect(link).toHaveAttribute(
-        "href",
-        `https://www.trainerize.me/checkout/beyondphysicalfitness/Natasha.Renette?planGUID=${guid}&mode=checkout`,
-      );
+      const href = `https://www.trainerize.me/checkout/beyondphysicalfitness/Natasha.Renette?planGUID=${guid}&mode=checkout`;
+      const link = links.find((item) => item.getAttribute("href") === href);
+      expect(link).toHaveAccessibleName(`Buy ${product} on Trainerize (opens in new tab)`);
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
     });
@@ -145,6 +197,7 @@ describe("Personal training pricing", () => {
     consultation.text = "Measurement consultations are $65.";
 
     renderPage(PricingRoute, pricing);
+    fireEvent.click(packageSummary("Individual"));
     expect(screen.queryByRole("link", { name: /Individual, 4 sessions, 30 minutes/ })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Individual, 4 sessions, 1 hour/ })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /single individual session/ })).not.toBeInTheDocument();

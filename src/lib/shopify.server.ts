@@ -79,7 +79,8 @@ export const requestStorefront: StorefrontRequest = async (query, variables, sch
         },
         body: JSON.stringify({ query, variables }),
         signal: AbortSignal.timeout(15_000),
-        redirect: "error",
+        // Workers rejects "error"; manual redirects fail the HTTP status check below.
+        redirect: "manual",
       },
     );
   } catch {

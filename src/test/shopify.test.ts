@@ -247,7 +247,11 @@ describe("Shopify transport", () => {
   it("requires a Storefront token and keeps it in the server request header", async () => {
     vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "");
     vi.stubGlobal("__env__", undefined);
-    const fetcher = vi.fn(async () => Response.json({ data: { value: true } }));
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.redirect === "error")
+        throw new TypeError("The error redirect mode is not implemented in Workers.");
+      return Response.json({ data: { value: true } });
+    });
     vi.stubGlobal("fetch", fetcher);
     const { z } = await import("zod");
     const schema = z.object({ value: z.boolean() });
@@ -263,11 +267,33 @@ describe("Shopify transport", () => {
       `https://${shopifyConfig.storeDomain}/api/${shopifyConfig.apiVersion}/graphql.json`,
       expect.objectContaining({
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
         headers: expect.objectContaining({
           "X-Shopify-Storefront-Access-Token": "public-storefront-test-token",
         }),
       }),
+    );
+  });
+
+  it("rejects redirects without following them or forwarding the Storefront token", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "public-storefront-test-token");
+    const fetcher = vi.fn(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://untrusted.example/graphql.json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const { z } = await import("zod");
+    await expect(
+      requestStorefront("query Example { value }", {}, z.object({ value: z.boolean() })),
+    ).rejects.toThrow("Shopify Storefront HTTP 302");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      `https://${shopifyConfig.storeDomain}/api/${shopifyConfig.apiVersion}/graphql.json`,
+      expect.objectContaining({ redirect: "manual" }),
     );
   });
 

@@ -70,11 +70,9 @@ The full product and variant connections are paginated. Catalog reads are cached
 for up to one minute per store/token pair; failures are shown explicitly.
 Shopify's non-color options (such as Size and Type) have independent selectors.
 Missing or sold-out combinations remain visible but cannot be added to the cart.
-Color radios use Shopify's swatch colors or images, falling back to a photo
-assigned to that color's variants. The product's featured photo never counts,
-because Shopify also returns it for variants without a photo; colors that share
-a photo or have none show their name. Color names stay available to assistive
-technology.
+Color radios show Shopify's swatch color, else the color for that name in
+`colorSwatches` (`src/lib/site.ts`); other colors show their name, never a
+photo. Color names stay available to assistive technology.
 At checkout the server
 accepts only published catalog variant IDs and quantities, creates a Shopify
 cart, and checks Shopify's returned items and quantities before redirecting to

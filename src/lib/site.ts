@@ -12,6 +12,23 @@ export const shopifyConfig = {
 } as const;
 
 /**
+ * Color-picker swatches for color names Shopify has no swatch color for, sampled from each
+ * color's T-shirt photo. Shopify's swatch color wins; unlisted colors show their name.
+ */
+export const colorSwatches: Record<string, string> = {
+  Black: "#2c2c2c",
+  "Carolina Blue": "#9db9e9",
+  Gold: "#e2b033",
+  Green: "#2c593c",
+  Maroon: "#552c32",
+  Navy: "#2c3246",
+  Orange: "#e66635",
+  Pink: "#da688a",
+  Purple: "#734b89",
+  Red: "#ab2b38",
+};
+
+/**
  * The only hosts search engines may index. Every other host (dev, branch Previews, workers.dev,
  * localhost) is served with X-Robots-Tag: noindex (src/lib/robots.ts). Update when the
  * production domain changes.

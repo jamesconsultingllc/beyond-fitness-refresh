@@ -172,13 +172,6 @@ function ColorPicker({
   onSelect: (productId: string) => void;
 }) {
   const current = style.products.find((p) => p.id === selected);
-  // A photo shared by several colors can't tell them apart, so those colors show their names.
-  const imageUses = new Map<string, number>();
-  for (const p of style.products) {
-    if (p.colorSwatchImage) {
-      imageUses.set(p.colorSwatchImage, (imageUses.get(p.colorSwatchImage) ?? 0) + 1);
-    }
-  }
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-sm font-semibold">
@@ -196,10 +189,6 @@ function ColorPicker({
         {style.products.map((p, i) => {
           const name = p.color ?? `Option ${i + 1}`;
           const active = p.id === selected;
-          const swatchImage =
-            p.colorSwatchImage && imageUses.get(p.colorSwatchImage) === 1
-              ? p.colorSwatchImage
-              : undefined;
           return (
             <RadioGroupItem key={p.id} value={p.id} asChild>
               <button
@@ -216,13 +205,6 @@ function ColorPicker({
                     aria-hidden="true"
                     className="size-7 rounded-full border border-foreground/40"
                     style={{ backgroundColor: p.colorHex }}
-                  />
-                ) : swatchImage ? (
-                  <img
-                    src={swatchImage}
-                    alt=""
-                    loading="lazy"
-                    className="size-7 rounded-full border border-foreground/40 object-cover"
                   />
                 ) : (
                   <span aria-hidden="true" className="px-3 text-sm font-semibold">

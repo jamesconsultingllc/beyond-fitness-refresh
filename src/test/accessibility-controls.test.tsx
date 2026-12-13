@@ -38,7 +38,6 @@ const products: Product[] = [
     name: "Training Tee",
     description: "Test tee",
     color: "Blue",
-    colorSwatchImage: "https://cdn.shopify.com/blue-swatch.jpg",
     price: 3500,
     variants: [
       { priceId: "blue-s", label: "S", price: 3500, soldOut: true },
@@ -253,27 +252,6 @@ describe("Accessible selection controls", () => {
     expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({ priceId: "tee-M" }));
   });
 
-  it("names colors that share one swatch photo", () => {
-    const color = (name: string): Product => ({
-      id: name,
-      style: "hood",
-      name: "Logo Hood",
-      description: "Test hood",
-      color: name,
-      colorSwatchImage: "https://cdn.shopify.com/shared.jpg",
-      price: 4000,
-      priceId: `${name}-price`,
-    });
-    customProducts = [color("Black"), color("Navy")];
-    renderShop();
-    const group = screen.getByRole("radiogroup", { name: "Logo Hood color" });
-    for (const name of ["Black", "Navy"]) {
-      const radio = within(group).getByRole("radio", { name });
-      expect(radio.querySelector("img")).toBeNull();
-      expect(radio).toHaveTextContent(name);
-    }
-  });
-
   it.each([true, false])(
     "preserves catalog retry focus without stealing moved focus (%s)",
     async (stayOnRetry) => {
@@ -329,12 +307,7 @@ describe("Accessible selection controls", () => {
     const blue = within(group).getByRole("radio", { name: "Blue" });
     const green = within(group).getByRole("radio", { name: "Green (sold out)" });
     expect(red.querySelector("span")).toHaveStyle({ backgroundColor: "#ff0000" });
-    expect(blue.querySelector("img")).toHaveAttribute(
-      "src",
-      "https://cdn.shopify.com/blue-swatch.jpg",
-    );
-    expect(blue.querySelector("img")).toHaveAttribute("alt", "");
-    expect(blue).not.toHaveTextContent("Blue");
+    expect(blue).toHaveTextContent("Blue");
     expect(green.querySelector("img")).toBeNull();
     expect(green).toHaveTextContent("Green");
     fireEvent.change(screen.getByRole("combobox", { name: "Size" }), {

@@ -44,10 +44,8 @@ export type Product = {
   style?: string | undefined;
   /** Color name (metadata `color`), e.g. "White". */
   color?: string | undefined;
-  /** Swatch color, "#rrggbb" (metadata `color_hex`). */
+  /** Swatch color, "#rrggbb": Shopify's swatch or the site palette (legacy: metadata `color_hex`). */
   colorHex?: string | undefined;
-  /** Identifies this color: Shopify's swatch image, else a photo assigned to this color's variants. */
-  colorSwatchImage?: string | undefined;
 };
 
 /** Colors of one item, shown as one card in the shop. A product without a style is its own. */

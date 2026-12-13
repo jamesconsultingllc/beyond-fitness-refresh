@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { normalizeHex, type Product } from "./catalog-core";
 import { CheckoutError, parseCheckoutLines } from "./checkout-core";
-import { shopifyConfig } from "./site";
+import { colorSwatches, shopifyConfig } from "./site";
 
 export function resolveShopifyStoreConfig(value?: unknown) {
   const storeDomain =
@@ -52,12 +52,7 @@ export const shopifyProductSchema = z.object({
         optionValues: z.array(
           z.object({
             name: z.string(),
-            swatch: z
-              .object({
-                color: z.string().nullable(),
-                image: z.object({ previewImage: imageSchema.nullable() }).nullable(),
-              })
-              .nullable(),
+            swatch: z.object({ color: z.string().nullable() }).nullable(),
           }),
         ),
       }),
@@ -77,6 +72,9 @@ export type ShopifyProduct = z.infer<typeof shopifyProductSchema>;
 
 const isColor = (name: string) => /^(color|colour)$/i.test(name);
 const isDefault = (name: string, value: string) => name === "Title" && value === "Default Title";
+const siteSwatches = new Map(
+  Object.entries(colorSwatches).map(([name, hex]) => [name.toLowerCase(), hex]),
+);
 
 function cents(amount: string) {
   const [whole = "0", fraction = ""] = amount.split(".");
@@ -110,23 +108,18 @@ export function buildShopifyCatalog(products: ShopifyProduct[]): Product[] {
       const swatch = product.options
         ?.find((option) => isColor(option.name))
         ?.optionValues.find((value) => value.name === color)?.swatch;
-      const ownPhoto = variants.find((v) => v.image)?.image?.url;
-      // Shopify also returns the featured photo for variants without their own, so it can't
-      // identify a color; it may show another color.
-      const colorPhoto = color
-        ? variants.map((v) => v.image?.url).find((url) => url && url !== product.featuredImage?.url)
-        : undefined;
       const base: Product = {
         id: color ? `${product.id}#${encodeURIComponent(color)}` : product.id,
         style: product.id,
         name: product.title,
         description: product.description,
-        image: ownPhoto ?? product.featuredImage?.url,
+        image: variants.find((v) => v.image)?.image?.url ?? product.featuredImage?.url,
         price: Math.min(...variants.map((v) => cents(v.price.amount))),
         currency: first.price.currencyCode,
         ...(color ? { color } : {}),
-        colorHex: normalizeHex(swatch?.color ?? undefined),
-        colorSwatchImage: swatch?.image?.previewImage?.url ?? colorPhoto,
+        colorHex:
+          normalizeHex(swatch?.color ?? undefined) ??
+          normalizeHex(siteSwatches.get(color.trim().toLowerCase())),
         soldOut: variants.every((v) => !v.availableForSale),
       };
       if (single) return { ...base, priceId: first.id };

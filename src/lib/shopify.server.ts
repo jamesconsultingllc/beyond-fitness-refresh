@@ -23,7 +23,7 @@ const CATALOG_QUERY = `
         id title description featuredImage { url }
         options {
           name
-          optionValues { name swatch { color image { previewImage { url } } } }
+          optionValues { name swatch { color } }
         }
         variants(first: 250) {
           nodes { ${VARIANT_FIELDS} }

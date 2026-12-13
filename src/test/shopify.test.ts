@@ -82,6 +82,75 @@ afterEach(() => {
 });
 
 describe("Shopify catalog", () => {
+  it("maps regular prices per variant and onto products without variant choices", () => {
+    const p = product();
+    p.variants.nodes = [
+      {
+        ...variant(11, "Black", "M"),
+        price: { amount: "74.99", currencyCode: "USD" },
+        compareAtPrice: { amount: "90.00", currencyCode: "USD" },
+      },
+      {
+        ...variant(12, "Black", "L"),
+        compareAtPrice: { amount: "30.00", currencyCode: "USD" },
+      },
+    ];
+    const [card] = buildShopifyCatalog([p]);
+    expect(card?.compareAtPrice).toBeUndefined();
+    expect(card?.variants).toMatchObject([
+      { priceId: "gid://shopify/ProductVariant/11", price: 7499, compareAtPrice: 9000 },
+      { priceId: "gid://shopify/ProductVariant/12", price: 2550, compareAtPrice: 3000 },
+    ]);
+    p.variants.nodes = [{ ...p.variants.nodes[0]!, selectedOptions: [] }];
+    expect(buildShopifyCatalog([p])[0]).toMatchObject({
+      priceId: "gid://shopify/ProductVariant/11",
+      price: 7499,
+      compareAtPrice: 9000,
+    });
+  });
+
+  it.each([
+    undefined,
+    null,
+    { amount: "0.00", currencyCode: "USD" },
+    { amount: "25.50", currencyCode: "USD" },
+    { amount: "20.00", currencyCode: "USD" },
+    { amount: "90.00", currencyCode: "CAD" },
+  ])("omits a non-sale or different-currency compare-at price: %j", (compareAtPrice) => {
+    const p = product();
+    p.variants.nodes = [{ ...variant(11, "", ""), compareAtPrice, selectedOptions: [] }];
+    expect(buildShopifyCatalog([p])[0]?.compareAtPrice).toBeUndefined();
+    p.variants.nodes[0]!.selectedOptions = [{ name: "Size", value: "M" }];
+    expect(buildShopifyCatalog([p])[0]?.variants?.[0]?.compareAtPrice).toBeUndefined();
+  });
+
+  it.each([
+    { amount: "-90.00", currencyCode: "USD" },
+    { amount: "90.001", currencyCode: "USD" },
+    { amount: "NaN", currencyCode: "USD" },
+    { amount: 90, currencyCode: "USD" },
+    { amount: "90.00", currencyCode: "usd" },
+    { amount: "9007199254740992.00", currencyCode: "USD" },
+  ])("fails closed on malformed or unsafe compare-at money: %j", async (compareAtPrice) => {
+    const p = product();
+    const request: StorefrontRequest = async (_query, _vars, schema) =>
+      schema.parse({
+        products: {
+          nodes: [
+            {
+              ...p,
+              variants: {
+                ...p.variants,
+                nodes: [{ ...variant(11, "Black", "M"), compareAtPrice }],
+              },
+            },
+          ],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      });
+    await expect(loadShopifyCatalog(request)).rejects.toThrow();
+  });
+
   it("preserves separate option values and colors swatches from Shopify, else the site palette", () => {
     const p = product();
     p.options = [
@@ -184,7 +253,8 @@ describe("Shopify catalog", () => {
       { products: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } },
     ];
     const variables: Record<string, unknown>[] = [];
-    const request: StorefrontRequest = async (_query, vars, schema) => {
+    const request: StorefrontRequest = async (query, vars, schema) => {
+      expect(query).toContain("compareAtPrice { amount currencyCode }");
       variables.push(vars);
       return schema.parse(responses.shift());
     };

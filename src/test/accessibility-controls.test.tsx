@@ -159,6 +159,80 @@ const sizeAndType = (size: string, type: string, typeName = "Type") => [
 ];
 
 describe("Accessible selection controls", () => {
+  it("updates visible and announced sale prices with the selected variant and color", () => {
+    customProducts = products.map((p) => ({
+      ...p,
+      compareAtPrice: 9000,
+      variants: p.variants?.map((v, i) => ({
+        ...v,
+        ...(p.id === "red" ? { compareAtPrice: i === 0 ? 4500 : 5000 } : {}),
+      })),
+    }));
+    renderShop();
+    const article = screen.getByRole("article");
+    const regular = () => article.querySelector("s");
+    const size = screen.getByRole("combobox", { name: "Size" });
+    const status = document.getElementById(size.getAttribute("aria-describedby")!)!;
+    expect(regular()).toHaveTextContent("$45.00");
+    expect(regular()).toHaveClass("text-foreground");
+    expect(regular()?.parentElement).toHaveTextContent("Sale price $25.00, regular price $45.00");
+    expect(status).toHaveTextContent("Size: S. Sale price $25.00, regular price $45.00. Available");
+    fireEvent.change(size, { target: { value: "red-m" } });
+    expect(regular()).toHaveTextContent("$50.00");
+    expect(status).toHaveTextContent("Size: M. Sale price $30.00, regular price $50.00. Available");
+    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+    expect(mocks.add).toHaveBeenCalledWith(
+      expect.objectContaining({ priceId: "red-m", quantity: 1 }),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "Blue" }));
+    expect(regular()).toBeNull();
+    expect(status).toHaveTextContent("Size: M. $40.00. Available");
+    expect(status).not.toHaveTextContent(/Sale price|regular price/);
+  });
+
+  it.each([undefined, 0, 7499, 7000])(
+    "shows only the actual price when compare-at is not a sale: %s",
+    (compareAtPrice) => {
+      customProducts = [
+        {
+          id: "bundle",
+          name: "Bundle",
+          description: "",
+          price: 7499,
+          compareAtPrice,
+          priceId: "gid://shopify/ProductVariant/11",
+        },
+      ];
+      renderShop();
+      const article = screen.getByRole("article");
+      expect(article.querySelector("s")).toBeNull();
+      expect(within(article).getByText("$74.99")).toBeInTheDocument();
+      expect(article).not.toHaveTextContent(/Sale price|regular price/);
+    },
+  );
+
+  it("shows a single-variant product's regular price with explicit accessible wording", () => {
+    customProducts = [
+      {
+        id: "bundle",
+        name: "Bundle",
+        description: "",
+        price: 7499,
+        compareAtPrice: 9000,
+        priceId: "gid://shopify/ProductVariant/11",
+      },
+    ];
+    renderShop();
+    const article = screen.getByRole("article");
+    expect(article.querySelector("s")).toHaveTextContent("$90.00");
+    expect(article.querySelector("s")?.parentElement).toHaveTextContent(
+      "Sale price $74.99, regular price $90.00",
+    );
+    expect(within(article).getByRole("status")).toHaveTextContent(
+      "Sale price $74.99, regular price $90.00. Available",
+    );
+  });
+
   it("selects size and type independently and refuses missing or sold-out combinations", () => {
     const options = sizeAndType;
     customProducts = [
@@ -172,12 +246,14 @@ describe("Accessible selection controls", () => {
             priceId: "tee-s-unisex",
             label: "Size: S, Type: Unisex",
             price: 2500,
+            compareAtPrice: 3000,
             options: options("S", "Unisex"),
           },
           {
             priceId: "tee-m-unisex",
             label: "Size: M, Type: Unisex",
             price: 3500,
+            compareAtPrice: 4500,
             options: options("M", "Unisex"),
           },
           {
@@ -208,6 +284,9 @@ describe("Accessible selection controls", () => {
     const statusId = size.getAttribute("aria-describedby")!;
     expect(document.getElementById(statusId)).toHaveTextContent("This combination is unavailable");
     expect(document.getElementById(statusId)).toHaveAttribute("role", "status");
+    expect(document.getElementById(statusId)).toHaveTextContent("No price for this combination.");
+    expect(document.getElementById(statusId)).not.toHaveTextContent(/Sale price|regular price/);
+    expect(screen.getByRole("article").querySelector("s")).toBeNull();
     expect(mocks.add).not.toHaveBeenCalled();
     fireEvent.change(type, { target: { value: "Unisex" } });
     fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));

@@ -126,6 +126,12 @@ describe("Accessible selection controls", () => {
     expect(heading.closest("section")).toContainElement(resources);
     const nutrition = within(resources).getByRole("link", { name: "Shop nutrition on Herbalife (opens in new tab)" });
     const equipment = within(resources).getByRole("link", { name: "Recommended equipment on Amazon (opens in new tab)" });
+    const nutritionCard = within(resources).getByRole("heading", { name: "Looking for nutrition?", level: 2 }).parentElement!;
+    expect(nutritionCard).toContainElement(nutrition);
+    expect(within(nutritionCard).getByText("Shakes, supplements and more from our Herbalife nutrition line.")).toBeInTheDocument();
+    const equipmentCard = within(resources).getByRole("heading", { name: "Looking for equipment?", level: 2 }).parentElement!;
+    expect(equipmentCard).toContainElement(equipment);
+    expect(within(equipmentCard).getByText("Browse our recommended workout equipment on Amazon.")).toBeInTheDocument();
     expect(nutrition).toHaveAttribute("href", site.nutrition);
     expect(equipment).toHaveAttribute("href", "https://a.co/0gLX15K2");
     for (const link of [nutrition, equipment]) {

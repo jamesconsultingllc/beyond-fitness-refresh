@@ -14,7 +14,7 @@ export function PageHero({
   return (
     <section className="border-b border-border bg-accent">
       <div
-        className={`mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-24${aside ? " grid items-center gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}
+        className={`mx-auto max-w-7xl px-4 py-16 sm:px-6 md:py-24${aside ? " grid items-center gap-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : ""}`}
       >
         <div className="min-w-0">
           <p className="eyebrow">{eyebrow}</p>

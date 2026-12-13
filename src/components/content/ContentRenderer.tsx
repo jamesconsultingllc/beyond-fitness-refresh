@@ -215,15 +215,27 @@ function ContactSection({ section }: { section: Extract<ContentSection, { type: 
 
 function ShopResources() {
   return (
-    <nav aria-label="More ways to shop" data-content-protected className="flex w-full flex-col gap-3 lg:max-w-sm lg:justify-self-end">
-      <a href={site.nutrition} target="_blank" rel="noopener noreferrer" className="btn-outline w-full py-3">
-        Shop nutrition <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
-        <span className="sr-only"> on Herbalife (opens in new tab)</span>
-      </a>
-      <a href={site.recommendedEquipment} target="_blank" rel="noopener noreferrer" className="btn-outline w-full py-3">
-        Recommended equipment <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
-        <span className="sr-only"> on Amazon (opens in new tab)</span>
-      </a>
+    <nav aria-label="More ways to shop" data-content-protected className="grid w-full gap-4 sm:grid-cols-2">
+      <div className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-5">
+        <h2 className="text-2xl font-bold uppercase">Looking for nutrition?</h2>
+        <p className="mb-5 mt-2 text-sm text-muted-foreground">
+          Shakes, supplements and more from our Herbalife nutrition line.
+        </p>
+        <a href={site.nutrition} target="_blank" rel="noopener noreferrer" className="btn-outline mt-auto w-full py-3">
+          Shop nutrition <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
+          <span className="sr-only"> on Herbalife (opens in new tab)</span>
+        </a>
+      </div>
+      <div className="flex min-w-0 flex-col rounded-xl border border-border bg-background p-5">
+        <h2 className="text-2xl font-bold uppercase">Looking for equipment?</h2>
+        <p className="mb-5 mt-2 text-sm text-muted-foreground">
+          Browse our recommended workout equipment on Amazon.
+        </p>
+        <a href={site.recommendedEquipment} target="_blank" rel="noopener noreferrer" className="btn-outline mt-auto w-full py-3">
+          Recommended equipment <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
+          <span className="sr-only"> on Amazon (opens in new tab)</span>
+        </a>
+      </div>
     </nav>
   );
 }

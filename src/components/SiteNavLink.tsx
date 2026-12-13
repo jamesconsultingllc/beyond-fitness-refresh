@@ -11,7 +11,7 @@ export function SiteNavLink({
   onClick?: () => void;
 }) {
   const known = nav.find((entry) => entry.to === item.slug);
-  const activeProps = { className: "text-copper", "aria-current": "page" } as const;
+  const activeProps = { className: "text-copper underline decoration-2 underline-offset-8", "aria-current": "page" } as const;
   const handlers = onClick ? { onClick } : {};
   if (known) {
     return (

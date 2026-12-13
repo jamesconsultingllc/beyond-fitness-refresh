@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { Menu, X, ShoppingBag } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { site } from "@/lib/site";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { navigationQueryOptions } from "@/lib/content.functions";
@@ -35,9 +35,6 @@ export function SiteHeader() {
           </ul>
         </nav>
         <div className="flex items-center gap-2">
-          <Link to="/shop" className="hidden btn-copper sm:inline-flex">
-            <ShoppingBag className="size-4" aria-hidden="true" /> Shop
-          </Link>
           <CartButton />
           <button
             type="button"

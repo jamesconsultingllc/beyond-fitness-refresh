@@ -8,6 +8,8 @@ import { Route as InventoryRoute } from "@/routes/admin/inventory/index";
 import type { Product } from "@/lib/catalog-core";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
 import { seedPages } from "@/lib/content-seeds";
+import { ContentRenderer } from "@/components/content/ContentRenderer";
+import { site } from "@/lib/site";
 
 const mocks = vi.hoisted(() => ({ add: vi.fn(), navigate: vi.fn() }));
 const products: Product[] = [
@@ -114,6 +116,48 @@ async function move(from: HTMLElement, key: string, to: HTMLElement) {
 }
 
 describe("Accessible selection controls", () => {
+  it("shows both external shop resources in the hero before products", () => {
+    const Page = ShopRoute.options.component!;
+    const client = new QueryClient();
+    client.setQueryData(["published-page", "/shop"], { content: seedPages["shop"], version: 1 });
+    render(<QueryClientProvider client={client}><Page /></QueryClientProvider>);
+    const resources = screen.getByRole("navigation", { name: "More ways to shop" });
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.closest("section")).toContainElement(resources);
+    const nutrition = within(resources).getByRole("link", { name: "Shop nutrition on Herbalife (opens in new tab)" });
+    const equipment = within(resources).getByRole("link", { name: "Recommended equipment on Amazon (opens in new tab)" });
+    expect(nutrition).toHaveAttribute("href", site.nutrition);
+    expect(equipment).toHaveAttribute("href", "https://a.co/0gLX15K2");
+    for (const link of [nutrition, equipment]) {
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+      link.focus();
+      expect(link).toHaveFocus();
+      expect(link.compareDocumentPosition(screen.getByRole("heading", { name: "Products" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.getAllByRole("link", { name: /Shop nutrition/ })).toHaveLength(1);
+  });
+
+  it("keeps protected shop resources usable without selecting an editable field in previews", () => {
+    const select = vi.fn();
+    const content = seedPages["shop"]!;
+    const view = render(<ContentRenderer content={content} mode="draft" onSelectTarget={select} />);
+    const resources = screen.getByRole("navigation", { name: "More ways to shop" });
+    for (const link of within(resources).getAllByRole("link")) {
+      const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+      link.addEventListener("click", (click) => click.preventDefault(), { once: true });
+      let canceledByEditor = true;
+      link.addEventListener("click", () => { canceledByEditor = event.defaultPrevented; }, { capture: true, once: true });
+      fireEvent(link, event);
+      expect(canceledByEditor).toBe(false);
+    }
+    expect(select).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("heading", { level: 1 }));
+    expect(select).toHaveBeenCalledWith({ sectionId: "shop-header", field: "title" });
+    view.rerender(<ContentRenderer content={seedPages["about"]!} />);
+    expect(screen.queryByRole("navigation", { name: "More ways to shop" })).not.toBeInTheDocument();
+  });
+
   it("navigates shop colors without losing focus and resets only the purchase options", async () => {
     const Page = ShopRoute.options.component!;
     const client = new QueryClient();

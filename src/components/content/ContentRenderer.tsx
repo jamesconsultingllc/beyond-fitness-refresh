@@ -1,9 +1,9 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { Download, Dumbbell, GraduationCap, Laptop, Play, Users } from "lucide-react";
+import { Download, Dumbbell, ExternalLink, GraduationCap, Laptop, Play, Users } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { ContentSection, ImageUse, PageContent } from "@/lib/content";
 import { googleFontsUrl, sectionLabels } from "@/lib/content";
-import { trainingPricing } from "@/lib/site";
+import { site, trainingPricing } from "@/lib/site";
 import { GalleryStrip } from "@/components/GalleryStrip";
 import { PageHero } from "@/components/PageHero";
 import { SocialPost } from "@/components/SocialPost";
@@ -213,11 +213,26 @@ function ContactSection({ section }: { section: Extract<ContentSection, { type: 
   );
 }
 
-function SectionBody({ section, mode }: { section: ContentSection; mode: ImageMode }) {
+function ShopResources() {
+  return (
+    <nav aria-label="More ways to shop" data-content-protected className="flex w-full flex-col gap-3 lg:max-w-sm lg:justify-self-end">
+      <a href={site.nutrition} target="_blank" rel="noopener noreferrer" className="btn-outline w-full py-3">
+        Shop nutrition <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
+        <span className="sr-only"> on Herbalife (opens in new tab)</span>
+      </a>
+      <a href={site.recommendedEquipment} target="_blank" rel="noopener noreferrer" className="btn-outline w-full py-3">
+        Recommended equipment <ExternalLink className="size-4 shrink-0" aria-hidden="true" />
+        <span className="sr-only"> on Amazon (opens in new tab)</span>
+      </a>
+    </nav>
+  );
+}
+
+function SectionBody({ section, mode, headerAside }: { section: ContentSection; mode: ImageMode; headerAside?: ReactNode }) {
   switch (section.type) {
     case "commerce": return null;
     case "header":
-      return <PageHero eyebrow={section.eyebrow} title={section.title} {...(section.intro ? { intro: section.intro } : {})} />;
+      return <PageHero eyebrow={section.eyebrow} title={section.title} {...(section.intro ? { intro: section.intro } : {})} aside={headerAside} />;
     case "text":
       return (
         <section className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
@@ -483,7 +498,7 @@ export function ContentRenderer({
   return (
     <div style={themeStyle} className={theme ? "bg-background text-foreground" : undefined} data-default-theme={!theme ? "true" : undefined}>
       {content.sections.map((section) => {
-        const body = section.type === "commerce" ? commerce ?? <section className="mx-auto max-w-7xl px-4 py-20"><h2 className="text-3xl font-bold uppercase">Store products and checkout</h2><p className="mt-4 text-muted-foreground">Protected: Stripe manages products, stock, cart and checkout. Open the public Shop to test purchasing.</p></section> : <SectionBody section={section} mode={mode} />;
+        const body = section.type === "commerce" ? commerce ?? <section className="mx-auto max-w-7xl px-4 py-20"><h2 className="text-3xl font-bold uppercase">Store products and checkout</h2><p className="mt-4 text-muted-foreground">Protected: Stripe manages products, stock, cart and checkout. Open the public Shop to test purchasing.</p></section> : <SectionBody section={section} mode={mode} headerAside={content.slug === "/shop" ? <ShopResources /> : undefined} />;
         const layoutClass = `${section.layout?.spacing === "compact" ? "content-spacing-compact" : section.layout?.spacing === "generous" ? "content-spacing-generous" : ""} ${section.layout?.width === "full" ? "content-width-full" : ""}`;
         if (!onSelectSection && !onSelectTarget) return <div key={section.id} data-content-section={section.id} className={layoutClass}>{body}</div>;
         const selected = (selection?.sectionId ?? selectedSectionId) === section.id;
@@ -491,6 +506,7 @@ export function ContentRenderer({
           <div key={section.id} data-content-section={section.id} className={`relative ${layoutClass} ${selected ? "outline outline-4 outline-copper -outline-offset-4" : ""}`} onClickCapture={event => {
             if (!onSelectTarget) return;
             const target = event.target as HTMLElement;
+            if (target.closest("[data-content-protected]")) return;
             event.preventDefault(); event.stopPropagation();
             const itemElement = target.closest<HTMLElement>("[data-edit-item]");
             const groupElement = target.closest<HTMLElement>("[data-edit-group]");

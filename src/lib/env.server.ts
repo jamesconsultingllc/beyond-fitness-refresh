@@ -10,6 +10,12 @@ export function readSecret(name: string): string | undefined {
   return fromProcess || undefined;
 }
 
+export function readVariable(name: string): unknown {
+  const fromWorker = globalThis.__env__?.[name];
+  if (fromWorker !== undefined) return fromWorker;
+  return typeof process !== "undefined" ? process.env?.[name] : undefined;
+}
+
 export function readBinding<T>(name: string): T | undefined {
   const value = globalThis.__env__?.[name];
   return value && typeof value === "object" ? (value as T) : undefined;

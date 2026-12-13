@@ -1,10 +1,11 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
-import { shopifyConfig } from "@/lib/site";
+import { shopifyStoreQuery, useShopifyStore } from "@/lib/shopify";
 
 // Admin area. Cloudflare Access guards /admin* before the Worker runs; the API behind it
 // re-verifies the Access token on every request. Nothing sensitive is server-rendered here.
 export const Route = createFileRoute("/admin")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(shopifyStoreQuery),
   head: () => ({
     meta: [
       { title: "Shop admin | Beyond Physical Fitness" },
@@ -22,6 +23,7 @@ export const Route = createFileRoute("/admin")({
 const tabs = [{ to: "/admin/content", label: "Website content" }] as const;
 
 function AdminLayout() {
+  const { data: shopifyStore } = useShopifyStore();
   const commerce = useRouterState({
     select: (state) => /^\/admin\/(orders|inventory)(\/|$)/.test(state.location.pathname),
   });
@@ -32,7 +34,7 @@ function AdminLayout() {
           <p className="text-sm font-semibold uppercase tracking-wide text-copper">Site admin</p>
           <nav aria-label="Admin" className="mt-2 flex gap-2">
             <a
-              href={shopifyConfig.adminUrl}
+              href={shopifyStore.adminUrl}
               className="rounded-md px-3 py-2 font-semibold text-muted-foreground hover:text-foreground"
             >
               Shopify admin
@@ -73,7 +75,7 @@ function AdminLayout() {
               Products, inventory, customer accounts and orders now live in Shopify. Your
               website-content editor stays here.
             </p>
-            <a href={shopifyConfig.adminUrl} className="btn-copper mt-6">
+            <a href={shopifyStore.adminUrl} className="btn-copper mt-6">
               Open Shopify admin
             </a>
           </div>

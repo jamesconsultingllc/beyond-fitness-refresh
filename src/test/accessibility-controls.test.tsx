@@ -8,6 +8,7 @@ import { Route as InventoryRoute } from "@/routes/admin/inventory/index";
 import type { Product } from "@/lib/catalog-core";
 import type { InventoryRow } from "@/lib/admin-inventory-core";
 import { seedPages } from "@/lib/content-seeds";
+import { resolveShopifyStoreConfig } from "@/lib/shopify-core";
 
 const mocks = vi.hoisted(() => ({
   add: vi.fn(),
@@ -79,6 +80,12 @@ vi.mock("@/lib/catalog", () => ({
     isError: mocks.catalogError,
     isFetching: mocks.catalogFetching,
     refetch: mocks.refetch,
+  }),
+}));
+vi.mock("@/lib/shopify", () => ({
+  shopifyStoreQuery: {},
+  useShopifyStore: () => ({
+    data: resolveShopifyStoreConfig("bpf-development.myshopify.com"),
   }),
 }));
 vi.mock("@/lib/cart", () => ({
@@ -175,6 +182,10 @@ describe("Accessible selection controls", () => {
       </QueryClientProvider>,
     );
     const group = screen.getByRole("radiogroup", { name: "Training Tee color" });
+    expect(screen.getByRole("link", { name: "Customer account" })).toHaveAttribute(
+      "href",
+      "https://bpf-development.myshopify.com/account",
+    );
     const red = within(group).getByRole("radio", { name: "Red" });
     const blue = within(group).getByRole("radio", { name: "Blue" });
     const green = within(group).getByRole("radio", { name: "Green (sold out)" });

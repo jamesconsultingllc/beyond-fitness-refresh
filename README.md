@@ -39,12 +39,28 @@ sales channel; Shopify admin owns inventory, orders and fulfillment.
    `.env.local` file. Configure the setting separately for Cloudflare development,
    preview and production deployments. Do not use an Admin API or private
    Storefront token, and never prefix it with `VITE_`.
-4. Configure payments, shipping, taxes and customer accounts in Shopify, then
+4. Set the normal server variable `SHOPIFY_STORE_DOMAIN` to the store's bare
+   `myshopify.com` hostname (no `https://` or trailing slash). Pair each deployment's
+   domain with that same store's public token:
+
+   | Environment         | `SHOPIFY_STORE_DOMAIN`          | Storefront token          |
+   | ------------------- | ------------------------------- | ------------------------- |
+   | Production          | `ug26vv-6x.myshopify.com`       | Live store's public token |
+   | Development preview | `bpf-development.myshopify.com` | Dev store's public token  |
+
+   Use preview-specific settings; do not replace production credentials. A dev
+   store's products and test orders are separate from the live store.
+
+5. Configure payments, shipping, taxes and customer accounts in Shopify, then
    test with Shopify's test payment mode before enabling real payments.
 
-Public store configuration lives in `src/lib/site.ts`: API domain
-`ug26vv-6x.myshopify.com`, customer-facing domain `shop.beyondphysicalfitness.com`,
-Storefront API version `2026-10`, and the US market.
+Public defaults live in `src/lib/site.ts`: API domain `ug26vv-6x.myshopify.com`,
+customer-facing domain `shop.beyondphysicalfitness.com`, Storefront API version
+`2026-10`, and the US market. An unset `SHOPIFY_STORE_DOMAIN` preserves the live
+defaults for existing deployments; an invalid setting fails explicitly. Other
+stores use their selected `myshopify.com` domain for checkout, customer accounts
+and Shopify admin. Only public configuration reaches the browser; tokens remain
+server-side. Checkout rejects destinations belonging to a different store.
 
 The full product and variant connections are paginated. Catalog reads are cached
 for up to one minute; failures are shown explicitly. At checkout the server

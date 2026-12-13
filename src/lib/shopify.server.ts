@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { readSecret } from "./env.server";
+import { readSecret, readVariable } from "./env.server";
 import { shopifyConfig } from "./site";
 import {
   buildShopifyCatalog,
@@ -8,6 +8,7 @@ import {
   shopifyCartSchema,
   shopifyCartInput,
   shopifyCheckoutUrl,
+  resolveShopifyStoreConfig,
 } from "./shopify-core";
 import type { Product } from "./catalog-core";
 
@@ -63,26 +64,28 @@ export type StorefrontRequest = <T>(
   schema: z.ZodType<T>,
 ) => Promise<T>;
 
+export function getShopifyStoreConfig() {
+  return resolveShopifyStoreConfig(readVariable("SHOPIFY_STORE_DOMAIN"));
+}
+
 /** Storefront token only. Never use an Admin API token or expose tokens through VITE_* variables. */
 export const requestStorefront: StorefrontRequest = async (query, variables, schema) => {
   const token = readSecret("SHOPIFY_STOREFRONT_ACCESS_TOKEN");
   if (!token) throw new Error("SHOPIFY_STOREFRONT_ACCESS_TOKEN is not configured");
+  const config = getShopifyStoreConfig();
   let response: Response;
   try {
-    response = await fetch(
-      `https://${shopifyConfig.storeDomain}/api/${shopifyConfig.apiVersion}/graphql.json`,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "X-Shopify-Storefront-Access-Token": token,
-        },
-        body: JSON.stringify({ query, variables }),
-        signal: AbortSignal.timeout(15_000),
-        // Workers rejects "error"; manual redirects fail the HTTP status check below.
-        redirect: "manual",
+    response = await fetch(`https://${config.storeDomain}/api/${config.apiVersion}/graphql.json`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "X-Shopify-Storefront-Access-Token": token,
       },
-    );
+      body: JSON.stringify({ query, variables }),
+      signal: AbortSignal.timeout(15_000),
+      // Workers rejects "error"; manual redirects fail the HTTP status check below.
+      redirect: "manual",
+    });
   } catch {
     throw new Error("The Shopify Storefront request failed.");
   }
@@ -142,14 +145,16 @@ export async function loadShopifyCatalog(
   return buildShopifyCatalog(products);
 }
 
-let cached: { token: string; at: number; catalog: Product[] } | undefined;
+let cached: { domain: string; token: string; at: number; catalog: Product[] } | undefined;
 
 export async function getShopifyCatalog(): Promise<Product[]> {
   const token = readSecret("SHOPIFY_STOREFRONT_ACCESS_TOKEN");
   if (!token) throw new Error("SHOPIFY_STOREFRONT_ACCESS_TOKEN is not configured");
-  if (cached?.token === token && Date.now() - cached.at < 60_000) return cached.catalog;
+  const { storeDomain } = getShopifyStoreConfig();
+  if (cached?.domain === storeDomain && cached.token === token && Date.now() - cached.at < 60_000)
+    return cached.catalog;
   const catalog = await loadShopifyCatalog();
-  cached = { token, at: Date.now(), catalog };
+  cached = { domain: storeDomain, token, at: Date.now(), catalog };
   return catalog;
 }
 
@@ -160,5 +165,5 @@ export async function createShopifyCheckout(
 ) {
   const cartInput = shopifyCartInput(input, catalog);
   const result = await request(CREATE_CART, { input: cartInput }, shopifyCartSchema);
-  return { url: shopifyCheckoutUrl(result, cartInput.lines) };
+  return { url: shopifyCheckoutUrl(result, cartInput.lines, getShopifyStoreConfig()) };
 }

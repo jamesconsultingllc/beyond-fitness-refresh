@@ -5,11 +5,13 @@ import {
   shopifyCartInput,
   shopifyCheckoutUrl,
   type ShopifyProduct,
+  resolveShopifyStoreConfig,
 } from "@/lib/shopify-core";
 import {
   createShopifyCheckout,
   loadShopifyCatalog,
   requestStorefront,
+  getShopifyCatalog,
   type StorefrontRequest,
 } from "@/lib/shopify.server";
 import { shopifyConfig } from "@/lib/site";
@@ -50,6 +52,29 @@ const checkoutResult = () => ({
 });
 const cartLines = [{ priceId: "gid://shopify/ProductVariant/11", quantity: 2 }];
 const requested = [{ merchandiseId: "gid://shopify/ProductVariant/11", quantity: 2 }];
+
+describe("Shopify store configuration", () => {
+  it("preserves live branding and isolates development store destinations", () => {
+    expect(resolveShopifyStoreConfig()).toEqual(shopifyConfig);
+    expect(resolveShopifyStoreConfig(" BPF-DEVELOPMENT.myshopify.com ")).toMatchObject({
+      storeDomain: "bpf-development.myshopify.com",
+      storefrontDomain: "bpf-development.myshopify.com",
+      customerAccountUrl: "https://bpf-development.myshopify.com/account",
+      adminUrl: "https://bpf-development.myshopify.com/admin",
+    });
+  });
+
+  it.each([
+    "",
+    "https://bpf-development.myshopify.com/",
+    "bpf-development.myshopify.com.attacker.example",
+    "user@bpf-development.myshopify.com",
+    "bpf-development.myshopify.com:443",
+    123,
+  ])("rejects an invalid store domain without falling back to production: %s", (domain) => {
+    expect(() => resolveShopifyStoreConfig(domain)).toThrow(/SHOPIFY_STORE_DOMAIN/);
+  });
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -156,6 +181,21 @@ describe("Shopify catalog", () => {
 });
 
 describe("Shopify checkout", () => {
+  it("uses the selected store's checkout allowlist instead of the live store", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STORE_DOMAIN", "bpf-development.myshopify.com");
+    const response = checkoutResult();
+    response.cartCreate.cart.checkoutUrl = "https://bpf-development.myshopify.com/cart/c/test";
+    const request: StorefrontRequest = async (_query, _vars, schema) => schema.parse(response);
+    await expect(
+      createShopifyCheckout(cartLines, buildShopifyCatalog([product()]), request),
+    ).resolves.toEqual({ url: response.cartCreate.cart.checkoutUrl });
+    response.cartCreate.cart.checkoutUrl = checkoutResult().cartCreate.cart.checkoutUrl;
+    await expect(
+      createShopifyCheckout(cartLines, buildShopifyCatalog([product()]), request),
+    ).rejects.toThrow(/destination/);
+  });
+
   it("sends only allowlisted variant IDs and quantities, never a browser-supplied price", async () => {
     let variables: Record<string, unknown> | undefined;
     const request: StorefrontRequest = async (_query, vars, schema) => {
@@ -244,6 +284,35 @@ describe("Shopify checkout", () => {
 });
 
 describe("Shopify transport", () => {
+  it("targets the configured store and does not reuse another store's cached catalog", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "catalog-domain-test-token");
+    vi.stubEnv("SHOPIFY_STORE_DOMAIN", "bpf-development.myshopify.com");
+    let title = "First store tee";
+    const fetcher = vi.fn(async () =>
+      Response.json({
+        data: {
+          products: {
+            nodes: [{ ...product(), title }],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    expect((await getShopifyCatalog())[0]?.name).toBe(title);
+    await getShopifyCatalog();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledWith(
+      `https://bpf-development.myshopify.com/api/${shopifyConfig.apiVersion}/graphql.json`,
+      expect.anything(),
+    );
+    vi.stubEnv("SHOPIFY_STORE_DOMAIN", "other-development.myshopify.com");
+    title = "Second store tee";
+    expect((await getShopifyCatalog())[0]?.name).toBe(title);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("requires a Storefront token and keeps it in the server request header", async () => {
     vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "");
     vi.stubGlobal("__env__", undefined);

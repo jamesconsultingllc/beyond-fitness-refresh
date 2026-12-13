@@ -3,6 +3,27 @@ import type { Product } from "./catalog-core";
 import { CheckoutError, parseCheckoutLines } from "./checkout-core";
 import { shopifyConfig } from "./site";
 
+export function resolveShopifyStoreConfig(value?: unknown) {
+  const storeDomain =
+    value === undefined
+      ? shopifyConfig.storeDomain
+      : typeof value === "string"
+        ? value.trim().toLowerCase()
+        : "";
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.myshopify\.com$/.test(storeDomain)) {
+    throw new Error("SHOPIFY_STORE_DOMAIN must be a myshopify.com hostname without a URL or path.");
+  }
+  const storefrontDomain =
+    storeDomain === shopifyConfig.storeDomain ? shopifyConfig.storefrontDomain : storeDomain;
+  return {
+    ...shopifyConfig,
+    storeDomain,
+    storefrontDomain,
+    customerAccountUrl: `https://${storefrontDomain}/account`,
+    adminUrl: `https://${storeDomain}/admin`,
+  };
+}
+
 const pageInfoSchema = z.object({
   hasNextPage: z.boolean(),
   endCursor: z.string().nullable(),
@@ -135,6 +156,10 @@ export function shopifyCartInput(input: unknown, catalog: Product[]) {
 export function shopifyCheckoutUrl(
   data: z.infer<typeof shopifyCartSchema>,
   requested: ReturnType<typeof shopifyCartInput>["lines"],
+  config: Pick<
+    ReturnType<typeof resolveShopifyStoreConfig>,
+    "storeDomain" | "storefrontDomain"
+  > = shopifyConfig,
 ) {
   const { cart, userErrors, warnings } = data.cartCreate;
   if (userErrors.length || warnings.length) {
@@ -162,9 +187,7 @@ export function shopifyCheckoutUrl(
     url.username ||
     url.password ||
     url.port ||
-    ![shopifyConfig.storeDomain, shopifyConfig.storefrontDomain].some(
-      (host) => host === url.hostname,
-    )
+    ![config.storeDomain, config.storefrontDomain].some((host) => host === url.hostname)
   ) {
     throw new Error("Shopify returned an unexpected checkout destination.");
   }

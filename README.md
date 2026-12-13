@@ -70,6 +70,8 @@ The full product and variant connections are paginated. Catalog reads are cached
 for up to one minute per store/token pair; failures are shown explicitly.
 Shopify's non-color options (such as Size and Type) have independent selectors.
 Missing or sold-out combinations remain visible but cannot be added to the cart.
+Shop cards show the selected variant's same-currency regular price struck through only
+when it exceeds the actual price; cart prices and Shopify checkout charges are unchanged.
 Color radios show Shopify's swatch color, else the color for that name in
 `colorSwatches` (`src/lib/site.ts`); other colors show their name, never a
 photo. Color names stay available to assistive technology.

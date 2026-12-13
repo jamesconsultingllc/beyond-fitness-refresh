@@ -14,6 +14,7 @@ import type { Product } from "./catalog-core";
 
 const VARIANT_FIELDS = `
   id availableForSale price { amount currencyCode }
+  compareAtPrice { amount currencyCode }
   selectedOptions { name value } image { url }
 `;
 const CATALOG_QUERY = `

@@ -106,7 +106,7 @@ export const site = {
 export const nav = [
   { to: "/", label: "Home" },
   { to: "/about", label: "About" },
-  { to: "/pricing", label: "Pricing" },
+  { to: "/pricing", label: "Training Packages" },
   { to: "/testimonials", label: "Testimonials" },
   { to: "/gallery", label: "Gallery" },
   { to: "/shop", label: "Shop" },
@@ -121,6 +121,7 @@ export const trainingPricing = {
     {
       id: "individual",
       title: "Individual",
+      image: "/images/pricing/individual.jpg",
       description: "One-on-one personal training.",
       costLabel: "Monthly cost",
       plans: [
@@ -153,6 +154,7 @@ export const trainingPricing = {
     {
       id: "partner",
       title: "Partner",
+      image: "/images/pricing/partner.jpg",
       description: "Personal training with a partner.",
       costLabel: "Monthly cost per person",
       plans: [
@@ -177,6 +179,7 @@ export const trainingPricing = {
     {
       id: "group",
       title: "Group",
+      image: "/images/pricing/group.jpg",
       description: "Personal training together as a group.",
       costLabel: "Monthly cost per person",
       plans: [

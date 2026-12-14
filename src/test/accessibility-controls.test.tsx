@@ -357,15 +357,15 @@ describe("Accessible selection controls", () => {
       fireEvent.click(retry);
       expect(retry).toBeInTheDocument();
       expect(retry).toBeDisabled();
-      const account = screen.getByRole("link", { name: "Customer account" });
-      if (!stayOnRetry) account.focus();
+      const moved = screen.getByRole("link", { name: /Shop nutrition/ });
+      if (!stayOnRetry) moved.focus();
       mocks.catalogError = false;
       finish?.({ isError: false });
       await waitFor(() =>
         expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument(),
       );
       expect(
-        stayOnRetry ? screen.getByRole("heading", { name: "Shop products" }) : account,
+        stayOnRetry ? screen.getByRole("heading", { name: "Shop products" }) : moved,
       ).toHaveFocus();
     },
   );
@@ -457,10 +457,6 @@ describe("Accessible selection controls", () => {
       </QueryClientProvider>,
     );
     const group = screen.getByRole("radiogroup", { name: "Training Tee color" });
-    expect(screen.getByRole("link", { name: "Customer account" })).toHaveAttribute(
-      "href",
-      "https://bpf-development.myshopify.com/account",
-    );
     const red = within(group).getByRole("radio", { name: "Red" });
     const blue = within(group).getByRole("radio", { name: "Blue" });
     const green = within(group).getByRole("radio", { name: "Green (sold out)" });

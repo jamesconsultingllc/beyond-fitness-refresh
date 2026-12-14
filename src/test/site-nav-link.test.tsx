@@ -13,6 +13,7 @@ afterEach(cleanup);
 
 const items = [
   { title: "Home", slug: "/" },
+  { title: "Pricing", slug: "/pricing" },
   { title: "Store", slug: "/shop" },
   { title: "Resources", slug: "/pages/resources" },
 ];
@@ -28,7 +29,7 @@ describe("Current page navigation", () => {
         </nav>
       ),
     });
-    const routes = ["/", "/shop", "/pages/$slug"].map((path) =>
+    const routes = ["/", "/pricing", "/shop", "/pages/$slug"].map((path) =>
       createRoute({ getParentRoute: () => root, path, component: () => null }),
     );
     const router = createRouter({
@@ -39,7 +40,12 @@ describe("Current page navigation", () => {
     render(<RouterProvider router={router} />);
     await waitFor(() => {
       const active = screen.getByRole("link", {
-        name: current.slug === "/shop" ? "Shop" : current.title,
+        name:
+          current.slug === "/shop"
+            ? "Shop"
+            : current.slug === "/pricing"
+              ? "Training Packages"
+              : current.title,
       });
       expect(active).toHaveAttribute("aria-current", "page");
       expect(active).toHaveClass("underline", "decoration-2", "underline-offset-8");

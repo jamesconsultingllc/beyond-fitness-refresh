@@ -106,7 +106,7 @@ export const site = {
 export const nav = [
   { to: "/", label: "Home" },
   { to: "/about", label: "About" },
-  { to: "/pricing", label: "Pricing" },
+  { to: "/pricing", label: "Training Packages" },
   { to: "/testimonials", label: "Testimonials" },
   { to: "/gallery", label: "Gallery" },
   { to: "/shop", label: "Shop" },

@@ -133,6 +133,23 @@ retains entered values on failure and announces pending, error and acceptance
 states. Acceptance by Cloudflare does not prove inbox delivery; verify delivery
 with a deployed form submission to a verified test recipient before launch.
 
+## Client email template
+
+All site emails share one design, `src/lib/email-template.server.ts`. Use
+`clientEmail()` (`src/lib/client-email.server.ts`) for emails to clients. Nothing
+calls it yet, and the `CONTACT_EMAIL` binding only delivers to verified addresses,
+so automatic client emails first need a sending service that can reach anyone.
+
+`docs/email-templates/client-email.html` is the same design with `[placeholders]`:
+
+- **Gmail:** turn on Templates (Settings > Advanced). Open the file in a browser,
+  select all, copy, paste into a new message, then save it as a template.
+- **Mailing tool:** paste the file's HTML into the tool's custom-code option, and add
+  the tool's unsubscribe link before sending marketing email.
+
+Its images load from `emailConfig.imageOrigin`. The file is generated, so change the
+design in code and run `bun run test -u` to update it.
+
 ## Legacy content
 
 Public content from all six pages in the original site's sitemap is represented in

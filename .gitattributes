@@ -1,0 +1,2 @@
+# Compared byte for byte by src/test/client-email.test.ts.
+docs/email-templates/*.html text eol=lf

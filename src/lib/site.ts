@@ -72,6 +72,14 @@ export const contactConfig = {
   from: "website@bpf.jamesconsulting.biz",
 };
 
+export const emailConfig = {
+  /**
+   * Public site serving the images in the saved client email (docs/email-templates). Sent
+   * emails keep loading from it, so change it only once the new domain serves the images.
+   */
+  imageOrigin: "https://bpf.jamesconsulting.biz",
+};
+
 export const site = {
   name: "Beyond Physical Fitness",
   phone: "214-455-7851",

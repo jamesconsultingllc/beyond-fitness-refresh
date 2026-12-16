@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleContact } from "@/lib/contact.server";
-import { contactEmail } from "@/lib/contact-email.server";
+import { existsSync } from "node:fs";
+import { contactEmail as buildEmail } from "@/lib/contact-email.server";
 import { contactConfig, site } from "@/lib/site";
 
+const contactEmail = (submission: typeof data) => buildEmail(submission, "https://example.com");
 const data = {
   name: "Website Visitor",
   email: "visitor@example.com",
@@ -170,7 +172,7 @@ describe("Branded contact email", () => {
     expect(email.html).toContain("&lt;script&gt;unsafe&lt;/script&gt;");
     expect(email.html).toContain("&lt;a&gt;Message&lt;/a&gt;<br>Second line &amp; more");
     expect(email.html).not.toContain("<img src=x");
-    expect(email.html.match(/<img/g)).toHaveLength(1);
+    expect(email.html.match(/<img/g)).toHaveLength(5);
     expect(email.html).not.toContain("<script>");
     expect(email.text).toContain("<a>Message</a>\r\nSecond line & more");
     expect(email.html).toContain(`href="mailto:visitor%40example.com"`);
@@ -180,7 +182,7 @@ describe("Branded contact email", () => {
   it("omits an empty optional phone field in both alternatives", () => {
     const email = contactEmail(data);
     expect(email.text).not.toContain("Phone:");
-    expect(email.html).not.toContain(">Phone</th>");
+    expect(email.html).not.toContain(">Phone</span>");
     expect(email.html).not.toContain("tel:");
     expect(email.text).toContain(`Reply to: ${data.email}`);
   });
@@ -190,7 +192,7 @@ describe("Branded contact email", () => {
     ["+1 214.555.0142", "tel:+12145550142"],
   ])("links the dialable phone number %s", (phone, href) => {
     const { html } = contactEmail({ ...data, phone });
-    expect(html).toContain(">Phone</th>");
+    expect(html).toContain(">Phone</span>");
     expect(html).toContain(`href="${href}"`);
   });
 
@@ -224,5 +226,15 @@ describe("Branded contact email", () => {
     expect(href.length).toBeLessThan(2000);
     expect(url.searchParams.get("body")).toMatch(/💪\.\.\.$/u);
     expect(reply("bad \ud800 text").url.searchParams.get("body")).toContain("bad \uFFFD text");
+  });
+
+  it("loads only images the site serves, from the site the form was sent from", () => {
+    const { html } = contactEmail({ ...data, phone: "214-555-0142" });
+    const sources = [...html.matchAll(/<img[^>]* src="([^"]*)"/g)].map((match) => match[1]!);
+    expect(sources).toHaveLength(5);
+    for (const source of sources) {
+      expect(source).toMatch(/^https:\/\/example\.com\/images\/email\//);
+      expect(existsSync(`public${new URL(source).pathname}`)).toBe(true);
+    }
   });
 });

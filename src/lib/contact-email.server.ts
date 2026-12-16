@@ -17,14 +17,11 @@ const escapeHtml = (value: string) =>
 /** Site palette (src/styles.css) as hex, because email clients don't support oklch. */
 const color = {
   background: "#161613",
-  teal: "#102324",
+  teal: "#172d30",
   foreground: "#f5f1ec",
   muted: "#c3bdb6",
   copper: "#e4a885",
-  copperText: "#834a2b",
   onCopper: "#15110d",
-  ink: "#24231f",
-  rule: "#ddd9d5",
 };
 const bodyFont = "font-family:Arial,Helvetica,sans-serif;";
 const displayFont = "font-family:'Arial Narrow','Roboto Condensed',Arial,Helvetica,sans-serif;";
@@ -66,15 +63,16 @@ function replyHref(data: ContactSubmission) {
 }
 
 const button = (href: string, label: string, primary: boolean) =>
-  `<td bgcolor="${primary ? color.copper : "#ffffff"}" style="border:2px solid ${primary ? color.copper : color.copperText};border-radius:6px;mso-padding-alt:12px 20px;"><a href="${href}" style="display:inline-block;padding:12px 20px;${bodyFont}font-size:16px;line-height:20px;font-weight:bold;color:${primary ? color.onCopper : color.copperText};text-decoration:none;white-space:nowrap;">${label}</a></td>`;
+  `<td bgcolor="${primary ? color.copper : color.background}" style="border:2px solid ${color.copper};border-radius:26px;mso-padding-alt:12px 24px;"><a href="${href}" style="display:inline-block;padding:12px 24px;${bodyFont}font-size:16px;line-height:20px;font-weight:bold;color:${primary ? color.onCopper : color.copper};text-decoration:none;white-space:nowrap;">${label}</a></td>`;
 
-const detail = (label: string, value: string, href: string | null) =>
+const detail = (icon: string, label: string, value: string, href: string | null) =>
   `<tr>
-<th scope="row" align="left" valign="top" width="72" style="width:72px;padding:6px 0;${bodyFont}font-size:15px;line-height:24px;font-weight:normal;color:#5f5a54;">${label}</th>
-<td valign="top" style="padding:6px 0;${bodyFont}font-size:15px;line-height:24px;color:${color.ink};${wrap}">${href ? `<a href="${href}" style="color:${color.copperText};text-decoration:underline;">${escapeHtml(value)}</a>` : escapeHtml(value)}</td>
+<td width="60" valign="middle" style="width:60px;padding:8px 0;"><img src="${icon}" width="44" height="44" alt="" style="display:block;border:0;"></td>
+<td valign="middle" style="padding:8px 0;${bodyFont}font-size:17px;line-height:24px;font-weight:bold;color:${color.foreground};${wrap}"><span style="font-size:14px;line-height:20px;font-weight:normal;color:${color.muted};">${label}</span><br>${href ? `<a href="${href}" style="color:${color.foreground};text-decoration:underline;">${escapeHtml(value)}</a>` : escapeHtml(value)}</td>
 </tr>`;
 
-export function contactEmail(data: ContactSubmission) {
+/** `origin` is the site the form was sent from; it serves the images in public/images/email. */
+export function contactEmail(data: ContactSubmission, origin: string) {
   const subject = `${site.name}: new website inquiry`;
   const text = [
     subject,
@@ -94,7 +92,7 @@ export function contactEmail(data: ContactSubmission) {
   const tel = phoneHref(data.phone);
   // Inbox preview line. Array.from keeps emoji whole when shortening.
   const preview = escapeHtml(Array.from(data.message.replace(/\s+/g, " ")).slice(0, 140).join(""));
-  const logo = escapeHtml(site.logo.replace("rs=w:1400", "rs=w:320"));
+  const image = (file: string) => escapeHtml(`${origin}/images/email/${file}`);
 
   const html = `<!doctype html>
 <html lang="en">
@@ -105,38 +103,35 @@ export function contactEmail(data: ContactSubmission) {
 <title>${escapeHtml(subject)}</title>
 <style>
 @media (max-width:480px) {
-  .logo-cell { width:100px !important; }
-  .logo { width:84px !important; height:84px !important; }
-  .headline { font-size:25px !important; line-height:29px !important; }
+  .headline { font-size:42px !important; line-height:44px !important; }
+  .logo { width:260px !important; }
 }
 </style>
 </head>
 <body style="margin:0;padding:0;background-color:${color.background};">
 <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${preview}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${color.background}" style="background-color:${color.background};">
-<tr><td align="center" style="padding:24px 12px;">
+<tr><td align="center">
 <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;table-layout:fixed;">
-<tr><td bgcolor="${color.teal}" style="padding:28px 24px;background-color:${color.teal};border-bottom:4px solid ${color.copper};">
+<tr><td style="padding:20px 24px;"><img class="logo" src="${image("logo.png")}" width="311" alt="${escapeHtml(site.name)}" style="display:block;width:311px;max-width:100%;height:auto;border:0;${bodyFont}font-size:22px;line-height:28px;font-weight:bold;color:${color.copper};"></td></tr>
+<tr><td style="font-size:0;line-height:0;"><img src="${image("header.jpg")}" width="600" alt="" style="display:block;width:100%;height:auto;border:0;"></td></tr>
+<tr><td style="padding:20px 24px 36px;">
+<h1 class="headline" style="margin:0 0 8px;${displayFont}font-size:54px;line-height:56px;font-weight:bold;text-transform:uppercase;color:${color.copper};">New inquiry</h1>
+<p style="margin:0 0 24px;${bodyFont}font-size:20px;line-height:28px;font-weight:bold;color:${color.foreground};${wrap}">${name} sent you a message</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;">
-<tr>
-<td class="logo-cell" width="132" valign="middle" style="width:132px;"><img class="logo" src="${logo}" width="112" height="112" alt="${escapeHtml(site.name)}" style="display:block;width:112px;height:112px;border:0;border-radius:56px;${bodyFont}font-size:16px;line-height:20px;color:${color.copper};"></td>
-<td valign="middle"><h1 class="headline" style="margin:0;${displayFont}font-size:32px;line-height:36px;font-weight:bold;color:${color.foreground};${wrap}">${name} sent you a message</h1></td>
-</tr>
+<tr><td bgcolor="${color.teal}" style="padding:22px 24px;background-color:${color.teal};border-radius:8px;${bodyFont}font-size:17px;line-height:28px;color:${color.foreground};${wrap}">${escapeHtml(data.message).replace(/\r\n|\r|\n/g, "<br>")}</td></tr>
 </table>
-</td></tr>
-<tr><td bgcolor="#ffffff" style="padding:32px 24px;background-color:#ffffff;">
-<p style="margin:0 0 28px;${bodyFont}font-size:18px;line-height:29px;color:${color.ink};${wrap}">${escapeHtml(data.message).replace(/\r\n|\r|\n/g, "<br>")}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;margin:20px 0 24px;">
+${detail(image("name.png"), "Name", data.name, null)}
+${detail(image("email.png"), "Email", data.email, mailto)}
+${data.phone ? detail(image("phone.png"), "Phone", data.phone, tel) : ""}
+</table>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0">
 <tr>${button(escapeHtml(replyHref(data)), "Reply by email", true)}${tel ? `<td width="12" style="width:12px;font-size:0;">&nbsp;</td>${button(tel, "Call", false)}` : ""}</tr>
 </table>
-<table width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;margin-top:28px;padding-top:14px;border-top:1px solid ${color.rule};">
-${detail("Name", data.name, null)}
-${detail("Email", data.email, mailto)}
-${data.phone ? detail("Phone", data.phone, tel) : ""}
-</table>
 </td></tr>
-<tr><td style="padding:20px 24px;${bodyFont}font-size:14px;line-height:21px;color:${color.muted};">Sent from the contact form on the ${escapeHtml(site.name)} website. Replies to this email go to the visitor.</td></tr>
+<tr><td style="padding:20px 24px 32px;border-top:1px solid #3a3a35;${bodyFont}font-size:14px;line-height:21px;color:${color.muted};">Sent from the contact form on the ${escapeHtml(site.name)} website. Replies to this email go to the visitor.</td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>

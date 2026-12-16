@@ -118,7 +118,7 @@ export async function handleContact(request: Request): Promise<Response> {
       from: contactConfig.from,
       to: recipients.data,
       replyTo: parsed.data.email,
-      ...contactEmail(parsed.data),
+      ...contactEmail(parsed.data, new URL(request.url).origin),
     });
     return json({ success: true }, 200);
   } catch {

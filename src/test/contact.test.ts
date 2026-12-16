@@ -169,7 +169,8 @@ describe("Branded contact email", () => {
     );
     expect(email.html).toContain("&lt;script&gt;unsafe&lt;/script&gt;");
     expect(email.html).toContain("&lt;a&gt;Message&lt;/a&gt;<br>Second line &amp; more");
-    expect(email.html).not.toContain("<img");
+    expect(email.html).not.toContain("<img src=x");
+    expect(email.html.match(/<img/g)).toHaveLength(1);
     expect(email.html).not.toContain("<script>");
     expect(email.text).toContain("<a>Message</a>\r\nSecond line & more");
     expect(email.html).toContain(`href="mailto:visitor%40example.com"`);
@@ -179,7 +180,26 @@ describe("Branded contact email", () => {
   it("omits an empty optional phone field in both alternatives", () => {
     const email = contactEmail(data);
     expect(email.text).not.toContain("Phone:");
-    expect(email.html).not.toContain(">Phone</h2>");
+    expect(email.html).not.toContain(">Phone</th>");
+    expect(email.html).not.toContain("tel:");
     expect(email.text).toContain(`Reply to: ${data.email}`);
   });
+
+  it.each([
+    ["(214) 555-0142", "tel:2145550142"],
+    ["+1 214.555.0142", "tel:+12145550142"],
+  ])("links the dialable phone number %s", (phone, href) => {
+    const { html } = contactEmail({ ...data, phone });
+    expect(html).toContain(">Phone</th>");
+    expect(html).toContain(`href="${href}"`);
+  });
+
+  it.each(["evenings only", "214-555-0142 ext 5", "123"])(
+    "shows the phone value %s without a call link",
+    (phone) => {
+      const { html } = contactEmail({ ...data, phone });
+      expect(html).toContain(phone);
+      expect(html).not.toContain("tel:");
+    },
+  );
 });

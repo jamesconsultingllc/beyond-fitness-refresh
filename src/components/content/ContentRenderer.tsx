@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { ChevronDown, Download, Dumbbell, ExternalLink, GraduationCap, Laptop, Play, Users } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { ContentSection, ImageUse, PageContent } from "@/lib/content";
@@ -19,6 +19,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RichBody } from "./RichBody";
 import type { EditorSelection } from "@/lib/content-editing";
+import { contactErrors, contactLimits, contactSchema, type ContactErrors } from "@/lib/contact";
 
 export type ImageMode = "live" | "draft";
 
@@ -153,15 +154,68 @@ function VideoSection({ section }: { section: Extract<ContentSection, { type: "v
 }
 
 function ContactSection({ section }: { section: Extract<ContentSection, { type: "contact" }> }) {
+  const id = useId();
+  const sending = useRef(false);
+  const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
+  const [errors, setErrors] = useState<ContactErrors>({});
   const field =
     "mt-2 block min-h-12 w-full rounded-md border border-input bg-background px-4 text-foreground placeholder:text-muted-foreground";
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const attributes = (name: keyof ContactErrors) => ({
+    id: `${id}-${name}`,
+    name,
+    maxLength: contactLimits[name],
+    "aria-invalid": errors[name] ? true : undefined,
+    "aria-describedby": errors[name] ? `${id}-${name}-error` : undefined,
+    onChange: () => setErrors((previous) => ({ ...previous, [name]: undefined })),
+  });
+  const error = (name: keyof ContactErrors) => errors[name] && (
+    <p id={`${id}-${name}-error`} className="mt-2 text-sm">{errors[name]}</p>
+  );
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const body = `Name: ${data.get("name")}\nEmail: ${data.get("email")}\nPhone: ${data.get("phone")}\n\n${data.get("message")}`;
-    window.location.href = `mailto:${section.email}?subject=${encodeURIComponent("Website inquiry")}&body=${encodeURIComponent(body)}`;
-    setMessage("Your email app should now open with your message ready to send.");
+    if (sending.current) return;
+    const form = event.currentTarget;
+    const parsed = contactSchema.safeParse(Object.fromEntries(new FormData(form)));
+    if (!parsed.success) {
+      const nextErrors = contactErrors(parsed.error);
+      setErrors(nextErrors);
+      setMessage("Please check the form fields.");
+      const firstName = Object.keys(nextErrors)[0];
+      const first = firstName ? form.elements.namedItem(firstName) : null;
+      if (first instanceof HTMLElement) first.focus();
+      return;
+    }
+    sending.current = true;
+    setPending(true);
+    setErrors({});
+    setMessage("Sending your message...");
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(parsed.data),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) {
+        setMessage(response.status === 429
+          ? "Too many messages. Please wait a minute and try again."
+          : response.status === 503
+            ? "Message sending is unavailable. Please email us directly using the contact link."
+            : "We couldn't confirm your message was sent. Please try again or email us directly using the contact link.");
+        return;
+      }
+      const result: unknown = await response.json();
+      if (!result || typeof result !== "object" || !("success" in result) || result.success !== true) {
+        throw new Error("Email acceptance was not confirmed.");
+      }
+      setMessage("Thank you! Your message has been accepted for delivery.");
+    } catch {
+      setMessage("We couldn't confirm your message was sent. Please try again or email us directly using the contact link.");
+    } finally {
+      sending.current = false;
+      setPending(false);
+    }
   }
   return (
     <section className="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[3fr_2fr]">
@@ -176,23 +230,29 @@ function ContactSection({ section }: { section: Extract<ContentSection, { type: 
         <p className="mt-1 text-sm text-muted-foreground">Fields marked * are required.</p>
         <div className="mt-6 grid gap-5 sm:grid-cols-2">
           <div>
-            <label htmlFor="name" className="font-semibold">Name *</label>
-            <input id="name" name="name" required autoComplete="name" className={field} />
+            <label htmlFor={`${id}-name`} className="font-semibold">Name *</label>
+            <input {...attributes("name")} required autoComplete="name" className={field} />
+            {error("name")}
           </div>
           <div>
-            <label htmlFor="email" className="font-semibold">Email *</label>
-            <input id="email" name="email" required autoComplete="email" type="email" className={field} />
+            <label htmlFor={`${id}-email`} className="font-semibold">Email *</label>
+            <input {...attributes("email")} required autoComplete="email" type="email" className={field} />
+            {error("email")}
           </div>
           <div className="sm:col-span-2">
-            <label htmlFor="phone" className="font-semibold">Phone</label>
-            <input id="phone" name="phone" type="tel" autoComplete="tel" className={field} />
+            <label htmlFor={`${id}-phone`} className="font-semibold">Phone</label>
+            <input {...attributes("phone")} type="tel" autoComplete="tel" className={field} />
+            {error("phone")}
           </div>
           <div className="sm:col-span-2">
-            <label htmlFor="message" className="font-semibold">Message</label>
-            <textarea id="message" name="message" rows={5} className={`${field} py-3`} />
+            <label htmlFor={`${id}-message`} className="font-semibold">Message *</label>
+            <textarea {...attributes("message")} required rows={5} className={`${field} py-3`} />
+            {error("message")}
           </div>
         </div>
-        <button type="submit" className="btn-copper mt-6">Send message</button>
+        <button type="submit" aria-disabled={pending} className="btn-copper mt-6">
+          {pending ? "Sending..." : "Send message"}
+        </button>
         <p role="status" aria-live="polite" className="mt-4 text-sm text-muted-foreground">{message}</p>
       </form>
       <div className="space-y-8">

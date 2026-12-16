@@ -22,6 +22,7 @@ import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ShopRouteImport } from './routes/shop'
 import { Route as TestimonialsRouteImport } from './routes/testimonials'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as ApiContactRouteImport } from './routes/api/contact'
 import { Route as CheckoutCancelRouteImport } from './routes/checkout/cancel'
 import { Route as CheckoutSuccessRouteImport } from './routes/checkout/success'
 import { Route as PagesSlugRouteImport } from './routes/pages/$slug'
@@ -107,6 +108,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AdminRoute,
+} as any)
+const ApiContactRoute = ApiContactRouteImport.update({
+  id: '/api/contact',
+  path: '/api/contact',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const CheckoutCancelRoute = CheckoutCancelRouteImport.update({
   id: '/checkout/cancel',
@@ -222,6 +228,7 @@ export interface FileRoutesByFullPath {
   '/pricing': typeof PricingRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
+  '/api/contact': typeof ApiContactRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
   '/checkout/success': typeof CheckoutSuccessRoute
   '/pages/$slug': typeof PagesSlugRoute
@@ -256,6 +263,7 @@ export interface FileRoutesByTo {
   '/pricing': typeof PricingRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
+  '/api/contact': typeof ApiContactRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
   '/checkout/success': typeof CheckoutSuccessRoute
   '/pages/$slug': typeof PagesSlugRoute
@@ -292,6 +300,7 @@ export interface FileRoutesById {
   '/pricing': typeof PricingRoute
   '/shop': typeof ShopRoute
   '/testimonials': typeof TestimonialsRoute
+  '/api/contact': typeof ApiContactRoute
   '/checkout/cancel': typeof CheckoutCancelRoute
   '/checkout/success': typeof CheckoutSuccessRoute
   '/pages/$slug': typeof PagesSlugRoute
@@ -329,6 +338,7 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/shop'
     | '/testimonials'
+    | '/api/contact'
     | '/checkout/cancel'
     | '/checkout/success'
     | '/pages/$slug'
@@ -363,6 +373,7 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/shop'
     | '/testimonials'
+    | '/api/contact'
     | '/checkout/cancel'
     | '/checkout/success'
     | '/pages/$slug'
@@ -398,6 +409,7 @@ export interface FileRouteTypes {
     | '/pricing'
     | '/shop'
     | '/testimonials'
+    | '/api/contact'
     | '/checkout/cancel'
     | '/checkout/success'
     | '/pages/$slug'
@@ -434,6 +446,7 @@ export interface RootRouteChildren {
   PricingRoute: typeof PricingRoute
   ShopRoute: typeof ShopRoute
   TestimonialsRoute: typeof TestimonialsRoute
+  ApiContactRoute: typeof ApiContactRoute
   CheckoutCancelRoute: typeof CheckoutCancelRoute
   CheckoutSuccessRoute: typeof CheckoutSuccessRoute
   PagesSlugRoute: typeof PagesSlugRoute
@@ -539,6 +552,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/api/contact': {
+      id: '/api/contact'
+      path: '/api/contact'
+      fullPath: '/api/contact'
+      preLoaderRoute: typeof ApiContactRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/checkout/cancel': {
       id: '/checkout/cancel'
@@ -734,6 +754,7 @@ const rootRouteChildren: RootRouteChildren = {
   PricingRoute: PricingRoute,
   ShopRoute: ShopRoute,
   TestimonialsRoute: TestimonialsRoute,
+  ApiContactRoute: ApiContactRoute,
   CheckoutCancelRoute: CheckoutCancelRoute,
   CheckoutSuccessRoute: CheckoutSuccessRoute,
   PagesSlugRoute: PagesSlugRoute,

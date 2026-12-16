@@ -1,0 +1,185 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { handleContact } from "@/lib/contact.server";
+import { contactEmail } from "@/lib/contact-email.server";
+import { contactConfig, site } from "@/lib/site";
+
+const data = {
+  name: "Website Visitor",
+  email: "visitor@example.com",
+  phone: "",
+  message: "I would like to discuss training.",
+};
+const send = vi.fn(async (_message: unknown) => {});
+const limit = vi.fn(async (_options: { key: string }) => ({ success: true }));
+const request = (body: unknown = data, headers: Record<string, string> = {}) =>
+  new Request("https://example.com/api/contact", {
+    method: "POST",
+    headers: { origin: "https://example.com", "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+
+beforeEach(() => {
+  vi.stubGlobal("__env__", { CONTACT_EMAIL: { send }, CONTACT_RATE_LIMITER: { limit } });
+  vi.stubEnv("CONTACT_EMAIL_TO", "");
+  send.mockReset().mockResolvedValue(undefined);
+  limit.mockReset().mockResolvedValue({ success: true });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("Contact email endpoint", () => {
+  it("awaits Cloudflare acceptance and sends HTML and text to the configured destination only", async () => {
+    let accept!: () => void;
+    send.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          accept = resolve;
+        }),
+    );
+    let finished = false;
+    const result = handleContact(request()).then((response) => {
+      finished = true;
+      return response;
+    });
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+    expect(finished).toBe(false);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: contactConfig.from,
+        to: [site.email],
+        replyTo: data.email,
+        html: expect.stringContaining("<h1"),
+        text: expect.stringContaining(data.message),
+      }),
+    );
+    accept();
+    const response = await result;
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("supports server-only multiple verified destinations", async () => {
+    vi.stubGlobal("__env__", {
+      CONTACT_EMAIL: { send },
+      CONTACT_RATE_LIMITER: { limit },
+      CONTACT_EMAIL_TO: " owner@example.com, trainer@example.com ",
+    });
+    expect((await handleContact(request())).status).toBe(200);
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: ["owner@example.com", "trainer@example.com"],
+      }),
+    );
+  });
+
+  it.each([
+    { ...data, name: "   " },
+    { ...data, email: "not-an-email" },
+    { ...data, email: "a@example.com\r\nBcc: spam@example.com" },
+    { ...data, name: "name\ninjected header" },
+    { ...data, phone: "x".repeat(51) },
+    { ...data, message: " " },
+    { ...data, message: "x".repeat(5001) },
+    { ...data, to: "other@example.com" },
+    { ...data, from: "other@example.com" },
+  ])("rejects invalid or caller-controlled routing fields: %j", async (body) => {
+    expect((await handleContact(request(body))).status).toBe(400);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("rejects cross-origin requests, unsupported bodies and non-POST methods", async () => {
+    expect((await handleContact(request(data, { origin: "https://other.example" }))).status).toBe(
+      403,
+    );
+    expect((await handleContact(request(data, { origin: "" }))).status).toBe(403);
+    expect((await handleContact(request(data, { "content-type": "text/plain" }))).status).toBe(415);
+    expect((await handleContact(new Request("https://example.com/api/contact"))).status).toBe(405);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("bounds actual body bytes even without Content-Length and rejects malformed JSON", async () => {
+    expect((await handleContact(request({ ...data, message: "x".repeat(33000) }))).status).toBe(
+      413,
+    );
+    const malformed = new Request("https://example.com/api/contact", {
+      method: "POST",
+      headers: { origin: "https://example.com", "content-type": "application/json" },
+      body: "{",
+    });
+    expect((await handleContact(malformed)).status).toBe(400);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("fails closed on missing bindings or malformed recipient configuration", async () => {
+    for (const env of [
+      { CONTACT_RATE_LIMITER: { limit } },
+      { CONTACT_EMAIL: { send } },
+      { CONTACT_EMAIL: { send }, CONTACT_RATE_LIMITER: { limit }, CONTACT_EMAIL_TO: "invalid" },
+    ]) {
+      vi.stubGlobal("__env__", env);
+      expect((await handleContact(request())).status).toBe(503);
+    }
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("returns retry guidance without sending when rate-limited", async () => {
+    limit.mockResolvedValue({ success: false });
+    const response = await handleContact(request(data, { "cf-connecting-ip": "192.0.2.1" }));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("60");
+    expect(limit).toHaveBeenCalledWith({ key: "example.com:contact:192.0.2.1" });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("does not bypass failed abuse protection", async () => {
+    limit.mockRejectedValue(new Error("Unavailable"));
+    expect((await handleContact(request())).status).toBe(503);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("reports provider failure without exposing submitted data in responses or logs", async () => {
+    send.mockRejectedValue(new Error(`Unverified ${data.email}: ${data.message}`));
+    const response = await handleContact(request());
+    expect(response.status).toBe(502);
+    expect(await response.text()).not.toContain(data.email);
+    expect(console.error).toHaveBeenCalledWith(
+      JSON.stringify({ msg: "contact email send failed" }),
+    );
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(data.email);
+  });
+});
+
+describe("Branded contact email", () => {
+  it("escapes all submitted markup and preserves message line breaks in both alternatives", () => {
+    const email = contactEmail({
+      ...data,
+      name: `<img src=x onerror="alert('x')"> & Friend`,
+      phone: "<script>unsafe</script>",
+      message: "<a>Message</a>\r\nSecond line & more",
+    });
+    expect(email.html).toContain(
+      "&lt;img src=x onerror=&quot;alert(&#39;x&#39;)&quot;&gt; &amp; Friend",
+    );
+    expect(email.html).toContain("&lt;script&gt;unsafe&lt;/script&gt;");
+    expect(email.html).toContain("&lt;a&gt;Message&lt;/a&gt;<br>Second line &amp; more");
+    expect(email.html).not.toContain("<img");
+    expect(email.html).not.toContain("<script>");
+    expect(email.text).toContain("<a>Message</a>\r\nSecond line & more");
+    expect(email.html).toContain(`href="mailto:visitor%40example.com"`);
+    expect(email.html).toContain('role="presentation"');
+  });
+
+  it("omits an empty optional phone field in both alternatives", () => {
+    const email = contactEmail(data);
+    expect(email.text).not.toContain("Phone:");
+    expect(email.html).not.toContain(">Phone</h2>");
+    expect(email.text).toContain(`Reply to: ${data.email}`);
+  });
+});

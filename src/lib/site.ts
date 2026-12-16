@@ -67,6 +67,11 @@ export const inventoryConfig = {
   alertFrom: "alerts@bpf.jamesconsulting.biz",
 };
 
+export const contactConfig = {
+  /** Must be on a Cloudflare Email Routing domain; recipients are verified destinations. */
+  from: "website@bpf.jamesconsulting.biz",
+};
+
 export const site = {
   name: "Beyond Physical Fitness",
   phone: "214-455-7851",

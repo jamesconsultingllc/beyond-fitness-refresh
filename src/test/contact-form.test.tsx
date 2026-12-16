@@ -49,7 +49,7 @@ describe("Contact form sending", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Sending your message");
     accept(Response.json({ success: true }));
     await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent("accepted for delivery"),
+      expect(screen.getByRole("status")).toHaveTextContent("will be in touch with you soon"),
     );
     expect(button).toHaveAttribute("aria-disabled", "false");
     expect(button).toHaveFocus();
@@ -67,7 +67,7 @@ describe("Contact form sending", () => {
     );
     expect(screen.getByLabelText("Message *")).toHaveValue("Training inquiry");
     expect(screen.getByLabelText("Email *")).toHaveValue("visitor@example.com");
-    expect(screen.getByRole("status")).not.toHaveTextContent("accepted for delivery");
+    expect(screen.getByRole("status")).not.toHaveTextContent("will be in touch with you soon");
     expect(screen.getByRole("status")).toHaveTextContent(
       status === 429 ? "wait a minute" : status === 503 ? "unavailable" : "couldn't confirm",
     );

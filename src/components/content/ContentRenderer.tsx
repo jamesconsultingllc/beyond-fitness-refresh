@@ -209,7 +209,7 @@ function ContactSection({ section }: { section: Extract<ContentSection, { type: 
       if (!result || typeof result !== "object" || !("success" in result) || result.success !== true) {
         throw new Error("Email acceptance was not confirmed.");
       }
-      setMessage("Thank you! Your message has been accepted for delivery.");
+      setMessage("Thanks for reaching out! We got your message and will be in touch with you soon.");
     } catch {
       setMessage("We couldn't confirm your message was sent. Please try again or email us directly using the contact link.");
     } finally {

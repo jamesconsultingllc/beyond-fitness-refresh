@@ -67,6 +67,19 @@ export const inventoryConfig = {
   alertFrom: "alerts@bpf.jamesconsulting.biz",
 };
 
+export const contactConfig = {
+  /** Must be on a Cloudflare Email Routing domain; recipients are verified destinations. */
+  from: "website@bpf.jamesconsulting.biz",
+};
+
+export const emailConfig = {
+  /**
+   * Public site serving the images in the saved client email (docs/email-templates). Sent
+   * emails keep loading from it, so change it only once the new domain serves the images.
+   */
+  imageOrigin: "https://bpf.jamesconsulting.biz",
+};
+
 export const site = {
   name: "Beyond Physical Fitness",
   phone: "214-455-7851",

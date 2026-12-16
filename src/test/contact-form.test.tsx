@@ -17,7 +17,7 @@ function fillForm() {
 }
 
 describe("Contact form sending", () => {
-  it("announces pending and confirmed acceptance, keeps focus and prevents duplicate submissions", async () => {
+  it("announces pending, then replaces the form with a focused confirmation so it cannot be sent twice", async () => {
     let accept!: (value: Response) => void;
     const fetch = vi.fn(
       () =>
@@ -48,11 +48,19 @@ describe("Contact form sending", () => {
     expect(button).toHaveFocus();
     expect(screen.getByRole("status")).toHaveTextContent("Sending your message");
     accept(Response.json({ success: true }));
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent("will be in touch with you soon"),
-    );
-    expect(button).toHaveAttribute("aria-disabled", "false");
-    expect(button).toHaveFocus();
+    const heading = await screen.findByRole("heading", { name: "Thanks for reaching out!" });
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAccessibleDescription(/in touch with you soon.*visitor@example\.com/);
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send message" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send another message" }));
+    expect(screen.getByLabelText("Name *")).toHaveFocus();
+    for (const label of ["Name *", "Email *", "Phone", "Message *"]) {
+      expect(screen.getByLabelText(label)).toHaveValue("");
+    }
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it.each([429, 502, 503])("retains input and allows retry after HTTP %s", async (status) => {
@@ -67,7 +75,7 @@ describe("Contact form sending", () => {
     );
     expect(screen.getByLabelText("Message *")).toHaveValue("Training inquiry");
     expect(screen.getByLabelText("Email *")).toHaveValue("visitor@example.com");
-    expect(screen.getByRole("status")).not.toHaveTextContent("will be in touch with you soon");
+    expect(screen.queryByText("Thanks for reaching out!")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(
       status === 429 ? "wait a minute" : status === 503 ? "unavailable" : "couldn't confirm",
     );

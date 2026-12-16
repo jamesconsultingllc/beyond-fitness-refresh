@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { ChevronDown, Download, Dumbbell, ExternalLink, GraduationCap, Laptop, Play, Users } from "lucide-react";
+import { ChevronDown, CircleCheck, Download, Dumbbell, ExternalLink, GraduationCap, Laptop, Play, Users } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { ContentSection, ImageUse, PageContent } from "@/lib/content";
 import { googleFontsUrl, sectionLabels } from "@/lib/content";
@@ -159,6 +159,21 @@ function ContactSection({ section }: { section: Extract<ContentSection, { type: 
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<ContactErrors>({});
+  // The address we'll reply to; set once the message is sent, which replaces the form.
+  const [sentFrom, setSentFrom] = useState<string | null>(null);
+  const confirmation = useRef<HTMLHeadingElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const returning = useRef(false);
+  // Swapping the form and confirmation removes the focused button, so move focus with it.
+  useEffect(() => {
+    if (sentFrom !== null) {
+      // The form is much taller than the confirmation, so on phones the page would otherwise
+      // stay scrolled past it.
+      confirmation.current?.focus({ preventScroll: true });
+      confirmation.current?.scrollIntoView?.({ block: "center", behavior: "instant" });
+    } else if (returning.current) nameInput.current?.focus();
+    returning.current = sentFrom !== null;
+  }, [sentFrom]);
   const field =
     "mt-2 block min-h-12 w-full rounded-md border border-input bg-background px-4 text-foreground placeholder:text-muted-foreground";
   const attributes = (name: keyof ContactErrors) => ({
@@ -209,7 +224,8 @@ function ContactSection({ section }: { section: Extract<ContentSection, { type: 
       if (!result || typeof result !== "object" || !("success" in result) || result.success !== true) {
         throw new Error("Email acceptance was not confirmed.");
       }
-      setMessage("Thanks for reaching out! We got your message and will be in touch with you soon.");
+      setMessage("");
+      setSentFrom(parsed.data.email);
     } catch {
       setMessage("We couldn't confirm your message was sent. Please try again or email us directly using the contact link.");
     } finally {
@@ -219,42 +235,65 @@ function ContactSection({ section }: { section: Extract<ContentSection, { type: 
   }
   return (
     <section className="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[3fr_2fr]">
-      <form
-        onSubmit={submit}
-        className="rounded-xl border border-border bg-card p-6 md:p-8"
-        aria-labelledby={`${section.id}-form`}
-      >
-        <h2 id={`${section.id}-form`} className="text-3xl font-bold uppercase">
-          {section.formHeading}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">Fields marked * are required.</p>
-        <div className="mt-6 grid gap-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor={`${id}-name`} className="font-semibold">Name *</label>
-            <input {...attributes("name")} required autoComplete="name" className={field} />
-            {error("name")}
+      {sentFrom !== null ? (
+        <div className="flex flex-col items-start justify-center rounded-xl border border-border bg-card p-6 md:p-8">
+          <CircleCheck className="size-14 text-copper" aria-hidden="true" />
+          <h2
+            ref={confirmation}
+            tabIndex={-1}
+            aria-describedby={`${id}-sent`}
+            className="mt-5 text-4xl font-bold uppercase"
+          >
+            Thanks for reaching out!
+          </h2>
+          <div id={`${id}-sent`} className="mt-3 space-y-2 text-lg">
+            <p>We got your message and will be in touch with you soon.</p>
+            <p className="text-muted-foreground">
+              We'll reply to <span className="text-foreground [overflow-wrap:anywhere]">{sentFrom}</span>.
+            </p>
           </div>
-          <div>
-            <label htmlFor={`${id}-email`} className="font-semibold">Email *</label>
-            <input {...attributes("email")} required autoComplete="email" type="email" className={field} />
-            {error("email")}
-          </div>
-          <div className="sm:col-span-2">
-            <label htmlFor={`${id}-phone`} className="font-semibold">Phone</label>
-            <input {...attributes("phone")} type="tel" autoComplete="tel" className={field} />
-            {error("phone")}
-          </div>
-          <div className="sm:col-span-2">
-            <label htmlFor={`${id}-message`} className="font-semibold">Message *</label>
-            <textarea {...attributes("message")} required rows={5} className={`${field} py-3`} />
-            {error("message")}
-          </div>
+          <button type="button" onClick={() => setSentFrom(null)} className="btn-outline mt-8">
+            Send another message
+          </button>
         </div>
-        <button type="submit" aria-disabled={pending} className="btn-copper mt-6">
-          {pending ? "Sending..." : "Send message"}
-        </button>
-        <p role="status" aria-live="polite" className="mt-4 text-sm text-muted-foreground">{message}</p>
-      </form>
+      ) : (
+        <form
+          onSubmit={submit}
+          className="rounded-xl border border-border bg-card p-6 md:p-8"
+          aria-labelledby={`${section.id}-form`}
+        >
+          <h2 id={`${section.id}-form`} className="text-3xl font-bold uppercase">
+            {section.formHeading}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">Fields marked * are required.</p>
+          <div className="mt-6 grid gap-5 sm:grid-cols-2">
+            <div>
+              <label htmlFor={`${id}-name`} className="font-semibold">Name *</label>
+              <input ref={nameInput} {...attributes("name")} required autoComplete="name" className={field} />
+              {error("name")}
+            </div>
+            <div>
+              <label htmlFor={`${id}-email`} className="font-semibold">Email *</label>
+              <input {...attributes("email")} required autoComplete="email" type="email" className={field} />
+              {error("email")}
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor={`${id}-phone`} className="font-semibold">Phone</label>
+              <input {...attributes("phone")} type="tel" autoComplete="tel" className={field} />
+              {error("phone")}
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor={`${id}-message`} className="font-semibold">Message *</label>
+              <textarea {...attributes("message")} required rows={5} className={`${field} py-3`} />
+              {error("message")}
+            </div>
+          </div>
+          <button type="submit" aria-disabled={pending} className="btn-copper mt-6">
+            {pending ? "Sending..." : "Send message"}
+          </button>
+          <p role="status" aria-live="polite" className="mt-4 text-sm text-muted-foreground">{message}</p>
+        </form>
+      )}
       <div className="space-y-8">
         <div>
           <h2 className="eyebrow">Beyond Physical Fitness</h2>

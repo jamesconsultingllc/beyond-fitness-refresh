@@ -202,4 +202,27 @@ describe("Branded contact email", () => {
       expect(html).not.toContain("tel:");
     },
   );
+
+  const reply = (message: string, name = data.name) => {
+    const { html } = contactEmail({ ...data, name, message });
+    const href = html.match(/href="(mailto:[^"]*\?[^"]*)"/)![1]!.replaceAll("&amp;", "&");
+    return { href, url: new URL(href) };
+  };
+
+  it("opens a pre-filled reply to the visitor with their message quoted", () => {
+    const { url } = reply("First line & more?\r\nSecond line", "Ann & Bo");
+    expect(decodeURIComponent(url.pathname)).toBe(data.email);
+    expect([...url.searchParams.keys()]).toEqual(["subject", "body"]);
+    expect(url.searchParams.get("subject")).toBe(`Re: Your message to ${site.name}`);
+    expect(url.searchParams.get("body")).toBe(
+      "Hi Ann & Bo,\r\n\r\n\r\n\r\nYou wrote:\r\n> First line & more?\r\n> Second line",
+    );
+  });
+
+  it("keeps the reply link short for long messages and survives malformed text", () => {
+    const { href, url } = reply("💪".repeat(2000));
+    expect(href.length).toBeLessThan(2000);
+    expect(url.searchParams.get("body")).toMatch(/💪\.\.\.$/u);
+    expect(reply("bad \ud800 text").url.searchParams.get("body")).toContain("bad \uFFFD text");
+  });
 });

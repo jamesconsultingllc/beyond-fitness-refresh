@@ -37,6 +37,34 @@ function phoneHref(phone: string) {
   return `tel:${phone.startsWith("+") ? "+" : ""}${digits}`;
 }
 
+/** Some mail apps drop or cut mailto: links over about 2,000 characters. */
+const MAX_QUOTE_LENGTH = 1200;
+
+/**
+ * Buttons can't trigger a mail app's own Reply, so open a new message that reads like one:
+ * addressed to the visitor, with a subject, greeting and their message quoted.
+ */
+function replyHref(data: ContactSubmission) {
+  // encodeURIComponent throws on unpaired surrogates.
+  const encode = (value: string) => encodeURIComponent(value.replace(/\p{Cs}/gu, "\uFFFD"));
+  const quoted = data.message
+    .split(/\r\n|\r|\n/)
+    .map((line) => `> ${line}`)
+    .join("\r\n");
+  let quote = "";
+  for (const character of quoted) {
+    const next = encode(character);
+    if (quote.length + next.length > MAX_QUOTE_LENGTH) {
+      quote += encode("...");
+      break;
+    }
+    quote += next;
+  }
+  const subject = encode(`Re: Your message to ${site.name}`);
+  const intro = encode(`Hi ${data.name},\r\n\r\n\r\n\r\nYou wrote:\r\n`);
+  return `mailto:${encode(data.email)}?subject=${subject}&body=${intro}${quote}`;
+}
+
 const button = (href: string, label: string, primary: boolean) =>
   `<td bgcolor="${primary ? color.copper : "#ffffff"}" style="border:2px solid ${primary ? color.copper : color.copperText};border-radius:6px;mso-padding-alt:12px 20px;"><a href="${href}" style="display:inline-block;padding:12px 20px;${bodyFont}font-size:16px;line-height:20px;font-weight:bold;color:${primary ? color.onCopper : color.copperText};text-decoration:none;white-space:nowrap;">${label}</a></td>`;
 
@@ -100,7 +128,7 @@ export function contactEmail(data: ContactSubmission) {
 <tr><td bgcolor="#ffffff" style="padding:32px 24px;background-color:#ffffff;">
 <p style="margin:0 0 28px;${bodyFont}font-size:18px;line-height:29px;color:${color.ink};${wrap}">${escapeHtml(data.message).replace(/\r\n|\r|\n/g, "<br>")}</p>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-<tr>${button(mailto, "Reply by email", true)}${tel ? `<td width="12" style="width:12px;font-size:0;">&nbsp;</td>${button(tel, "Call", false)}` : ""}</tr>
+<tr>${button(escapeHtml(replyHref(data)), "Reply by email", true)}${tel ? `<td width="12" style="width:12px;font-size:0;">&nbsp;</td>${button(tel, "Call", false)}` : ""}</tr>
 </table>
 <table width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed;margin-top:28px;padding-top:14px;border-top:1px solid ${color.rule};">
 ${detail("Name", data.name, null)}

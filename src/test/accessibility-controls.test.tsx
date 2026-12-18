@@ -18,7 +18,6 @@ const mocks = vi.hoisted(() => ({
   catalogError: false,
   fullCatalogUnavailable: false,
   fullCatalogError: false,
-  catalogUpdatedAt: 1,
   catalogFetching: false,
   refetch: vi.fn(),
   catalogSearch: vi.fn(),
@@ -92,7 +91,6 @@ vi.mock("@/lib/catalog", () => ({
         : mocks.fullCatalogUnavailable
           ? undefined
           : (customProducts ?? products),
-      dataUpdatedAt: search ? 1 : mocks.catalogUpdatedAt,
       isPending: !search && mocks.fullCatalogUnavailable && !mocks.fullCatalogError,
       isError: mocks.catalogError || (!search && mocks.fullCatalogError),
       isFetching: mocks.catalogFetching,
@@ -131,7 +129,6 @@ beforeEach(() => {
   mocks.catalogError = false;
   mocks.fullCatalogUnavailable = false;
   mocks.fullCatalogError = false;
-  mocks.catalogUpdatedAt = 1;
   mocks.catalogFetching = false;
   vi.stubGlobal(
     "ResizeObserver",
@@ -185,6 +182,7 @@ const sizeAndType = (size: string, type: string, typeName = "Type") => [
 describe("Shop category filters", () => {
   const tees = products.map((product) => ({
     ...product,
+    updatedAt: 1,
     category: { id: "gid://shopify/TaxonomyCategory/aa-1-13-8", name: "T-Shirts" },
   }));
   const hat: Product = {
@@ -303,15 +301,29 @@ describe("Shop category filters", () => {
 
   it("uses newer full-catalog assignments and distinguishes identical Shopify labels by ID", () => {
     const updated = { id: "gid://shopify/TaxonomyCategory/aa-1", name: "Hats" };
-    customProducts = [hat, ...tees.map((tee) => ({ ...tee, category: updated }))];
+    customProducts = [
+      hat,
+      { ...tees[0]!, id: "navy", color: "Navy", category: updated, updatedAt: 2 },
+    ];
     searchProducts["tee"] = tees;
-    mocks.catalogUpdatedAt = 2;
     vi.mocked(ShopRoute.useSearch).mockReturnValue({ q: "tee", category: "aa-1" });
     renderShop();
     expect(screen.getByRole("radio", { name: "Hats (aa-1)" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Hats (aa-2-17)" })).not.toBeChecked();
     expect(screen.getByText('1 product found for "tee" in Hats (aa-1).')).toBeVisible();
     expect(screen.getByRole("article")).toHaveTextContent("Training Tee");
+  });
+
+  it("does not replace newer search stock or categories with an older cached catalog", () => {
+    const current = { ...hat, category: tees[0]!.category, updatedAt: 2 };
+    searchProducts["cap"] = [current];
+    vi.mocked(ShopRoute.useSearch).mockReturnValue({ q: "cap", category: "aa-1-13-8" });
+    customProducts = [...tees, hat];
+    const view = renderShop();
+    customProducts = [...tees, { ...hat, updatedAt: 1, soldOut: false }];
+    view.rerender();
+    expect(screen.getByRole("article")).toHaveTextContent("Cap");
+    expect(screen.getByRole("button", { name: "Sold out" })).toBeDisabled();
   });
 
   it("releases a removed filter without trapping focus or hiding the remaining catalog", () => {

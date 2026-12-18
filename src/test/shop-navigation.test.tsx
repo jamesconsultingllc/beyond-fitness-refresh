@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { catalogQuery, catalogSearchQuery, refreshCatalog, type Product } from "@/lib/catalog";
 import { seedPages } from "@/lib/content-seeds";
 import { routeTree } from "@/routeTree.gen";
+import { getRouter } from "@/router";
 
 // Exercise the real Shop and detail routes without loading the site's document shell.
 vi.mock("@/routes/__root", async () => {
@@ -23,7 +24,34 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-it.each(["ready", "missing", "error"])(
+it("hydrates only the public catalog before rendering the Shop menu", async () => {
+  const server = getRouter();
+  const browser = getRouter();
+  const catalog = [
+    {
+      id: "tee",
+      name: "Tee",
+      description: "",
+      price: 2500,
+      category: { id: "gid://shopify/TaxonomyCategory/aa-1", name: "Shirts" },
+    },
+    {
+      id: "hat",
+      name: "Hat",
+      description: "",
+      price: 1500,
+      category: { id: "gid://shopify/TaxonomyCategory/aa-2", name: "Hats" },
+    },
+  ];
+  server.options.context.queryClient.setQueryData(catalogQuery.queryKey, catalog);
+  server.options.context.queryClient.setQueryData(["admin"], { draft: true });
+  const snapshot = await server.options.dehydrate!();
+  expect(snapshot).toEqual({ catalog });
+  await browser.options.hydrate!(snapshot);
+  expect(browser.options.context.queryClient.getQueryData(catalogQuery.queryKey)).toEqual(catalog);
+});
+
+it.each(["pending", "ready", "missing", "error"])(
   "preserves both filters through %s details and Back to shop",
   async (state) => {
     const tee: Product = {
@@ -92,21 +120,28 @@ it.each(["ready", "missing", "error"])(
       await screen.findByText("Loading product.");
       const back = () => screen.getByRole("link", { name: "Back to shop" });
       expect(back()).toHaveAttribute("href", "/shop?q=tee&category=aa-1#products-heading");
-      await act(async () => finish());
-      await screen.findByRole("heading", {
-        name:
-          state === "ready"
-            ? "Tee"
-            : state === "missing"
-              ? "Product unavailable"
-              : "Product couldn't load",
-        level: 1,
-      });
+      if (state !== "pending") {
+        await act(async () => finish());
+        await screen.findByRole("heading", {
+          name:
+            state === "ready"
+              ? "Tee"
+              : state === "missing"
+                ? "Product unavailable"
+                : "Product couldn't load",
+          level: 1,
+        });
+      }
       fireEvent.click(back());
       await waitFor(() => expect(screen.getByRole("radio", { name: "Shirts" })).toBeChecked());
+      if (state === "pending") await act(async () => finish());
       expect(screen.getByRole("searchbox")).toHaveValue("tee");
       expect(document.getElementById("products-heading")).toHaveFocus();
       expect(router.state.location.search).toEqual({ q: "tee", category: "aa-1" });
+      fireEvent.click(screen.getByRole("radio", { name: "Hats" }));
+      await waitFor(() => expect(screen.getByRole("radio", { name: "Hats" })).toBeChecked());
+      expect(router.state.location.search).toEqual({ q: "tee", category: "aa-2" });
+      expect(screen.queryByRole("article")).toBeNull();
     } finally {
       history.destroy();
     }

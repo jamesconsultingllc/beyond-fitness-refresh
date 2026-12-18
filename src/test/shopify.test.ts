@@ -34,6 +34,7 @@ const product = (): ShopifyProduct => ({
   id: "gid://shopify/Product/1",
   title: "Training Tee",
   description: "BPF tee",
+  updatedAt: "2026-01-15T12:00:00Z",
   category: null,
   featuredImage: { url: "https://cdn.shopify.com/tee.jpg" },
   variants: {
@@ -100,6 +101,7 @@ describe("Shopify catalog", () => {
       ];
       const request: StorefrontRequest = async (query, { cursor }, schema) => {
         expect(query).toContain("category { id name }");
+        expect(query).toContain("updatedAt");
         return schema.parse({
           products: {
             nodes: cursor ? nextPage : [product()],
@@ -108,6 +110,9 @@ describe("Shopify catalog", () => {
         });
       };
       const catalog = await loadShopifyCatalog(request, search);
+      expect(catalog.every((entry) => entry.updatedAt === Date.parse(product().updatedAt))).toBe(
+        true,
+      );
       const categories = catalog.map((entry) => entry.category);
       expect(categories).toEqual([null, null, category, category, null, null]);
     },

@@ -58,6 +58,7 @@ export const shopifyProductSchema = z.object({
   id: z.string().regex(/^gid:\/\/shopify\/Product\/\d+$/),
   title: z.string().min(1),
   description: z.string(),
+  updatedAt: z.iso.datetime({ offset: true }),
   category: z
     .object({
       id: z.string().regex(/^gid:\/\/shopify\/TaxonomyCategory\/[^\s/?#]+$/),
@@ -119,6 +120,7 @@ export function buildShopifyCatalog(products: ShopifyProduct[]): Product[] {
   const currencies = new Set<string>();
   const catalog = products.flatMap((product): Product[] => {
     const category = product.category?.id === UNCATEGORIZED_ID ? null : product.category;
+    const updatedAt = Date.parse(product.updatedAt);
     const colors = new Map<string, typeof product.variants.nodes>();
     for (const variant of product.variants.nodes) {
       currencies.add(variant.price.currencyCode);
@@ -145,6 +147,7 @@ export function buildShopifyCatalog(products: ShopifyProduct[]): Product[] {
         style: product.id,
         name: product.title,
         description: product.description,
+        updatedAt,
         category,
         image: variants.find((v) => v.image)?.image?.url ?? product.featuredImage?.url,
         price: Math.min(...variants.map((v) => cents(v.price.amount))),

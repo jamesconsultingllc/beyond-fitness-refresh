@@ -19,7 +19,7 @@ const VARIANT_FIELDS = `
   selectedOptions { name value } image { url }
 `;
 const PRODUCT_FIELDS = `
-  id title description featuredImage { url }
+  id title description updatedAt featuredImage { url }
   category { id name }
   options {
     name

@@ -74,8 +74,8 @@ export function Products({
   );
   const options = [{ value: "", name: "All products" }, ...categories];
   const rows =
-    submittedSearch && catalog.data && catalog.dataUpdatedAt > results.dataUpdatedAt
-      ? reconcileCatalogRows(data ?? [], catalog.data)
+    submittedSearch && catalog.data
+      ? reconcileCatalogRows(data ?? [], catalog.data, "cached")
       : (data ?? []);
   const styles = groupByStyle(rows).filter(
     (style) => !category || style.products[0]?.category?.id === category.id,

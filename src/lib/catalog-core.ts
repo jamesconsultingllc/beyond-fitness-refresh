@@ -32,6 +32,8 @@ export type Product = {
   id: string;
   name: string;
   description: string;
+  /** Shopify product revision time in milliseconds, shared by all colors. */
+  updatedAt?: number;
   /** Shopify taxonomy ID and localized label; null for unassigned products, absent on legacy data. */
   category?: { id: string; name: string } | null;
   image?: string | undefined;
@@ -70,12 +72,25 @@ export function defaultStyleProduct(style: ShopStyle, color?: string) {
   );
 }
 
-/** Refresh known rows without changing a search's membership or relevance order. */
-export function reconcileCatalogRows(rows: readonly Product[], catalog: readonly Product[]) {
-  const products = new Map(catalog.map((product) => [product.id, product]));
-  return rows.flatMap((product) => {
-    const current = products.get(product.id);
-    return current ? [current] : [];
+/** Search ranks whole products. Colors can be renamed, added or removed between reads. */
+export function reconcileCatalogRows(
+  rows: readonly Product[],
+  catalog: readonly Product[],
+  source: "refresh" | "cached" = "refresh",
+) {
+  const products = new Map(groupByStyle(catalog).map((style) => [style.key, style.products]));
+  return groupByStyle(rows).flatMap((style) => {
+    const current = products.get(style.key);
+    if (source === "refresh") return current ?? [];
+    // A cached catalog can arrive later than a newer search. Only replace proven older data.
+    const previousTime = style.products[0]?.updatedAt;
+    const currentTime = current?.[0]?.updatedAt;
+    return current &&
+      currentTime !== undefined &&
+      previousTime !== undefined &&
+      currentTime > previousTime
+      ? current
+      : style.products;
   });
 }
 

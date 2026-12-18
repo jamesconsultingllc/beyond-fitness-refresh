@@ -7,7 +7,7 @@ const migrationsDir = "../../migrations";
 const previewDatabase = {
   binding: "CONTENT_DB",
   database_name: "bpf-content-preview",
-  database_id: "1f65c723-9193-4ab2-87cb-b42d848d5d05",
+  database_id: "c1f6ff87-f560-489b-b61e-e9b9d49dad3f",
   migrations_dir: migrationsDir,
 };
 const production = process.env["BPF_DEPLOY_TARGET"] === "production";
@@ -31,7 +31,7 @@ export default defineNitroConfig({
             {
               binding: "CONTENT_DB",
               database_name: "bpf-content-prod",
-              database_id: "bc457aa7-551d-4e1b-9f6c-f5722d8b4f2a",
+              database_id: "6c7d78fb-c7ed-4986-966c-676d494daba2",
               migrations_dir: migrationsDir,
             },
           ]

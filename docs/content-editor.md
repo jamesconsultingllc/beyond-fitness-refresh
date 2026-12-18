@@ -68,7 +68,7 @@ Exact resources:
 
 | Purpose | Preview | Production |
 | --- | --- | --- |
-| D1 database (already configured) | `bpf-content-preview` (`1f65c723-9193-4ab2-87cb-b42d848d5d05`) | `bpf-content-prod` (`bc457aa7-551d-4e1b-9f6c-f5722d8b4f2a`) |
+| D1 database (already configured) | `bpf-content-preview` (`c1f6ff87-f560-489b-b61e-e9b9d49dad3f`) | `bpf-content-prod` (`6c7d78fb-c7ed-4986-966c-676d494daba2`) |
 | R2 Standard bucket | `bpf-content-preview-images` | `bpf-content-production-images` |
 | Worker binding | `CONTENT_DB`, `CONTENT_IMAGES` | `CONTENT_DB`, `CONTENT_IMAGES` |
 

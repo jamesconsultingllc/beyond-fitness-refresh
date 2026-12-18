@@ -25,7 +25,7 @@
     "ratelimits": [
       { "name": "CONTACT_RATE_LIMITER", "namespace_id": "71024011", "simple": { "limit": 5, "period": 60 } }
     ],
-    "d1_databases": [{ "binding": "CONTENT_DB", "database_name": "bpf-content-preview", "database_id": "1f65c723-9193-4ab2-87cb-b42d848d5d05", "migrations_dir": "../../migrations" }],
+    "d1_databases": [{ "binding": "CONTENT_DB", "database_name": "bpf-content-preview", "database_id": "c1f6ff87-f560-489b-b61e-e9b9d49dad3f", "migrations_dir": "../../migrations" }],
     "r2_buckets": [{ "binding": "CONTENT_IMAGES", "bucket_name": "bpf-content-preview-images" }],
     "vars": {
       // Admin sign-in (docs/admin-roadmap.md). Not secrets: the team URL and the Access

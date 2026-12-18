@@ -14,16 +14,12 @@ import { formatMoney } from "@/lib/checkout";
 import { catalogQuery, useCatalog, type Product } from "@/lib/catalog";
 import { groupByStyle, productLabel, type ShopStyle } from "@/lib/catalog-core";
 import { cn } from "@/lib/utils";
-import { shopifyStoreQuery, useShopifyStore } from "@/lib/shopify";
 import { SHOP_SEARCH_MAX_LENGTH } from "@/lib/shopify-core";
 
 export const Route = createFileRoute("/shop")({
   // Server-render with the catalog; a Shopify failure shows the error state below, not a crash.
   loader: async ({ context }) => {
-    await Promise.all([
-      context.queryClient.prefetchQuery(catalogQuery),
-      context.queryClient.ensureQueryData(shopifyStoreQuery),
-    ]);
+    await context.queryClient.prefetchQuery(catalogQuery);
     return loadPage(context.queryClient, "/shop");
   },
   head: ({ loaderData }) => contentHeadForLoader(loaderData),
@@ -32,7 +28,6 @@ export const Route = createFileRoute("/shop")({
 
 function Shop() {
   const { data } = useSuspenseQuery(pageQueryOptions("/shop"));
-  const { data: shopifyStore } = useShopifyStore();
   if (!data) return null;
   return (
     <>
@@ -46,11 +41,6 @@ function Shop() {
             <h2 id="products-heading" className="sr-only">
               Products
             </h2>
-            <div className="mb-8 flex justify-end">
-              <a href={shopifyStore.customerAccountUrl} className="btn-outline">
-                Customer account
-              </a>
-            </div>
             <Products />
           </section>
         }
@@ -323,6 +313,17 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
   const blockedLabel = missing.length ? "Choose options" : unavailable ? "Unavailable" : "Sold out";
   const availabilityId = `${selectId}-availability`;
   const label = variant ? `${productLabel(product)}, ${selectionLabel}` : productLabel(product);
+  const price = variant?.price ?? product.price;
+  const regularPrice = product.variants?.length ? variant?.compareAtPrice : product.compareAtPrice;
+  const onSale =
+    !unavailable &&
+    regularPrice !== undefined &&
+    Number.isSafeInteger(regularPrice) &&
+    regularPrice > 0 &&
+    regularPrice > price;
+  const priceText = onSale
+    ? `Sale price ${formatMoney(price, product.currency)}, regular price ${formatMoney(regularPrice, product.currency)}`
+    : formatMoney(price, product.currency);
 
   function addToCart() {
     if (!purchaseId || soldOut) {
@@ -358,8 +359,19 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
         <div>
           <h3 className="text-2xl font-bold uppercase">{product.name}</h3>
           <p className="mt-1 text-lg font-semibold text-copper">
-            {unavailable ? "From " : ""}
-            {formatMoney(variant?.price ?? product.price, product.currency)}
+            {onSale ? (
+              <>
+                <span className="sr-only">Sale price </span>
+                {formatMoney(price, product.currency)}
+                <span className="sr-only">, regular price </span>{" "}
+                <s className="text-foreground">{formatMoney(regularPrice, product.currency)}</s>
+              </>
+            ) : (
+              <>
+                {unavailable ? "From " : ""}
+                {priceText}
+              </>
+            )}
           </p>
           <p className="mt-2 text-muted-foreground">{product.description}</p>
         </div>
@@ -448,9 +460,7 @@ function ProductCard({ product, colorPicker }: { product: Product; colorPicker?:
             <span className="sr-only">
               {selectionLabel}
               {selectionLabel ? ". " : ""}
-              {unavailable
-                ? "No price for this combination. "
-                : `${formatMoney(variant?.price ?? product.price, product.currency)}. `}
+              {unavailable ? "No price for this combination. " : `${priceText}. `}
             </span>
             {availability}
           </p>

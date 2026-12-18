@@ -20,6 +20,8 @@ export type ProductVariant = {
   priceId: string;
   /** Display price in cents. */
   price: number;
+  /** Regular display price in cents, when greater than the actual price. */
+  compareAtPrice?: number | undefined;
   soldOut?: boolean;
   /** Independent Shopify option selections, excluding color and the default title. */
   options?: { name: string; value: string }[];
@@ -33,6 +35,8 @@ export type Product = {
   image?: string | undefined;
   /** Display price in cents (the lowest option's price). Stripe charges per Price at checkout. */
   price: number;
+  /** Regular display price in cents for a product without variant choices. */
+  compareAtPrice?: number | undefined;
   currency?: string;
   /** Label for the variant selector, derived from Shopify option names. */
   optionLabel?: string;

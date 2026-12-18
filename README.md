@@ -76,6 +76,8 @@ The server caches up to 20 searches for one minute, isolated by store and token.
 Loading, result counts, no matches and errors are shown and announced.
 Shopify's non-color options (such as Size and Type) have independent selectors.
 Missing or sold-out combinations remain visible but cannot be added to the cart.
+Shop cards show the selected variant's same-currency regular price struck through only
+when it exceeds the actual price; cart prices and Shopify checkout charges are unchanged.
 Color radios show Shopify's swatch color, else the color for that name in
 `colorSwatches` (`src/lib/site.ts`); other colors show their name, never a
 photo. Color names stay available to assistive technology.
@@ -88,7 +90,9 @@ Shopify enforces availability again at checkout according to your inventory poli
 The browser cart remains available if the customer returns without purchasing;
 this site does not claim payment success from a redirect.
 
-The **Customer account** link uses Shopify-hosted accounts. Enable customer
+The header's **My Account** link (on every page and in the mobile menu) uses
+Shopify-hosted accounts, where customers sign in and see past orders. It is
+hidden if the store domain is misconfigured. Enable customer
 accounts in Shopify and use its **checkout and accounts editor** for BPF's logo,
 colors and supported typography settings. Exact custom account layouts and
 in-site customer authentication are not implemented.
@@ -104,6 +108,53 @@ for the new Shopify storefront.
 Live catalog and checkout verification require the Storefront token. Hosted
 account sign-in and branding require Shopify's customer-account configuration
 and a browser check.
+
+## Contact email delivery
+
+Contact forms POST to `/api/contact` instead of opening the visitor's email app.
+The Worker sends through Cloudflare's `CONTACT_EMAIL` send-email binding to
+verified destination addresses only. The visitor's address is the Reply-To,
+never the sender or destination. Notifications include a charcoal-and-copper
+HTML template matching the site and an equivalent plain-text alternative.
+
+Enable Email Routing on the sender domain in `contactConfig.from`
+(`src/lib/site.ts`). Verify each recipient in Cloudflare's destination-address
+settings. `CONTACT_EMAIL_TO` is an optional server-only Worker variable containing
+up to ten comma-separated verified addresses; it defaults to `site.email`.
+The editable page's displayed email does not change delivery destinations.
+Set the variable separately for development, branch previews and production;
+previews do not inherit Worker variables. Use a test recipient for previews.
+Keep configuration values out of browser-prefixed variables.
+
+`wrangler.jsonc` declares `CONTACT_EMAIL` and `CONTACT_RATE_LIMITER` for Workers
+and previews. Deploy using the generated `.output/server/wrangler.json` config.
+The limiter allows approximately five attempts per minute per IP, per Cloudflare
+location; it is abuse protection, not an exact global quota. Missing bindings,
+invalid settings or send failures produce an explicit error, never a success
+claim. Local `vite dev` without these bindings cannot send real email.
+
+Messages are validated and bounded on the server, user content is HTML-escaped,
+and submission data and provider errors are excluded from diagnostics. The form
+retains entered values on failure and announces pending, error and acceptance
+states. Acceptance by Cloudflare does not prove inbox delivery; verify delivery
+with a deployed form submission to a verified test recipient before launch.
+
+## Client email template
+
+All site emails share one design, `src/lib/email-template.server.ts`. Use
+`clientEmail()` (`src/lib/client-email.server.ts`) for emails to clients. Nothing
+calls it yet, and the `CONTACT_EMAIL` binding only delivers to verified addresses,
+so automatic client emails first need a sending service that can reach anyone.
+
+`docs/email-templates/client-email.html` is the same design with `[placeholders]`:
+
+- **Gmail:** turn on Templates (Settings > Advanced). Open the file in a browser,
+  select all, copy, paste into a new message, then save it as a template.
+- **Mailing tool:** paste the file's HTML into the tool's custom-code option, and add
+  the tool's unsubscribe link before sending marketing email.
+
+Its images load from `emailConfig.imageOrigin`. The file is generated, so change the
+design in code and run `bun run test -u` to update it.
 
 ## Legacy content
 

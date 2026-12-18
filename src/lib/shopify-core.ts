@@ -40,6 +40,7 @@ export const shopifyVariantSchema = z.object({
   id: z.string().regex(/^gid:\/\/shopify\/ProductVariant\/\d+$/),
   availableForSale: z.boolean(),
   price: moneySchema,
+  compareAtPrice: moneySchema.nullish(),
   selectedOptions: z.array(z.object({ name: z.string().min(1), value: z.string().min(1) })),
   image: imageSchema.nullable(),
 });
@@ -86,6 +87,15 @@ function cents(amount: string) {
   return value;
 }
 
+function compareAtCents(variant: z.infer<typeof shopifyVariantSchema>) {
+  if (!variant.compareAtPrice) return undefined;
+  const regular = cents(variant.compareAtPrice.amount);
+  return variant.compareAtPrice.currencyCode === variant.price.currencyCode &&
+    regular > cents(variant.price.amount)
+    ? regular
+    : undefined;
+}
+
 /** Adapts Shopify options to the existing color-card UI, keeping variant GIDs authoritative. */
 export function buildShopifyCatalog(products: ShopifyProduct[]): Product[] {
   const currencies = new Set<string>();
@@ -125,13 +135,14 @@ export function buildShopifyCatalog(products: ShopifyProduct[]): Product[] {
           normalizeHex(siteSwatches.get(color.trim().toLowerCase())),
         soldOut: variants.every((v) => !v.availableForSale),
       };
-      if (single) return { ...base, priceId: first.id };
+      if (single) return { ...base, priceId: first.id, compareAtPrice: compareAtCents(first) };
       return {
         ...base,
         optionLabel: optionNames.length === 1 ? optionNames[0]! : "Options",
         variants: options.map(({ variant, remaining }) => ({
           priceId: variant.id,
           price: cents(variant.price.amount),
+          compareAtPrice: compareAtCents(variant),
           soldOut: !variant.availableForSale,
           options: remaining.map(({ name, value }) => ({ name, value })),
           label:

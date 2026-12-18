@@ -1,5 +1,5 @@
-import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
-import { Download, Dumbbell, ExternalLink, GraduationCap, Laptop, Play, Users } from "lucide-react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { ChevronDown, CircleCheck, Download, Dumbbell, ExternalLink, GraduationCap, Laptop, Play, Users } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { ContentSection, ImageUse, PageContent } from "@/lib/content";
 import { googleFontsUrl, sectionLabels } from "@/lib/content";
@@ -19,6 +19,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { RichBody } from "./RichBody";
 import type { EditorSelection } from "@/lib/content-editing";
+import { contactErrors, contactLimits, contactSchema, type ContactErrors } from "@/lib/contact";
 
 export type ImageMode = "live" | "draft";
 
@@ -153,48 +154,146 @@ function VideoSection({ section }: { section: Extract<ContentSection, { type: "v
 }
 
 function ContactSection({ section }: { section: Extract<ContentSection, { type: "contact" }> }) {
+  const id = useId();
+  const sending = useRef(false);
+  const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
+  const [errors, setErrors] = useState<ContactErrors>({});
+  // The address we'll reply to; set once the message is sent, which replaces the form.
+  const [sentFrom, setSentFrom] = useState<string | null>(null);
+  const confirmation = useRef<HTMLHeadingElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const returning = useRef(false);
+  // Swapping the form and confirmation removes the focused button, so move focus with it.
+  useEffect(() => {
+    if (sentFrom !== null) {
+      // The form is much taller than the confirmation, so on phones the page would otherwise
+      // stay scrolled past it.
+      confirmation.current?.focus({ preventScroll: true });
+      confirmation.current?.scrollIntoView?.({ block: "center", behavior: "instant" });
+    } else if (returning.current) nameInput.current?.focus();
+    returning.current = sentFrom !== null;
+  }, [sentFrom]);
   const field =
     "mt-2 block min-h-12 w-full rounded-md border border-input bg-background px-4 text-foreground placeholder:text-muted-foreground";
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const attributes = (name: keyof ContactErrors) => ({
+    id: `${id}-${name}`,
+    name,
+    maxLength: contactLimits[name],
+    "aria-invalid": errors[name] ? true : undefined,
+    "aria-describedby": errors[name] ? `${id}-${name}-error` : undefined,
+    onChange: () => setErrors((previous) => ({ ...previous, [name]: undefined })),
+  });
+  const error = (name: keyof ContactErrors) => errors[name] && (
+    <p id={`${id}-${name}-error`} className="mt-2 text-sm">{errors[name]}</p>
+  );
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const body = `Name: ${data.get("name")}\nEmail: ${data.get("email")}\nPhone: ${data.get("phone")}\n\n${data.get("message")}`;
-    window.location.href = `mailto:${section.email}?subject=${encodeURIComponent("Website inquiry")}&body=${encodeURIComponent(body)}`;
-    setMessage("Your email app should now open with your message ready to send.");
+    if (sending.current) return;
+    const form = event.currentTarget;
+    const parsed = contactSchema.safeParse(Object.fromEntries(new FormData(form)));
+    if (!parsed.success) {
+      const nextErrors = contactErrors(parsed.error);
+      setErrors(nextErrors);
+      setMessage("Please check the form fields.");
+      const firstName = Object.keys(nextErrors)[0];
+      const first = firstName ? form.elements.namedItem(firstName) : null;
+      if (first instanceof HTMLElement) first.focus();
+      return;
+    }
+    sending.current = true;
+    setPending(true);
+    setErrors({});
+    setMessage("Sending your message...");
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(parsed.data),
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) {
+        setMessage(response.status === 429
+          ? "Too many messages. Please wait a minute and try again."
+          : response.status === 503
+            ? "Message sending is unavailable. Please email us directly using the contact link."
+            : "We couldn't confirm your message was sent. Please try again or email us directly using the contact link.");
+        return;
+      }
+      const result: unknown = await response.json();
+      if (!result || typeof result !== "object" || !("success" in result) || result.success !== true) {
+        throw new Error("Email acceptance was not confirmed.");
+      }
+      setMessage("");
+      setSentFrom(parsed.data.email);
+    } catch {
+      setMessage("We couldn't confirm your message was sent. Please try again or email us directly using the contact link.");
+    } finally {
+      sending.current = false;
+      setPending(false);
+    }
   }
   return (
     <section className="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-[3fr_2fr]">
-      <form
-        onSubmit={submit}
-        className="rounded-xl border border-border bg-card p-6 md:p-8"
-        aria-labelledby={`${section.id}-form`}
-      >
-        <h2 id={`${section.id}-form`} className="text-3xl font-bold uppercase">
-          {section.formHeading}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">Fields marked * are required.</p>
-        <div className="mt-6 grid gap-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor="name" className="font-semibold">Name *</label>
-            <input id="name" name="name" required autoComplete="name" className={field} />
+      {sentFrom !== null ? (
+        <div className="flex flex-col items-start justify-center rounded-xl border border-border bg-card p-6 md:p-8">
+          <CircleCheck className="size-14 text-copper" aria-hidden="true" />
+          <h2
+            ref={confirmation}
+            tabIndex={-1}
+            aria-describedby={`${id}-sent`}
+            className="mt-5 text-4xl font-bold uppercase"
+          >
+            Thanks for reaching out!
+          </h2>
+          <div id={`${id}-sent`} className="mt-3 space-y-2 text-lg">
+            <p>We got your message and will be in touch with you soon.</p>
+            <p className="text-muted-foreground">
+              We'll reply to <span className="text-foreground [overflow-wrap:anywhere]">{sentFrom}</span>.
+            </p>
           </div>
-          <div>
-            <label htmlFor="email" className="font-semibold">Email *</label>
-            <input id="email" name="email" required autoComplete="email" type="email" className={field} />
-          </div>
-          <div className="sm:col-span-2">
-            <label htmlFor="phone" className="font-semibold">Phone</label>
-            <input id="phone" name="phone" type="tel" autoComplete="tel" className={field} />
-          </div>
-          <div className="sm:col-span-2">
-            <label htmlFor="message" className="font-semibold">Message</label>
-            <textarea id="message" name="message" rows={5} className={`${field} py-3`} />
-          </div>
+          <button type="button" onClick={() => setSentFrom(null)} className="btn-outline mt-8">
+            Send another message
+          </button>
         </div>
-        <button type="submit" className="btn-copper mt-6">Send message</button>
-        <p role="status" aria-live="polite" className="mt-4 text-sm text-muted-foreground">{message}</p>
-      </form>
+      ) : (
+        <form
+          onSubmit={submit}
+          className="rounded-xl border border-border bg-card p-6 md:p-8"
+          aria-labelledby={`${section.id}-form`}
+        >
+          <h2 id={`${section.id}-form`} className="text-3xl font-bold uppercase">
+            {section.formHeading}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">Fields marked * are required.</p>
+          <div className="mt-6 grid gap-5 sm:grid-cols-2">
+            <div>
+              <label htmlFor={`${id}-name`} className="font-semibold">Name *</label>
+              <input ref={nameInput} {...attributes("name")} required autoComplete="name" className={field} />
+              {error("name")}
+            </div>
+            <div>
+              <label htmlFor={`${id}-email`} className="font-semibold">Email *</label>
+              <input {...attributes("email")} required autoComplete="email" type="email" className={field} />
+              {error("email")}
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor={`${id}-phone`} className="font-semibold">Phone</label>
+              <input {...attributes("phone")} type="tel" autoComplete="tel" className={field} />
+              {error("phone")}
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor={`${id}-message`} className="font-semibold">Message *</label>
+              <textarea {...attributes("message")} required rows={5} className={`${field} py-3`} />
+              {error("message")}
+            </div>
+          </div>
+          <button type="submit" aria-disabled={pending} className="btn-copper mt-6">
+            {pending ? "Sending..." : "Send message"}
+          </button>
+          <p role="status" aria-live="polite" className="mt-4 text-sm text-muted-foreground">{message}</p>
+        </form>
+      )}
       <div className="space-y-8">
         <div>
           <h2 className="eyebrow">Beyond Physical Fitness</h2>
@@ -409,43 +508,53 @@ function SectionBody({ section, mode, headerAside }: { section: ContentSection; 
             <p className="eyebrow">{section.eyebrow}</p>
             <h2 id={`${section.id}-heading`} className="mt-3 text-4xl font-bold uppercase md:text-5xl">{section.heading}</h2>
             <ManagedLink href={section.documentHref} className="btn-outline mt-6">{section.documentLabel}</ManagedLink>
-            <div className="mt-10 grid grid-cols-1 gap-10">
-              {section.packages.map((pkg) => (
-                <section key={pkg.id} aria-labelledby={`${section.id}-${pkg.id}`} className="overflow-hidden rounded-xl border border-border bg-card">
-                  <div className="p-6"><h3 id={`${section.id}-${pkg.id}`} className="text-3xl font-bold uppercase">{pkg.title}</h3><p className="mt-2 text-muted-foreground">{pkg.description}</p></div>
-                  <div className="overflow-x-auto" role="region" aria-label={`${pkg.title} pricing table`} tabIndex={0}>
-                    <table className="w-full text-left text-sm">
-                      <caption className="px-3 pb-4 text-left font-semibold">{pkg.costLabel}</caption>
-                      <thead className="border-y border-border bg-accent"><tr><th scope="col" className="px-3 py-4">Sessions</th><th scope="col" className="px-3 py-4">Times per week</th><th scope="col" className="px-3 py-4 text-right">30 min</th><th scope="col" className="px-3 py-4 text-right">1 hour</th></tr></thead>
-                      <tbody className="divide-y divide-border">
-                        {pkg.plans.map((plan) => {
-                          const knownPackage = trainingPricing.packages.find((item) => item.id === pkg.id && item.title === pkg.title);
-                          const knownPlan = knownPackage?.plans.find((item) => item.sessions === plan.sessions && item.frequency === plan.frequency);
-                          return (
-                            <tr key={plan.sessions}>
-                              <th scope="row" className="px-3 py-4">{plan.sessions}</th>
-                              <td className="px-3 py-4 text-muted-foreground">{plan.frequency}</td>
-                              <td className="px-3 py-4 text-right font-semibold">
-                                <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                                  <span>{plan.halfHour}</span>
-                                  {knownPlan?.halfHour === plan.halfHour && <BuyLink href={knownPlan.halfHourCheckout} product={`${pkg.title}, ${plan.sessions} sessions, 30 minutes, ${plan.halfHour}`} />}
-                                </span>
-                              </td>
-                              <td className="px-3 py-4 text-right font-semibold">
-                                <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                                  <span>{plan.hour}</span>
-                                  {knownPlan?.hour === plan.hour && <BuyLink href={knownPlan.hourCheckout} product={`${pkg.title}, ${plan.sessions} sessions, 1 hour, ${plan.hour}`} />}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                  {pkg.id === "individual" && <p className="border-t border-border p-6 text-sm text-muted-foreground">{section.singleSession} {section.singleSession === trainingPricing.singleSession && <BuyLink href={trainingPricing.singleSessionCheckout} product="a single individual session, 30 minutes, $49" />}</p>}
-                </section>
-              ))}
+            <div className="mt-10 grid grid-cols-1 gap-4">
+              {section.packages.map((pkg) => {
+                const configured = trainingPricing.packages.find((item) => item.id === pkg.id);
+                const knownPlans = configured?.title === pkg.title ? configured.plans : undefined;
+                return (
+                  <details key={pkg.id} className="group min-w-0 overflow-hidden rounded-xl border border-border bg-card">
+                    <summary className="block cursor-pointer p-3 hover:bg-accent focus-visible:-outline-offset-4 sm:p-4 [&::-webkit-details-marker]:hidden">
+                      <h3 id={`${section.id}-${pkg.id}`} className="flex items-center gap-4 text-2xl font-bold uppercase sm:gap-6 sm:text-3xl">
+                        {configured && <img src={configured.image} alt="" width={384} height={384} loading="lazy" className="size-20 shrink-0 rounded-lg object-cover sm:size-28" />}
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{pkg.title}</span>
+                        <ChevronDown aria-hidden="true" className="ml-auto size-6 shrink-0 text-copper group-open:rotate-180" />
+                      </h3>
+                    </summary>
+                    <p className="border-t border-border p-4 text-muted-foreground sm:p-6">{pkg.description}</p>
+                    <div className="overflow-x-auto focus-visible:-outline-offset-4" role="region" aria-label={`${pkg.title} pricing table`} tabIndex={0}>
+                      <table className="w-full text-left text-sm">
+                        <caption className="px-3 pb-4 text-left font-semibold">{pkg.costLabel}</caption>
+                        <thead className="border-y border-border bg-accent"><tr><th scope="col" className="px-3 py-4">Sessions</th><th scope="col" className="px-3 py-4">Times per week</th><th scope="col" className="px-3 py-4 text-right">30 min</th><th scope="col" className="px-3 py-4 text-right">1 hour</th></tr></thead>
+                        <tbody className="divide-y divide-border">
+                          {pkg.plans.map((plan) => {
+                            const knownPlan = knownPlans?.find((item) => item.sessions === plan.sessions && item.frequency === plan.frequency);
+                            return (
+                              <tr key={plan.sessions}>
+                                <th scope="row" className="px-3 py-4">{plan.sessions}</th>
+                                <td className="px-3 py-4 text-muted-foreground">{plan.frequency}</td>
+                                <td className="px-3 py-4 text-right font-semibold">
+                                  <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                                    <span>{plan.halfHour}</span>
+                                    {knownPlan?.halfHour === plan.halfHour && <BuyLink href={knownPlan.halfHourCheckout} product={`${pkg.title}, ${plan.sessions} sessions, 30 minutes, ${plan.halfHour}`} />}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-4 text-right font-semibold">
+                                  <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                                    <span>{plan.hour}</span>
+                                    {knownPlan?.hour === plan.hour && <BuyLink href={knownPlan.hourCheckout} product={`${pkg.title}, ${plan.sessions} sessions, 1 hour, ${plan.hour}`} />}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    {pkg.id === "individual" && <p className="border-t border-border p-6 text-sm text-muted-foreground">{section.singleSession} {section.singleSession === trainingPricing.singleSession && <BuyLink href={trainingPricing.singleSessionCheckout} product="a single individual session, 30 minutes, $49" />}</p>}
+                  </details>
+                );
+              })}
             </div>
           </section>
           <section aria-label="Good to know" className="border-y border-border bg-accent"><div className="mx-auto max-w-7xl px-4 py-16 sm:px-6"><h2 className="text-3xl font-bold uppercase">Good to know</h2><dl className="mt-8 grid grid-cols-1 gap-8">{section.notes.map((note) => {
@@ -519,6 +628,10 @@ export function ContentRenderer({
             if (!onSelectTarget) return;
             const target = event.target as HTMLElement;
             if (target.closest("[data-content-protected]")) return;
+            if (section.type === "pricing" && target.closest("summary")) {
+              onSelectTarget({ sectionId: section.id });
+              return;
+            }
             event.preventDefault(); event.stopPropagation();
             const itemElement = target.closest<HTMLElement>("[data-edit-item]");
             const groupElement = target.closest<HTMLElement>("[data-edit-group]");

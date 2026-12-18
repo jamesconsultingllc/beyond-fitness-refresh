@@ -47,7 +47,7 @@ export function invalidateCatalog() {
   cached = undefined;
 }
 
-export async function getCatalog(): Promise<Product[]> {
+export async function getCatalog({ fresh = false } = {}): Promise<Product[]> {
   const { getShopifyCatalog } = await import("./shopify.server");
-  return getShopifyCatalog();
+  return getShopifyCatalog(undefined, { fresh });
 }

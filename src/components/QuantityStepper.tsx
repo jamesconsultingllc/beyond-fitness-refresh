@@ -3,6 +3,7 @@ import { MAX_QTY_PER_LINE } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 type Props = {
+  id?: string;
   value: number;
   onChange: (value: number) => void;
   /** Names what is being counted, e.g. "BPF Training Tee, size M". */
@@ -14,6 +15,7 @@ type Props = {
 };
 
 export function QuantityStepper({
+  id,
   value,
   onChange,
   label,
@@ -41,13 +43,14 @@ export function QuantityStepper({
         <Minus className="size-4" aria-hidden="true" />
       </button>
       <input
+        id={id}
         type="number"
         inputMode="numeric"
         min={min}
         max={max}
         value={value}
         disabled={disabled}
-        aria-label="Quantity"
+        aria-label={id ? undefined : "Quantity"}
         onChange={(e) => {
           const n = Number(e.target.value);
           if (Number.isFinite(n) && e.target.value !== "") set(n);

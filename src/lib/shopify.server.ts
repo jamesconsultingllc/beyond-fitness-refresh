@@ -11,7 +11,7 @@ import {
   resolveShopifyStoreConfig,
   shopifySearchSchema,
 } from "./shopify-core";
-import type { Product } from "./catalog-core";
+import { reconcileCatalogRows, type Product } from "./catalog-core";
 
 const VARIANT_FIELDS = `
   id availableForSale price { amount currencyCode }
@@ -164,22 +164,71 @@ export async function loadShopifyCatalog(
   return buildShopifyCatalog(products);
 }
 
-type CachedCatalog = { domain: string; token: string; at: number; catalog: Product[] };
+type CachedCatalog = {
+  domain: string;
+  token: string;
+  at: number;
+  generation: number;
+  catalog: Product[];
+};
 let cached: CachedCatalog | undefined;
 const cachedSearches = new Map<string, CachedCatalog>();
+let generation = 0;
 
-export async function getShopifyCatalog(search?: string): Promise<Product[]> {
+export async function getShopifyCatalog(
+  search?: string,
+  { fresh = false } = {},
+): Promise<Product[]> {
   const query = search === undefined ? undefined : shopifySearchSchema.parse(search);
   const token = readSecret("SHOPIFY_STOREFRONT_ACCESS_TOKEN");
   if (!token) throw new Error("SHOPIFY_STOREFRONT_ACCESS_TOKEN is not configured");
   const { storeDomain } = getShopifyStoreConfig();
   const entry = query === undefined ? cached : cachedSearches.get(query);
-  if (entry?.domain === storeDomain && entry.token === token && Date.now() - entry.at < 60_000)
+  if (
+    !fresh &&
+    entry?.domain === storeDomain &&
+    entry.token === token &&
+    Date.now() - entry.at < 60_000
+  )
     return entry.catalog;
-  const catalog = await loadShopifyCatalog(requestStorefront, query);
-  const next = { domain: storeDomain, token, at: Date.now(), catalog };
-  if (query === undefined) cached = next;
-  else {
+  const started = ++generation;
+  let catalog = await loadShopifyCatalog(requestStorefront, query);
+  const newerFull =
+    cached?.domain === storeDomain && cached.token === token && cached.generation > started
+      ? cached
+      : undefined;
+  if (newerFull)
+    catalog =
+      query === undefined ? newerFull.catalog : reconcileCatalogRows(catalog, newerFull.catalog);
+  const next = {
+    domain: storeDomain,
+    token,
+    at: Date.now(),
+    // Stock reconciliation must not advance a search's own membership ordering.
+    generation: query === undefined ? (newerFull?.generation ?? started) : started,
+    catalog,
+  };
+  if (query === undefined) {
+    if (!newerFull) cached = next;
+    for (const [search, entry] of cachedSearches) {
+      if (
+        entry.domain === storeDomain &&
+        entry.token === token &&
+        entry.generation < next.generation
+      )
+        cachedSearches.set(search, {
+          ...entry,
+          catalog: reconcileCatalogRows(entry.catalog, catalog),
+        });
+    }
+  } else {
+    const newerSearch = cachedSearches.get(query);
+    if (
+      newerSearch?.domain === storeDomain &&
+      newerSearch.token === token &&
+      newerSearch.generation > next.generation
+    )
+      return newerSearch.catalog;
     cachedSearches.delete(query);
     if (cachedSearches.size >= 20) cachedSearches.delete(cachedSearches.keys().next().value!);
     cachedSearches.set(query, next);

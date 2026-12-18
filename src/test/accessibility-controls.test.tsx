@@ -116,6 +116,8 @@ vi.mock("@/components/admin/photo-upload", () => ({
 }));
 
 beforeEach(() => {
+  vi.spyOn(ShopRoute, "useSearch").mockReturnValue({});
+  vi.spyOn(ShopRoute, "useNavigate").mockReturnValue(mocks.navigate);
   customProducts = undefined;
   searchProducts = {};
   mocks.catalogError = false;
@@ -165,6 +167,20 @@ const sizeAndType = (size: string, type: string, typeName = "Type") => [
 ];
 
 describe("Shop product search", () => {
+  it("restores a submitted search from the URL when returning from product details", () => {
+    searchProducts["green tee"] = [products[2]!];
+    vi.mocked(ShopRoute.useSearch).mockReturnValue({ q: "green tee" });
+    renderShop();
+    expect(screen.getByRole("searchbox", { name: "Search products" })).toHaveValue("green tee");
+    expect(mocks.catalogSearch).toHaveBeenLastCalledWith("green tee");
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      search: {},
+      replace: true,
+      resetScroll: false,
+    });
+  });
+
   it("submits a trimmed query, preserves sold-out results and clears back to the full shop", () => {
     searchProducts["green tee"] = [products[2]!];
     renderShop();

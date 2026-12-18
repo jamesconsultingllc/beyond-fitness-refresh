@@ -20,4 +20,12 @@ describe("App routing", () => {
 
     expect(router.matchRoutes("/pricing").at(-1)?.routeId).toBe("/pricing");
   });
+
+  it("matches product details without rendering the Shop listing as a parent", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    const matches = router.matchRoutes("/shop/123");
+    expect(matches.at(-1)?.routeId).toBe("/shop_/$productId");
+    expect(matches.at(-1)?.params).toEqual({ productId: "123" });
+    expect(matches.some((match) => match.routeId === "/shop")).toBe(false);
+  });
 });

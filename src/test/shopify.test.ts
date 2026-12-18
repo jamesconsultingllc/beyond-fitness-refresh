@@ -441,6 +441,85 @@ describe("Shopify checkout", () => {
 });
 
 describe("Shopify transport", () => {
+  it.each([undefined, "tee"])(
+    "does not let an older %s response overwrite fresh stock",
+    async (search) => {
+      vi.stubGlobal("__env__", undefined);
+      vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", `ordered-detail-${search ?? "full"}-token`);
+      vi.stubEnv("SHOPIFY_STORE_DOMAIN", "ordered-detail.myshopify.com");
+      const envelope = (available: boolean) => {
+        const current = product();
+        current.variants.nodes = current.variants.nodes.map((entry) => ({
+          ...entry,
+          availableForSale: available,
+        }));
+        return Response.json({
+          data: {
+            products: {
+              nodes: [current],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        });
+      };
+      let finishOld: (response: Response) => void = () => {
+        throw new Error("Old request has not started");
+      };
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockImplementationOnce(
+            () =>
+              new Promise<Response>((resolve) => {
+                finishOld = resolve;
+              }),
+          )
+          .mockResolvedValue(envelope(false)),
+      );
+      const old = getShopifyCatalog(search);
+      expect((await getShopifyCatalog(undefined, { fresh: true }))[0]?.soldOut).toBe(true);
+      finishOld(envelope(true));
+      expect((await old)[0]?.soldOut).toBe(true);
+      expect((await getShopifyCatalog())[0]?.soldOut).toBe(true);
+    },
+  );
+
+  it("refreshes detail navigation past a newer search without caching filtered results as the full catalog", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "fresh-detail-test-token");
+    vi.stubEnv("SHOPIFY_STORE_DOMAIN", "fresh-detail.myshopify.com");
+    let available = true;
+    const fetcher = vi.fn(async () => {
+      const current = product();
+      current.variants.nodes = current.variants.nodes.map((entry) => ({
+        ...entry,
+        availableForSale: available,
+        price: { ...entry.price, amount: available ? "25.50" : "42.00" },
+      }));
+      return Response.json({
+        data: {
+          products: {
+            nodes: [current],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    expect((await getShopifyCatalog())[0]?.soldOut).toBe(false);
+    expect((await getShopifyCatalog("tee"))[0]?.soldOut).toBe(false);
+    available = false;
+    expect((await getShopifyCatalog("training tee"))[0]?.soldOut).toBe(true);
+    const fresh = await getShopifyCatalog(undefined, { fresh: true });
+    expect(fresh[0]).toMatchObject({ soldOut: true, price: 4200 });
+    expect(await getShopifyCatalog()).toEqual(fresh);
+    expect((await getShopifyCatalog("tee"))[0]).toMatchObject({ soldOut: true, price: 4200 });
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    fetcher.mockRejectedValueOnce(new Error("Shopify unavailable"));
+    await expect(getShopifyCatalog(undefined, { fresh: true })).rejects.toThrow();
+  });
+
   it("caches searches separately from the full catalog, expires them and isolates store/token changes", async () => {
     vi.stubGlobal("__env__", undefined);
     vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "search-cache-test-token");
@@ -464,7 +543,7 @@ describe("Shopify transport", () => {
       expect(fetcher).toHaveBeenCalledTimes(1);
       title = "Full catalog tee";
       expect((await getShopifyCatalog())[0]?.name).toBe(title);
-      expect((await getShopifyCatalog("tee"))[0]?.name).toBe("Search tee");
+      expect((await getShopifyCatalog("tee"))[0]?.name).toBe("Full catalog tee");
       expect(fetcher).toHaveBeenCalledTimes(2);
       clock.mockReturnValue(160_001);
       title = "Refreshed tee";

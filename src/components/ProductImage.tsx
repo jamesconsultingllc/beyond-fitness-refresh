@@ -6,13 +6,15 @@ export function ProductImage({
   src,
   alt,
   className,
+  loading = "lazy",
 }: {
   src?: string | undefined;
   alt: string;
   className?: string | undefined;
+  loading?: "eager" | "lazy";
 }) {
   if (src)
-    return <img src={src} alt={alt} loading="lazy" className={cn("object-cover", className)} />;
+    return <img src={src} alt={alt} loading={loading} className={cn("object-cover", className)} />;
   return (
     <div
       role="img"

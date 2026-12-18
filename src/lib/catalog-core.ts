@@ -60,6 +60,23 @@ export type ShopStyle = {
   products: Product[];
 };
 
+export function defaultStyleProduct(style: ShopStyle, color?: string) {
+  return (
+    style.products.find((product) => product.color === color) ??
+    style.products.find((product) => !product.soldOut) ??
+    style.products[0]!
+  );
+}
+
+/** Refresh known rows without changing a search's membership or relevance order. */
+export function reconcileCatalogRows(rows: readonly Product[], catalog: readonly Product[]) {
+  const products = new Map(catalog.map((product) => [product.id, product]));
+  return rows.flatMap((product) => {
+    const current = products.get(product.id);
+    return current ? [current] : [];
+  });
+}
+
 /** Metadata flag that puts a Stripe Product in the shop. */
 export const SHOP_FLAG_KEY = "shop";
 export const STYLE_KEY = "style";
@@ -117,6 +134,11 @@ export function normalizeHex(raw: string | undefined) {
 /** "BPF Training Tee – White" for colored products, plain name otherwise. */
 export function productLabel(p: Pick<Product, "name" | "color">) {
   return p.color ? `${p.name} – ${p.color}` : p.name;
+}
+
+/** A stable product-level URL; color remains a separate selection. */
+export function productRouteId(product: Pick<Product, "id" | "style">) {
+  return (product.style ?? product.id).replace(/^gid:\/\/shopify\/Product\//, "");
 }
 
 /** Groups the catalog by style, keeping catalog order (first color decides the position). */

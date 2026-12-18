@@ -1,6 +1,6 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
-import type { Product } from "./catalog-core";
+import { reconcileCatalogRows, type Product } from "./catalog-core";
 import { shopifySearchSchema } from "./shopify-core";
 
 export type { Product, ProductVariant } from "./catalog-core";
@@ -14,6 +14,18 @@ const getCatalogFn = createServerFn({ method: "GET" }).handler(async (): Promise
     throw new Error("The shop is unavailable right now. Please try again in a moment.");
   }
 });
+
+const getFreshCatalogFn = createServerFn({ method: "GET" }).handler(
+  async (): Promise<Product[]> => {
+    const { getCatalog } = await import("./catalog.server");
+    try {
+      return await getCatalog({ fresh: true });
+    } catch {
+      console.error("Product catalog refresh failed");
+      throw new Error("The product couldn't load right now. Please try again in a moment.");
+    }
+  },
+);
 
 const searchCatalogFn = createServerFn({ method: "GET" })
   .inputValidator(shopifySearchSchema)
@@ -35,10 +47,44 @@ export const catalogQuery = queryOptions({
   retry: 1,
 });
 
+const verifiedCatalogs = new WeakMap<QueryClient, Product[]>();
+
+export async function seedCatalog(client: QueryClient, catalog: Product[]) {
+  await client.cancelQueries({
+    queryKey: catalogQuery.queryKey,
+    predicate: (query) => query.queryKey.length === 1 || query.state.data !== undefined,
+  });
+  verifiedCatalogs.set(client, catalog);
+  client.setQueryData(catalogQuery.queryKey, catalog);
+  client.setQueriesData<Product[]>({ queryKey: ["catalog", "search"] }, (previous) =>
+    previous ? reconcileCatalogRows(previous, catalog) : undefined,
+  );
+}
+
+const refreshing = new WeakMap<QueryClient, Promise<Product[]>>();
+
+/** Separate from query fetch deduplication: an ordinary in-flight read may be cached upstream. */
+export function refreshCatalog(client: QueryClient): Promise<Product[]> {
+  const pending = refreshing.get(client);
+  if (pending) return pending;
+  const request = (async () => {
+    const catalog = await getFreshCatalogFn();
+    await seedCatalog(client, catalog);
+    return catalog;
+  })().finally(() => refreshing.delete(client));
+  refreshing.set(client, request);
+  return request;
+}
+
 export const catalogSearchQuery = (search: string) =>
   queryOptions({
     queryKey: ["catalog", "search", search],
-    queryFn: () => searchCatalogFn({ data: search }),
+    queryFn: async ({ client }) => {
+      const before = verifiedCatalogs.get(client);
+      const products = await searchCatalogFn({ data: search });
+      const current = verifiedCatalogs.get(client);
+      return current && current !== before ? reconcileCatalogRows(products, current) : products;
+    },
     staleTime: 60_000,
     retry: 1,
   });

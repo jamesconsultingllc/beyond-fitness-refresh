@@ -26,6 +26,7 @@ import { Route as ApiContactRouteImport } from './routes/api/contact'
 import { Route as CheckoutCancelRouteImport } from './routes/checkout/cancel'
 import { Route as CheckoutSuccessRouteImport } from './routes/checkout/success'
 import { Route as PagesSlugRouteImport } from './routes/pages/$slug'
+import { Route as ShopProductIdRouteImport } from './routes/shop_.$productId'
 import { Route as AdminContentIndexRouteImport } from './routes/admin/content/index'
 import { Route as AdminContentPageIdRouteImport } from './routes/admin/content/$pageId'
 import { Route as AdminContentNewRouteImport } from './routes/admin/content/new'
@@ -127,6 +128,11 @@ const CheckoutSuccessRoute = CheckoutSuccessRouteImport.update({
 const PagesSlugRoute = PagesSlugRouteImport.update({
   id: '/pages/$slug',
   path: '/pages/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShopProductIdRoute = ShopProductIdRouteImport.update({
+  id: '/shop_/$productId',
+  path: '/shop/$productId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminContentIndexRoute = AdminContentIndexRouteImport.update({
@@ -232,6 +238,7 @@ export interface FileRoutesByFullPath {
   '/checkout/cancel': typeof CheckoutCancelRoute
   '/checkout/success': typeof CheckoutSuccessRoute
   '/pages/$slug': typeof PagesSlugRoute
+  '/shop/$productId': typeof ShopProductIdRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/content/$pageId': typeof AdminContentPageIdRoute
   '/admin/content/new': typeof AdminContentNewRoute
@@ -267,6 +274,7 @@ export interface FileRoutesByTo {
   '/checkout/cancel': typeof CheckoutCancelRoute
   '/checkout/success': typeof CheckoutSuccessRoute
   '/pages/$slug': typeof PagesSlugRoute
+  '/shop/$productId': typeof ShopProductIdRoute
   '/admin': typeof AdminIndexRoute
   '/admin/content/$pageId': typeof AdminContentPageIdRoute
   '/admin/content/new': typeof AdminContentNewRoute
@@ -304,6 +312,7 @@ export interface FileRoutesById {
   '/checkout/cancel': typeof CheckoutCancelRoute
   '/checkout/success': typeof CheckoutSuccessRoute
   '/pages/$slug': typeof PagesSlugRoute
+  '/shop_/$productId': typeof ShopProductIdRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/content/$pageId': typeof AdminContentPageIdRoute
   '/admin/content/new': typeof AdminContentNewRoute
@@ -342,6 +351,7 @@ export interface FileRouteTypes {
     | '/checkout/cancel'
     | '/checkout/success'
     | '/pages/$slug'
+    | '/shop/$productId'
     | '/admin/'
     | '/admin/content/$pageId'
     | '/admin/content/new'
@@ -377,6 +387,7 @@ export interface FileRouteTypes {
     | '/checkout/cancel'
     | '/checkout/success'
     | '/pages/$slug'
+    | '/shop/$productId'
     | '/admin'
     | '/admin/content/$pageId'
     | '/admin/content/new'
@@ -413,6 +424,7 @@ export interface FileRouteTypes {
     | '/checkout/cancel'
     | '/checkout/success'
     | '/pages/$slug'
+    | '/shop_/$productId'
     | '/admin/'
     | '/admin/content/$pageId'
     | '/admin/content/new'
@@ -450,6 +462,7 @@ export interface RootRouteChildren {
   CheckoutCancelRoute: typeof CheckoutCancelRoute
   CheckoutSuccessRoute: typeof CheckoutSuccessRoute
   PagesSlugRoute: typeof PagesSlugRoute
+  ShopProductIdRoute: typeof ShopProductIdRoute
   ApiAdminCatalogRoute: typeof ApiAdminCatalogRoute
   ApiAdminContentRoute: typeof ApiAdminContentRouteWithChildren
   ApiAdminInventoryRoute: typeof ApiAdminInventoryRoute
@@ -579,6 +592,13 @@ declare module '@tanstack/react-router' {
       path: '/pages/$slug'
       fullPath: '/pages/$slug'
       preLoaderRoute: typeof PagesSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shop_/$productId': {
+      id: '/shop_/$productId'
+      path: '/shop/$productId'
+      fullPath: '/shop/$productId'
+      preLoaderRoute: typeof ShopProductIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/content/': {
@@ -758,6 +778,7 @@ const rootRouteChildren: RootRouteChildren = {
   CheckoutCancelRoute: CheckoutCancelRoute,
   CheckoutSuccessRoute: CheckoutSuccessRoute,
   PagesSlugRoute: PagesSlugRoute,
+  ShopProductIdRoute: ShopProductIdRoute,
   ApiAdminCatalogRoute: ApiAdminCatalogRoute,
   ApiAdminContentRoute: ApiAdminContentRouteWithChildren,
   ApiAdminInventoryRoute: ApiAdminInventoryRoute,

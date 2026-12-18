@@ -173,7 +173,7 @@ describe("Product details", () => {
         <ProductDetailsContent
           loadedStyle={style}
           loadedCatalog={products}
-          shopSearch="training tee"
+          shopSearch={{ q: "training tee" }}
         />
       </QueryClientProvider>,
     );

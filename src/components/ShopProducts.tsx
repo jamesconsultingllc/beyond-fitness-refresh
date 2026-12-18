@@ -13,45 +13,100 @@ import {
   groupByStyle,
   productLabel,
   productRouteId,
+  reconcileCatalogRows,
   type ShopStyle,
 } from "@/lib/catalog-core";
 import { cn } from "@/lib/utils";
-import { SHOP_SEARCH_MAX_LENGTH } from "@/lib/shopify-core";
+import { SHOP_SEARCH_MAX_LENGTH, type ShopFilters } from "@/lib/shopify-core";
+
+function catalogCategories(products: readonly Product[]) {
+  const categories = new Map<string, string>();
+  const labels = new Set(["All products"]);
+  const duplicates = new Set<string>();
+  for (const { category } of products) {
+    if (!category || categories.has(category.id)) continue;
+    categories.set(category.id, category.name);
+    if (labels.has(category.name)) duplicates.add(category.name);
+    labels.add(category.name);
+  }
+  return Array.from(categories, ([id, label]) => {
+    const value = id.replace(/^gid:\/\/shopify\/TaxonomyCategory\//, "");
+    return { id, value, name: duplicates.has(label) ? `${label} (${value})` : label };
+  }).sort((a, b) => a.name.localeCompare(b.name, "en"));
+}
+
+function shopFilters(q: string, category?: string): ShopFilters {
+  return { ...(q ? { q } : {}), ...(category ? { category } : {}) };
+}
 
 export function Products({
-  initialSearch,
+  filters,
   onSearch,
 }: {
-  initialSearch: string;
-  onSearch: (query: string) => void;
+  filters: ShopFilters;
+  onSearch: (filters: ShopFilters) => void;
 }) {
-  const [search, setSearch] = useState(initialSearch);
-  const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
-  const [previousSearch, setPreviousSearch] = useState(initialSearch);
-  if (previousSearch !== initialSearch) {
-    setPreviousSearch(initialSearch);
-    setSearch(initialSearch);
-    setSubmittedSearch(initialSearch);
+  const submittedSearch = filters.q ?? "";
+  const [search, setSearch] = useState(submittedSearch);
+  const [previousSearch, setPreviousSearch] = useState(submittedSearch);
+  if (previousSearch !== submittedSearch) {
+    setPreviousSearch(submittedSearch);
+    setSearch(submittedSearch);
   }
-  const { data, isPending, isFetching, isError, refetch } = useCatalog(submittedSearch);
+  const catalog = useCatalog();
+  const results = useCatalog(submittedSearch);
+  // Don't briefly show unfiltered search results while restoring a category from the URL.
+  const needsCatalog = Boolean(filters.category && !catalog.data);
+  const { data, isPending, isFetching, isError, refetch } = needsCatalog ? catalog : results;
   const searchId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
+  const focusedCategory = useRef<HTMLInputElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [retrying, setRetrying] = useState(false);
-  const styles = groupByStyle(data ?? []);
-  const errorMessage = submittedSearch
+  const categories = catalogCategories(catalog.data ?? []);
+  const showCategories = categories.length > 1;
+  const category = showCategories
+    ? categories.find((item) => item.value === filters.category)
+    : undefined;
+  const shopSearch = shopFilters(
+    submittedSearch,
+    needsCatalog ? filters.category : category?.value,
+  );
+  const options = [{ value: "", name: "All products" }, ...categories];
+  const rows =
+    submittedSearch && catalog.data
+      ? reconcileCatalogRows(data ?? [], catalog.data, "cached")
+      : (data ?? []);
+  const styles = groupByStyle(rows).filter(
+    (style) => !category || style.products[0]?.category?.id === category.id,
+  );
+  const grid = cn(
+    "grid gap-8 sm:grid-cols-2",
+    showCategories ? "xl:grid-cols-3" : "lg:grid-cols-3",
+  );
+  const count = `${styles.length} ${styles.length === 1 ? "product" : "products"}`;
+  const inCategory = category ? ` in ${category.name}` : "";
+  const searching = submittedSearch && !needsCatalog;
+  const errorMessage = searching
     ? "The shop couldn't search right now. Try again."
     : "The shop couldn't load right now. Try again.";
   const status =
     isPending || isFetching
-      ? submittedSearch
+      ? searching
         ? `Searching products for "${submittedSearch}".`
         : "Loading products."
       : isError
         ? errorMessage
         : submittedSearch
-          ? `${styles.length} ${styles.length === 1 ? "product" : "products"} found for "${submittedSearch}".`
-          : `${styles.length} products available to browse.`;
+          ? `${count} found for "${submittedSearch}"${inCategory}.`
+          : `${count}${inCategory} available to browse.`;
+  useEffect(() => {
+    if (focusedCategory.current && !focusedCategory.current.isConnected) {
+      focusedCategory.current = null;
+      if (document.activeElement === document.body) searchInput.current?.focus();
+    }
+  }, [catalog.data]);
+
   async function retry(event: React.MouseEvent<HTMLButtonElement>) {
     const button = event.currentTarget;
     const hadFocus = document.activeElement === button;
@@ -81,8 +136,7 @@ export function Products({
             const query = search.trim();
             setSearch(query);
             if (query === submittedSearch) void refetch();
-            else setSubmittedSearch(query);
-            onSearch(query);
+            onSearch(shopFilters(query, shopSearch.category));
           }}
         >
           <label htmlFor={searchId} className="mb-2 block text-sm font-semibold">
@@ -107,8 +161,7 @@ export function Products({
               className="btn-outline"
               onClick={() => {
                 setSearch("");
-                setSubmittedSearch("");
-                onSearch("");
+                onSearch(shopFilters("", shopSearch.category));
                 searchInput.current?.focus();
               }}
             >
@@ -117,43 +170,88 @@ export function Products({
           </div>
         </form>
       </search>
-      <p role="status" aria-atomic="true" className="mb-6 text-sm text-muted-foreground">
-        {status}
-      </p>
-      <div aria-busy={isFetching}>
-        {isPending && !retrying ? (
-          <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2].map((i) => (
-              <li key={i} className="aspect-[3/4] animate-pulse rounded-xl bg-accent" />
-            ))}
-          </ul>
-        ) : isError || retrying ? (
-          <div className="rounded-xl border border-border p-8 text-center">
-            <p className="text-lg">{errorMessage}</p>
-            <button
-              type="button"
-              onClick={retry}
-              className="btn-copper mt-4"
-              disabled={isFetching || retrying}
-            >
-              Try again
-            </button>
-          </div>
-        ) : !data || data.length === 0 ? (
-          <p className="rounded-xl border border-border p-8 text-center text-lg text-muted-foreground">
-            {submittedSearch
-              ? "No matching products. Try another search or clear your search to browse all products."
-              : "New gear is coming soon. Check back shortly!"}
-          </p>
-        ) : (
-          <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-            {styles.map((style) => (
-              <li key={style.key}>
-                <StyleCard style={style} shopSearch={submittedSearch} />
-              </li>
-            ))}
-          </ul>
+      <div
+        className={
+          showCategories
+            ? "grid grid-cols-1 gap-6 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8"
+            : undefined
+        }
+      >
+        {showCategories && (
+          <fieldset className="min-w-0">
+            <legend className="text-sm font-semibold lg:mb-2">Categories</legend>
+            <div className="flex flex-wrap gap-x-4 lg:flex-col">
+              {options.map(({ value, name }) => (
+                <label
+                  key={value}
+                  className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 text-sm text-foreground hover:underline has-checked:font-semibold"
+                >
+                  <input
+                    type="radio"
+                    name={`${searchId}-category`}
+                    value={value}
+                    checked={value === (shopSearch.category ?? "")}
+                    onFocus={(event) => {
+                      focusedCategory.current = event.currentTarget;
+                    }}
+                    onBlur={() => {
+                      focusedCategory.current = null;
+                    }}
+                    onChange={() => onSearch(shopFilters(submittedSearch, value))}
+                    className="size-4 shrink-0 scroll-mt-24 accent-copper focus-visible:outline-foreground"
+                  />
+                  <span className="wrap-anywhere">{name}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
         )}
+        <div className="min-w-0">
+          <p
+            role="status"
+            aria-atomic="true"
+            className="mb-6 wrap-anywhere text-sm text-muted-foreground"
+          >
+            {status}
+          </p>
+          <div aria-busy={isFetching}>
+            {isPending && !retrying ? (
+              <ul className={grid}>
+                {[0, 1, 2].map((i) => (
+                  <li key={i} className="aspect-[3/4] animate-pulse rounded-xl bg-accent" />
+                ))}
+              </ul>
+            ) : isError || retrying ? (
+              <div className="rounded-xl border border-border p-8 text-center">
+                <p className="text-lg">{errorMessage}</p>
+                <button
+                  type="button"
+                  onClick={retry}
+                  className="btn-copper mt-4"
+                  disabled={isFetching || retrying}
+                >
+                  Try again
+                </button>
+              </div>
+            ) : styles.length === 0 ? (
+              <p className="rounded-xl border border-border p-8 text-center text-lg text-muted-foreground">
+                {category
+                  ? "No matching products in this category. Choose All products or try a different search."
+                  : submittedSearch
+                    ? "No matching products. Try another search or clear your search to browse all products."
+                    : "New gear is coming soon. Check back shortly!"}
+              </p>
+            ) : (
+              <ul className={grid}>
+                {styles.map((style) => (
+                  <li key={style.key}>
+                    <StyleCard style={style} shopSearch={shopSearch} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       </div>
     </>
   );
@@ -164,12 +262,12 @@ export function StyleCard({
   style,
   detail = false,
   initialColor,
-  shopSearch = "",
+  shopSearch = {},
 }: {
   style: ShopStyle;
   detail?: boolean;
   initialColor?: string | undefined;
-  shopSearch?: string;
+  shopSearch?: ShopFilters;
 }) {
   const first = defaultStyleProduct(style, initialColor);
   const [productId, setProductId] = useState(
@@ -294,7 +392,7 @@ function ProductCard({
   product: Product;
   colorPicker?: ReactNode;
   detail: boolean;
-  shopSearch: string;
+  shopSearch: ShopFilters;
   selectionRequired: boolean;
 }) {
   const { add, setOpen } = useCart();
@@ -406,7 +504,7 @@ function ProductCard({
     params: { productId: productRouteId(product) },
     search: {
       ...(product.color ? { color: product.color } : {}),
-      ...(shopSearch ? { q: shopSearch } : {}),
+      ...shopSearch,
     },
   };
   return (

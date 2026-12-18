@@ -32,6 +32,10 @@ export type Product = {
   id: string;
   name: string;
   description: string;
+  /** Shopify product revision time in milliseconds, shared by every color. */
+  updatedAt?: number;
+  /** Shopify taxonomy ID and localized label; null for unassigned products, absent on legacy data. */
+  category?: { id: string; name: string } | null;
   image?: string | undefined;
   /** Display price in cents (the lowest option's price). Stripe charges per Price at checkout. */
   price: number;
@@ -44,7 +48,7 @@ export type Product = {
   priceId?: string | undefined;
   variants?: ProductVariant[] | undefined;
   soldOut?: boolean;
-  /** Style slug shared by the colors of one item (metadata `style`). */
+  /** Shopify Product GID or legacy style slug shared by the colors of one item. */
   style?: string | undefined;
   /** Color name (metadata `color`), e.g. "White". */
   color?: string | undefined;
@@ -68,13 +72,46 @@ export function defaultStyleProduct(style: ShopStyle, color?: string) {
   );
 }
 
-/** Refresh known rows without changing a search's membership or relevance order. */
-export function reconcileCatalogRows(rows: readonly Product[], catalog: readonly Product[]) {
-  const products = new Map(catalog.map((product) => [product.id, product]));
-  return rows.flatMap((product) => {
-    const current = products.get(product.id);
-    return current ? [current] : [];
+function isNewer(candidate: ShopStyle, current: ShopStyle) {
+  const revision = candidate.products[0]?.updatedAt;
+  const previous = current.products[0]?.updatedAt;
+  return revision !== undefined && (previous === undefined || revision > previous);
+}
+
+/** Search ranks whole products. Colors can be renamed, added or removed between reads. */
+export function reconcileCatalogRows(
+  rows: readonly Product[],
+  catalog: readonly Product[],
+  source: "refresh" | "cached" = "refresh",
+) {
+  const products = new Map(groupByStyle(catalog).map((style) => [style.key, style]));
+  return groupByStyle(rows).flatMap((style) => {
+    const current = products.get(style.key);
+    if (!current) return source === "refresh" ? [] : style.products;
+    // On a tie only a fresh read takes precedence over the search.
+    if (source === "refresh") return isNewer(style, current) ? style.products : current.products;
+    return isNewer(current, style) ? current.products : style.products;
   });
+}
+
+/** Replace newer known revisions while retaining full-catalog membership and order. */
+export function reconcileCatalogSnapshot(
+  catalog: Product[],
+  updates: readonly (readonly Product[])[],
+): Product[] {
+  if (!updates.length) return catalog;
+  const styles = new Map(groupByStyle(catalog).map((style) => [style.key, style]));
+  let changed = false;
+  for (const snapshot of updates) {
+    for (const style of groupByStyle(snapshot)) {
+      const previous = styles.get(style.key);
+      if (previous && isNewer(style, previous)) {
+        styles.set(style.key, style);
+        changed = true;
+      }
+    }
+  }
+  return changed ? [...styles.values()].flatMap((style) => style.products) : catalog;
 }
 
 /** Metadata flag that puts a Stripe Product in the shop. */

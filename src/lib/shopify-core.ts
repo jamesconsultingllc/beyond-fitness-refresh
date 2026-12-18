@@ -5,6 +5,16 @@ import { colorSwatches, shopifyConfig } from "./site";
 
 export const SHOP_SEARCH_MAX_LENGTH = 200;
 export const shopifySearchSchema = z.string().trim().min(1).max(SHOP_SEARCH_MAX_LENGTH);
+export const shopFiltersSchema = z.object({
+  q: shopifySearchSchema.optional().catch(undefined),
+  category: z
+    .string()
+    .max(200)
+    .regex(/^[a-z0-9-]+$/i)
+    .optional()
+    .catch(undefined),
+});
+export type ShopFilters = z.infer<typeof shopFiltersSchema>;
 
 export function resolveShopifyStoreConfig(value?: unknown) {
   const storeDomain =
@@ -48,6 +58,13 @@ export const shopifyProductSchema = z.object({
   id: z.string().regex(/^gid:\/\/shopify\/Product\/\d+$/),
   title: z.string().min(1),
   description: z.string(),
+  updatedAt: z.iso.datetime({ offset: true }),
+  category: z
+    .object({
+      id: z.string().regex(/^gid:\/\/shopify\/TaxonomyCategory\/[^\s/?#]+$/),
+      name: z.string().trim().min(1),
+    })
+    .nullable(),
   featuredImage: imageSchema.nullable(),
   options: z
     .array(
@@ -96,10 +113,14 @@ function compareAtCents(variant: z.infer<typeof shopifyVariantSchema>) {
     : undefined;
 }
 
+const UNCATEGORIZED_ID = "gid://shopify/TaxonomyCategory/na";
+
 /** Adapts Shopify options to the existing color-card UI, keeping variant GIDs authoritative. */
 export function buildShopifyCatalog(products: ShopifyProduct[]): Product[] {
   const currencies = new Set<string>();
   const catalog = products.flatMap((product): Product[] => {
+    const category = product.category?.id === UNCATEGORIZED_ID ? null : product.category;
+    const updatedAt = Date.parse(product.updatedAt);
     const colors = new Map<string, typeof product.variants.nodes>();
     for (const variant of product.variants.nodes) {
       currencies.add(variant.price.currencyCode);
@@ -126,6 +147,8 @@ export function buildShopifyCatalog(products: ShopifyProduct[]): Product[] {
         style: product.id,
         name: product.title,
         description: product.description,
+        updatedAt,
+        category,
         image: variants.find((v) => v.image)?.image?.url ?? product.featuredImage?.url,
         price: Math.min(...variants.map((v) => cents(v.price.amount))),
         currency: first.price.currencyCode,

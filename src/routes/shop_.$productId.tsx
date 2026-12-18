@@ -13,13 +13,12 @@ import {
 } from "@/components/ProductDetails";
 import { refreshCatalog } from "@/lib/catalog";
 import { defaultStyleProduct, groupByStyle, productRouteId } from "@/lib/catalog-core";
-import { shopifySearchSchema } from "@/lib/shopify-core";
+import { shopFiltersSchema } from "@/lib/shopify-core";
 import { site } from "@/lib/site";
 
 export const Route = createFileRoute("/shop_/$productId")({
-  validateSearch: z.object({
+  validateSearch: shopFiltersSchema.extend({
     color: z.string().max(200).optional().catch(undefined),
-    q: shopifySearchSchema.optional().catch(undefined),
   }),
   loader: {
     staleReloadMode: "blocking",
@@ -67,21 +66,21 @@ export const Route = createFileRoute("/shop_/$productId")({
 
 function ProductDetails() {
   const { style, catalog } = Route.useLoaderData();
-  const { color, q } = Route.useSearch();
+  const { color, q, category } = Route.useSearch();
   return (
     <ProductDetailsContent
       loadedStyle={style}
       loadedCatalog={catalog}
       initialColor={color}
-      shopSearch={q}
+      shopSearch={{ q, category }}
     />
   );
 }
 
 function ProductPending() {
-  const { q } = Route.useSearch();
+  const { q, category } = Route.useSearch();
   return (
-    <ProductPageFrame shopSearch={q}>
+    <ProductPageFrame shopSearch={{ q, category }}>
       <h1 tabIndex={-1} className="scroll-mt-24 text-4xl font-bold uppercase">
         Product details
       </h1>
@@ -93,16 +92,16 @@ function ProductPending() {
 }
 
 function ProductMissing() {
-  const { q } = Route.useSearch();
-  return <ProductNotFound shopSearch={q} />;
+  const { q, category } = Route.useSearch();
+  return <ProductNotFound shopSearch={{ q, category }} />;
 }
 
 function ProductError({ reset }: ErrorComponentProps) {
   const router = useRouter();
-  const { q } = Route.useSearch();
+  const { q, category } = Route.useSearch();
   const [retrying, setRetrying] = useState(false);
   return (
-    <ProductPageFrame shopSearch={q}>
+    <ProductPageFrame shopSearch={{ q, category }}>
       <h1 tabIndex={-1} className="scroll-mt-24 text-4xl font-bold uppercase">
         Product couldn&apos;t load
       </h1>

@@ -6,11 +6,10 @@ import { Products } from "@/components/ShopProducts";
 import { pageQueryOptions } from "@/lib/content.functions";
 import { loadPage, contentHeadForLoader } from "@/lib/page-route";
 import { catalogQuery } from "@/lib/catalog";
-import { z } from "zod";
-import { shopifySearchSchema } from "@/lib/shopify-core";
+import { shopFiltersSchema } from "@/lib/shopify-core";
 
 export const Route = createFileRoute("/shop")({
-  validateSearch: z.object({ q: shopifySearchSchema.optional().catch(undefined) }),
+  validateSearch: shopFiltersSchema,
   loader: async ({ context }) => {
     await context.queryClient.prefetchQuery(catalogQuery);
     return loadPage(context.queryClient, "/shop");
@@ -20,7 +19,7 @@ export const Route = createFileRoute("/shop")({
 });
 
 function Shop() {
-  const { q = "" } = Route.useSearch();
+  const filters = Route.useSearch();
   const navigate = Route.useNavigate();
   const productsHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -40,15 +39,15 @@ function Shop() {
             ref={productsHeading}
             id="products-heading"
             tabIndex={-1}
-            className="sr-only scroll-mt-24"
+            className="pointer-events-none absolute -translate-y-full scroll-mt-24 pb-2 text-2xl opacity-0 focus:opacity-100 focus:outline-foreground"
           >
             Products
           </h2>
           <Products
-            initialSearch={q}
-            onSearch={(query) => {
+            filters={filters}
+            onSearch={(search) => {
               void navigate({
-                search: query ? { q: query } : {},
+                search,
                 replace: true,
                 resetScroll: false,
               });

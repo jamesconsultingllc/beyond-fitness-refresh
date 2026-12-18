@@ -4,13 +4,14 @@ import { Link } from "@tanstack/react-router";
 import { StyleCard } from "@/components/ShopProducts";
 import { seedCatalog, useCatalog } from "@/lib/catalog";
 import { groupByStyle, type Product, type ShopStyle } from "@/lib/catalog-core";
+import type { ShopFilters } from "@/lib/shopify-core";
 
 export function ProductPageFrame({
   children,
-  shopSearch = "",
+  shopSearch = {},
 }: {
   children: ReactNode;
-  shopSearch?: string | undefined;
+  shopSearch?: ShopFilters | undefined;
 }) {
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -20,7 +21,7 @@ export function ProductPageFrame({
     <div ref={page} className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
       <Link
         to="/shop"
-        search={shopSearch ? { q: shopSearch } : {}}
+        search={shopSearch}
         hash="products-heading"
         activeOptions={{ exact: true }}
         className="mb-8 inline-flex min-h-11 items-center rounded font-semibold underline underline-offset-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -41,7 +42,7 @@ export function ProductDetailsContent({
   loadedStyle: ShopStyle;
   loadedCatalog: Product[];
   initialColor?: string | undefined;
-  shopSearch?: string | undefined;
+  shopSearch?: ShopFilters | undefined;
 }) {
   const client = useQueryClient();
   const [seededCatalog, setSeededCatalog] = useState<Product[] | null>(null);
@@ -72,7 +73,7 @@ export function ProductDetailsContent({
   );
 }
 
-export function ProductNotFound({ shopSearch }: { shopSearch?: string | undefined }) {
+export function ProductNotFound({ shopSearch }: { shopSearch?: ShopFilters | undefined }) {
   return (
     <ProductPageFrame shopSearch={shopSearch}>
       <h1 tabIndex={-1} className="scroll-mt-24 text-4xl font-bold uppercase">

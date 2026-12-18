@@ -5,6 +5,16 @@ import { colorSwatches, shopifyConfig } from "./site";
 
 export const SHOP_SEARCH_MAX_LENGTH = 200;
 export const shopifySearchSchema = z.string().trim().min(1).max(SHOP_SEARCH_MAX_LENGTH);
+export const shopFiltersSchema = z.object({
+  q: shopifySearchSchema.optional().catch(undefined),
+  category: z
+    .string()
+    .max(200)
+    .regex(/^[a-z0-9-]+$/i)
+    .optional()
+    .catch(undefined),
+});
+export type ShopFilters = z.infer<typeof shopFiltersSchema>;
 
 export function resolveShopifyStoreConfig(value?: unknown) {
   const storeDomain =

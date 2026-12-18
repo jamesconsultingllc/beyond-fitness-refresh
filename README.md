@@ -71,9 +71,17 @@ for up to one minute per store/token pair; failures are shown explicitly.
 The Shop page's **Search products** form searches Shopify directly on submission,
 orders matches by relevance and keeps sold-out products visible. Search terms
 are limited to 200 characters on both the client and server. **Clear search**
-restores the full catalog; search results never replace the cart's full catalog.
+removes the search term but keeps the selected category. Search results never
+replace the cart's full catalog.
 The server caches up to 20 searches for one minute, isolated by store and token.
 Loading, result counts, no matches and errors are shown and announced.
+
+When the full catalog has at least two distinct Shopify product categories,
+**Categories** appears beside the grid on desktop and above it on small screens.
+Options come from Shopify's standard taxonomy, including sold-out products,
+and stay available when a search narrows the results. **All products** includes
+unassigned products. Product links and **Back to shop** preserve both filters.
+
 Shopify's non-color options (such as Size and Type) have independent selectors.
 Missing or sold-out combinations remain visible but cannot be added to the cart.
 Shop cards show the selected variant's same-currency regular price struck through only

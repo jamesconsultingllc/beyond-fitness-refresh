@@ -3,6 +3,9 @@ import { normalizeHex, type Product } from "./catalog-core";
 import { CheckoutError, parseCheckoutLines } from "./checkout-core";
 import { colorSwatches, shopifyConfig } from "./site";
 
+export const SHOP_SEARCH_MAX_LENGTH = 200;
+export const shopifySearchSchema = z.string().trim().min(1).max(SHOP_SEARCH_MAX_LENGTH);
+
 export function resolveShopifyStoreConfig(value?: unknown) {
   const storeDomain =
     value === undefined

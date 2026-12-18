@@ -9,6 +9,7 @@ import {
   shopifyCartInput,
   shopifyCheckoutUrl,
   resolveShopifyStoreConfig,
+  shopifySearchSchema,
 } from "./shopify-core";
 import type { Product } from "./catalog-core";
 
@@ -16,20 +17,31 @@ const VARIANT_FIELDS = `
   id availableForSale price { amount currencyCode }
   selectedOptions { name value } image { url }
 `;
+const PRODUCT_FIELDS = `
+  id title description featuredImage { url }
+  options {
+    name
+    optionValues { name swatch { color } }
+  }
+  variants(first: 250) {
+    nodes { ${VARIANT_FIELDS} }
+    pageInfo { hasNextPage endCursor }
+  }
+`;
 const CATALOG_QUERY = `
   query Catalog($cursor: String, $country: CountryCode!) @inContext(country: $country) {
     products(first: 100, after: $cursor, sortKey: TITLE) {
       nodes {
-        id title description featuredImage { url }
-        options {
-          name
-          optionValues { name swatch { color } }
-        }
-        variants(first: 250) {
-          nodes { ${VARIANT_FIELDS} }
-          pageInfo { hasNextPage endCursor }
-        }
+        ${PRODUCT_FIELDS}
       }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+const SEARCH_QUERY = `
+  query ProductSearch($query: String!, $cursor: String, $country: CountryCode!) @inContext(country: $country) {
+    products: search(first: 100, after: $cursor, query: $query, types: [PRODUCT], sortKey: RELEVANCE, unavailableProducts: SHOW) {
+      nodes { ... on Product { ${PRODUCT_FIELDS} } }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -116,14 +128,16 @@ function nextCursor(info: { hasNextPage: boolean; endCursor: string | null }, se
 
 export async function loadShopifyCatalog(
   request: StorefrontRequest = requestStorefront,
+  search?: string,
 ): Promise<Product[]> {
+  const query = search === undefined ? undefined : shopifySearchSchema.parse(search);
   const products = [];
   const seen = new Set<string>();
   let cursor: string | null = null;
   do {
     const page = await request(
-      CATALOG_QUERY,
-      { cursor, country: shopifyConfig.country },
+      query === undefined ? CATALOG_QUERY : SEARCH_QUERY,
+      { cursor, country: shopifyConfig.country, ...(query === undefined ? {} : { query }) },
       shopifyCatalogPageSchema,
     );
     for (const product of page.products.nodes) {
@@ -149,16 +163,26 @@ export async function loadShopifyCatalog(
   return buildShopifyCatalog(products);
 }
 
-let cached: { domain: string; token: string; at: number; catalog: Product[] } | undefined;
+type CachedCatalog = { domain: string; token: string; at: number; catalog: Product[] };
+let cached: CachedCatalog | undefined;
+const cachedSearches = new Map<string, CachedCatalog>();
 
-export async function getShopifyCatalog(): Promise<Product[]> {
+export async function getShopifyCatalog(search?: string): Promise<Product[]> {
+  const query = search === undefined ? undefined : shopifySearchSchema.parse(search);
   const token = readSecret("SHOPIFY_STOREFRONT_ACCESS_TOKEN");
   if (!token) throw new Error("SHOPIFY_STOREFRONT_ACCESS_TOKEN is not configured");
   const { storeDomain } = getShopifyStoreConfig();
-  if (cached?.domain === storeDomain && cached.token === token && Date.now() - cached.at < 60_000)
-    return cached.catalog;
-  const catalog = await loadShopifyCatalog();
-  cached = { domain: storeDomain, token, at: Date.now(), catalog };
+  const entry = query === undefined ? cached : cachedSearches.get(query);
+  if (entry?.domain === storeDomain && entry.token === token && Date.now() - entry.at < 60_000)
+    return entry.catalog;
+  const catalog = await loadShopifyCatalog(requestStorefront, query);
+  const next = { domain: storeDomain, token, at: Date.now(), catalog };
+  if (query === undefined) cached = next;
+  else {
+    cachedSearches.delete(query);
+    if (cachedSearches.size >= 20) cachedSearches.delete(cachedSearches.keys().next().value!);
+    cachedSearches.set(query, next);
+  }
   return catalog;
 }
 

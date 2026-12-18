@@ -6,6 +6,8 @@ import {
   shopifyCheckoutUrl,
   type ShopifyProduct,
   resolveShopifyStoreConfig,
+  shopifySearchSchema,
+  SHOP_SEARCH_MAX_LENGTH,
 } from "@/lib/shopify-core";
 import {
   createShopifyCheckout,
@@ -204,6 +206,65 @@ describe("Shopify catalog", () => {
       });
     await expect(loadShopifyCatalog(request)).rejects.toThrow(/pagination/);
   });
+
+  it("searches only products by relevance, includes sold-out items and paginates results and variants", async () => {
+    const p = product();
+    p.variants.nodes = [variant(11, "Black", "M", false)];
+    p.variants.pageInfo = { hasNextPage: true, endCursor: "variants-1" };
+    const responses = [
+      { products: { nodes: [p], pageInfo: { hasNextPage: true, endCursor: "search-1" } } },
+      {
+        node: {
+          variants: {
+            nodes: [variant(12, "Black", "L", false)],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      },
+      { products: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } },
+    ];
+    const calls: { query: string; variables: Record<string, unknown> }[] = [];
+    const request: StorefrontRequest = async (query, variables, schema) => {
+      calls.push({ query, variables });
+      return schema.parse(responses.shift());
+    };
+    const catalog = await loadShopifyCatalog(request, "  training tee  ");
+    expect(catalog[0]).toMatchObject({ name: "Training Tee", soldOut: true });
+    expect(catalog[0]?.variants).toHaveLength(2);
+    expect(calls[0]?.query).toContain("products: search(");
+    expect(calls[0]?.query).toContain("types: [PRODUCT]");
+    expect(calls[0]?.query).toContain("sortKey: RELEVANCE");
+    expect(calls[0]?.query).toContain("unavailableProducts: SHOW");
+    expect(calls.map((call) => call.variables)).toEqual([
+      { cursor: null, country: "US", query: "training tee" },
+      { id: p.id, cursor: "variants-1", country: "US" },
+      { cursor: "search-1", country: "US", query: "training tee" },
+    ]);
+  });
+
+  it("validates search input before making a Storefront request", async () => {
+    const request = vi.fn();
+    for (const search of ["", "   ", "a".repeat(SHOP_SEARCH_MAX_LENGTH + 1)]) {
+      await expect(loadShopifyCatalog(request, search)).rejects.toThrow();
+    }
+    expect(request).not.toHaveBeenCalled();
+    expect(shopifySearchSchema.safeParse(null).success).toBe(false);
+    expect(shopifySearchSchema.parse("a".repeat(SHOP_SEARCH_MAX_LENGTH))).toHaveLength(
+      SHOP_SEARCH_MAX_LENGTH,
+    );
+  });
+
+  it("distinguishes no matches from a failed search", async () => {
+    const empty: StorefrontRequest = async (_query, _variables, schema) =>
+      schema.parse({
+        products: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+      });
+    await expect(loadShopifyCatalog(empty, "unknown")).resolves.toEqual([]);
+    const failed: StorefrontRequest = async () => {
+      throw new Error("Storefront unavailable");
+    };
+    await expect(loadShopifyCatalog(failed, "tee")).rejects.toThrow("Storefront unavailable");
+  });
 });
 
 describe("Shopify checkout", () => {
@@ -310,6 +371,65 @@ describe("Shopify checkout", () => {
 });
 
 describe("Shopify transport", () => {
+  it("caches searches separately from the full catalog, expires them and isolates store/token changes", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "search-cache-test-token");
+    vi.stubEnv("SHOPIFY_STORE_DOMAIN", "search-development.myshopify.com");
+    let title = "Search tee";
+    const fetcher = vi.fn(async () =>
+      Response.json({
+        data: {
+          products: {
+            nodes: [{ ...product(), title }],
+            pageInfo: { hasNextPage: false, endCursor: null },
+          },
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(100_000);
+    try {
+      expect((await getShopifyCatalog("tee"))[0]?.name).toBe("Search tee");
+      await getShopifyCatalog("  tee  ");
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      title = "Full catalog tee";
+      expect((await getShopifyCatalog())[0]?.name).toBe(title);
+      expect((await getShopifyCatalog("tee"))[0]?.name).toBe("Search tee");
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      clock.mockReturnValue(160_001);
+      title = "Refreshed tee";
+      expect((await getShopifyCatalog("tee"))[0]?.name).toBe(title);
+      expect(fetcher).toHaveBeenCalledTimes(3);
+      vi.stubEnv("SHOPIFY_STORE_DOMAIN", "other-search-development.myshopify.com");
+      await getShopifyCatalog("tee");
+      expect(fetcher).toHaveBeenCalledTimes(4);
+      vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "rotated-search-test-token");
+      await getShopifyCatalog("tee");
+      expect(fetcher).toHaveBeenCalledTimes(5);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("bounds the search cache instead of retaining arbitrary query strings indefinitely", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "bounded-search-test-token");
+    const fetcher = vi.fn(async () =>
+      Response.json({
+        data: {
+          products: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } },
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    for (let i = 0; i <= 20; i++) await getShopifyCatalog(`bounded-${i}`);
+    expect(fetcher).toHaveBeenCalledTimes(21);
+    await getShopifyCatalog("bounded-20");
+    expect(fetcher).toHaveBeenCalledTimes(21);
+    await getShopifyCatalog("bounded-0");
+    expect(fetcher).toHaveBeenCalledTimes(22);
+  });
+
   it("targets the configured store and does not reuse another store's cached catalog", async () => {
     vi.stubGlobal("__env__", undefined);
     vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "catalog-domain-test-token");

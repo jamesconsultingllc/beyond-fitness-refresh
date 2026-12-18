@@ -4,6 +4,7 @@ import {
   shopifyCartSchema,
   shopifyCartInput,
   shopifyCheckoutUrl,
+  shopifyProductSchema,
   type ShopifyProduct,
   resolveShopifyStoreConfig,
   shopifySearchSchema,
@@ -33,6 +34,7 @@ const product = (): ShopifyProduct => ({
   id: "gid://shopify/Product/1",
   title: "Training Tee",
   description: "BPF tee",
+  category: null,
   featuredImage: { url: "https://cdn.shopify.com/tee.jpg" },
   variants: {
     nodes: [variant(11, "Black", "M"), variant(12, "Black", "L", false), variant(13, "White", "M")],
@@ -84,6 +86,40 @@ afterEach(() => {
 });
 
 describe("Shopify catalog", () => {
+  it.each([undefined, "tee"])(
+    "keeps assigned and unassigned styles across pages and colors (search: %s)",
+    async (search) => {
+      const category = { id: "gid://shopify/TaxonomyCategory/aa-1-13-8", name: "T-Shirts" };
+      const uncategorized = {
+        id: "gid://shopify/TaxonomyCategory/na",
+        name: "Nicht kategorisiert",
+      };
+      const nextPage = [
+        { ...product(), id: "gid://shopify/Product/2", category },
+        { ...product(), id: "gid://shopify/Product/3", category: uncategorized },
+      ];
+      const request: StorefrontRequest = async (query, { cursor }, schema) => {
+        expect(query).toContain("category { id name }");
+        return schema.parse({
+          products: {
+            nodes: cursor ? nextPage : [product()],
+            pageInfo: { hasNextPage: !cursor, endCursor: cursor ? null : "next" },
+          },
+        });
+      };
+      const catalog = await loadShopifyCatalog(request, search);
+      const categories = catalog.map((entry) => entry.category);
+      expect(categories).toEqual([null, null, category, category, null, null]);
+    },
+  );
+
+  it.each([
+    { id: "gid://shopify/Collection/1", name: "Collection" },
+    { id: "gid://shopify/TaxonomyCategory/aa", name: " " },
+  ])("rejects invalid taxonomy data: %j", (category) => {
+    expect(shopifyProductSchema.safeParse({ ...product(), category }).success).toBe(false);
+  });
+
   it("maps regular prices per variant and onto products without variant choices", () => {
     const p = product();
     p.variants.nodes = [

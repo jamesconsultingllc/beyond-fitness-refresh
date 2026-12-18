@@ -32,6 +32,8 @@ export type Product = {
   id: string;
   name: string;
   description: string;
+  /** Shopify taxonomy ID and localized label; null for unassigned products, absent on legacy data. */
+  category?: { id: string; name: string } | null;
   image?: string | undefined;
   /** Display price in cents (the lowest option's price). Stripe charges per Price at checkout. */
   price: number;

@@ -20,6 +20,7 @@ const VARIANT_FIELDS = `
 `;
 const PRODUCT_FIELDS = `
   id title description featuredImage { url }
+  category { id name }
   options {
     name
     optionValues { name swatch { color } }

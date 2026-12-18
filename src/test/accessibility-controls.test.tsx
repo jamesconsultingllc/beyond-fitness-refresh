@@ -303,7 +303,12 @@ describe("Shop category filters", () => {
     const updated = { id: "gid://shopify/TaxonomyCategory/aa-1", name: "Hats" };
     customProducts = [
       hat,
-      { ...tees[0]!, id: "navy", color: "Navy", category: updated, updatedAt: 2 },
+      ...tees.map((product, index) => ({
+        ...product,
+        ...(index === 0 ? { id: "navy", color: "Navy" } : {}),
+        category: updated,
+        updatedAt: 2,
+      })),
     ];
     searchProducts["tee"] = tees;
     vi.mocked(ShopRoute.useSearch).mockReturnValue({ q: "tee", category: "aa-1" });

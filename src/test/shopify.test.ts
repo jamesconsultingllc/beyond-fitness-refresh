@@ -607,6 +607,88 @@ describe("Shopify transport", () => {
     await expect(getShopifyCatalog(undefined, { fresh: true })).rejects.toThrow();
   });
 
+  it.each(["catalog", "search"])(
+    "keeps a newer searched color in the checkout catalog when %s loads first",
+    async (first) => {
+      vi.stubGlobal("__env__", undefined);
+      vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", `search-checkout-${first}-test-token`);
+      vi.stubEnv("SHOPIFY_STORE_DOMAIN", "search-checkout.myshopify.com");
+      const updated = {
+        ...product(),
+        updatedAt: "2026-01-16T12:00:00Z",
+        category: { id: "gid://shopify/TaxonomyCategory/aa-2", name: "Hats" },
+        variants: {
+          nodes: [variant(21, "Navy", "M"), variant(22, "Green", "M")],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      };
+      const fetcher = vi.fn(async (_input: RequestInfo | URL, init: RequestInit) => {
+        const { variables } = JSON.parse(String(init.body));
+        return Response.json({
+          data: {
+            products: {
+              nodes: [variables.query ? updated : product()],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        });
+      });
+      vi.stubGlobal("fetch", fetcher);
+
+      if (first === "catalog") await getShopifyCatalog();
+      const search = await getShopifyCatalog("tee", { fresh: true });
+      const full = await getShopifyCatalog();
+      const navy = search.find((entry) => entry.color === "Navy")!;
+      const variantId = navy.variants![0]!.priceId;
+
+      expect(full).toEqual(search);
+      expect(full.map((entry) => entry.color)).toEqual(["Navy", "Green"]);
+      expect(shopifyCartInput([{ priceId: variantId, quantity: 1 }], full).lines).toEqual([
+        { merchandiseId: variantId, quantity: 1 },
+      ]);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("serves newer variants on a search cache hit without changing its matches or rank", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "cached-search-revisions-test-token");
+    vi.stubEnv("SHOPIFY_STORE_DOMAIN", "cached-search-revisions.myshopify.com");
+    const other = {
+      ...product(),
+      id: "gid://shopify/Product/2",
+      title: "Cap",
+      variants: { ...product().variants, nodes: [variant(20, "Red", "M")] },
+    };
+    const updated = {
+      ...product(),
+      updatedAt: "2026-01-16T12:00:00Z",
+      category: { id: "gid://shopify/TaxonomyCategory/aa-2", name: "Hats" },
+      variants: { ...product().variants, nodes: [variant(21, "Navy", "M")] },
+    };
+    const envelope = (nodes: ShopifyProduct[]) =>
+      Response.json({
+        data: { products: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } },
+      });
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(envelope([product(), other]))
+      .mockResolvedValueOnce(envelope([other, product()]))
+      .mockResolvedValueOnce(envelope([updated]));
+    vi.stubGlobal("fetch", fetcher);
+    await getShopifyCatalog();
+    await getShopifyCatalog("gear");
+    await getShopifyCatalog("navy");
+
+    const results = await getShopifyCatalog("gear");
+    expect(results).toEqual(buildShopifyCatalog([other, updated]));
+    const variantId = results[1]!.variants![0]!.priceId;
+    expect(
+      shopifyCartInput([{ priceId: variantId, quantity: 1 }], await getShopifyCatalog()).lines,
+    ).toEqual([{ merchandiseId: variantId, quantity: 1 }]);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
   it("caches searches separately from the full catalog, expires them and isolates store/token changes", async () => {
     vi.stubGlobal("__env__", undefined);
     vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "search-cache-test-token");

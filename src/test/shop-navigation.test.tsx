@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createBrowserHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { catalogQuery, catalogSearchQuery, refreshCatalog, type Product } from "@/lib/catalog";
 import { seedPages } from "@/lib/content-seeds";
 import { routeTree } from "@/routeTree.gen";
@@ -17,6 +17,18 @@ vi.mock("@/lib/catalog", async (original) => ({
   ...(await original<typeof import("@/lib/catalog")>()),
   refreshCatalog: vi.fn(),
 }));
+
+const scrollTargets: Element[] = [];
+
+beforeEach(() => {
+  scrollTargets.length = 0;
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+    configurable: true,
+    value: function (this: Element) {
+      scrollTargets.push(this);
+    },
+  });
+});
 
 afterEach(() => {
   cleanup();
@@ -43,12 +55,18 @@ it("hydrates only the public catalog before rendering the Shop menu", async () =
       category: { id: "gid://shopify/TaxonomyCategory/aa-2", name: "Hats" },
     },
   ];
-  server.options.context.queryClient.setQueryData(catalogQuery.queryKey, catalog);
+  const catalogUpdatedAt = Date.now() - 65_000;
+  server.options.context.queryClient.setQueryData(catalogQuery.queryKey, catalog, {
+    updatedAt: catalogUpdatedAt,
+  });
   server.options.context.queryClient.setQueryData(["admin"], { draft: true });
   const snapshot = await server.options.dehydrate!();
-  expect(snapshot).toEqual({ catalog });
+  expect(snapshot).toEqual({ catalog, catalogUpdatedAt });
   await browser.options.hydrate!(snapshot);
   expect(browser.options.context.queryClient.getQueryData(catalogQuery.queryKey)).toEqual(catalog);
+  expect(
+    browser.options.context.queryClient.getQueryState(catalogQuery.queryKey)?.dataUpdatedAt,
+  ).toBe(catalogUpdatedAt);
 });
 
 it.each(["pending", "ready", "missing", "error"])(
@@ -137,6 +155,7 @@ it.each(["pending", "ready", "missing", "error"])(
       if (state === "pending") await act(async () => finish());
       expect(screen.getByRole("searchbox")).toHaveValue("tee");
       expect(document.getElementById("products-heading")).toHaveFocus();
+      expect(scrollTargets).toContain(document.getElementById("products-heading"));
       expect(router.state.location.search).toEqual({ q: "tee", category: "aa-1" });
       fireEvent.click(screen.getByRole("radio", { name: "Hats" }));
       await waitFor(() => expect(screen.getByRole("radio", { name: "Hats" })).toBeChecked());

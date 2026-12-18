@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import type { z } from "zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalogQuery, catalogSearchQuery, refreshCatalog, useCatalog } from "@/lib/catalog";
+import { resolveLine } from "@/lib/cart";
+import { buildShopifyCatalog, shopifyCartInput, type ShopifyProduct } from "@/lib/shopify-core";
 import type { Product } from "@/lib/catalog-core";
 
 const mocks = vi.hoisted(() => ({ search: vi.fn(), catalog: vi.fn() }));
@@ -23,6 +25,41 @@ vi.mock("@tanstack/react-start", () => ({
 
 const tee: Product = { id: "tee", name: "Tee", description: "", price: 2500 };
 const cap: Product = { id: "cap", name: "Cap", description: "", price: 1500 };
+
+function pendingCatalog() {
+  let resolve!: (products: Product[]) => void;
+  const promise = new Promise<Product[]>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
+}
+
+function shopifyTee(
+  updatedAt: string,
+  colors: [string, number][],
+  category: ShopifyProduct["category"],
+) {
+  return buildShopifyCatalog([
+    {
+      id: "gid://shopify/Product/1",
+      title: "Tee",
+      description: "",
+      updatedAt,
+      category,
+      featuredImage: null,
+      variants: {
+        nodes: colors.map(([color, id]) => ({
+          id: `gid://shopify/ProductVariant/${id}`,
+          availableForSale: true,
+          price: { amount: "25.00", currencyCode: "USD" },
+          selectedOptions: [{ name: "Color", value: color }],
+          image: null,
+        })),
+        pageInfo: { hasNextPage: false, endCursor: null },
+      },
+    },
+  ]);
+}
 
 afterEach(() => {
   cleanup();
@@ -72,6 +109,244 @@ describe("Catalog search queries", () => {
     expect(client.getQueryState(catalogSearchQuery("tee").queryKey)?.dataUpdatedAt).toBe(
       originalTime,
     );
+  });
+
+  it("preserves newer search revisions when an older full refresh arrives later", async () => {
+    const client = new QueryClient();
+    const searchKey = catalogSearchQuery("tee").queryKey;
+    const olderCategory = { id: "gid://shopify/TaxonomyCategory/aa-1", name: "Shirts" };
+    const newerCategory = { id: "gid://shopify/TaxonomyCategory/aa-2", name: "Hats" };
+    const olderSearch = shopifyTee(
+      "2026-01-01T00:00:00Z",
+      [
+        ["Red", 501],
+        ["Green", 503],
+      ],
+      olderCategory,
+    );
+    const newerSearch = shopifyTee(
+      "2026-01-03T00:00:00Z",
+      [
+        ["Blue", 502],
+        ["Green", 504],
+      ],
+      newerCategory,
+    );
+    const olderCatalog = shopifyTee(
+      "2026-01-02T00:00:00Z",
+      [
+        ["Red", 501],
+        ["Green", 503],
+      ],
+      olderCategory,
+    );
+    client.setQueryData(searchKey, newerSearch);
+    client.setQueryData(catalogSearchQuery("older").queryKey, olderSearch);
+    mocks.catalog.mockResolvedValue([...olderCatalog, cap]);
+
+    await refreshCatalog(client);
+
+    expect(client.getQueryData(searchKey)).toEqual(newerSearch);
+    expect(client.getQueryData(catalogSearchQuery("older").queryKey)).toEqual(newerSearch);
+    const fullCatalog = client.getQueryData<Product[]>(catalogQuery.queryKey)!;
+    expect(fullCatalog).toEqual([...newerSearch, cap]);
+    const blue = newerSearch.find((product) => product.color === "Blue")!;
+    const line = { productId: blue.id, priceId: blue.priceId!, quantity: 1 };
+    expect(resolveLine(line, fullCatalog)).toMatchObject({ product: blue, soldOut: false });
+    expect(shopifyCartInput([{ priceId: blue.priceId!, quantity: 1 }], fullCatalog)).toEqual({
+      lines: [{ merchandiseId: blue.priceId, quantity: 1 }],
+      buyerIdentity: { countryCode: "US" },
+    });
+  });
+
+  it("merges a newer in-flight search into the full catalog after a stale refresh", async () => {
+    const client = new QueryClient();
+    const olderCatalog = shopifyTee(
+      "2026-01-01T00:00:00Z",
+      [
+        ["Red", 501],
+        ["Green", 503],
+      ],
+      null,
+    );
+    const newerSearch = shopifyTee(
+      "2026-01-02T00:00:00Z",
+      [
+        ["Blue", 502],
+        ["Green", 504],
+      ],
+      null,
+    );
+    mocks.catalog.mockResolvedValueOnce([...olderCatalog, cap]);
+    await client.fetchQuery(catalogQuery);
+    const pending = pendingCatalog();
+    mocks.search.mockReturnValueOnce(pending.promise);
+    const search = client.fetchQuery(catalogSearchQuery("tee"));
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledWith("tee"));
+    mocks.catalog.mockResolvedValueOnce([...olderCatalog, cap]);
+    await refreshCatalog(client);
+    const updatedAt = client.getQueryState(catalogQuery.queryKey)?.dataUpdatedAt;
+    pending.resolve(newerSearch);
+    await expect(search).resolves.toEqual(newerSearch);
+
+    const fullCatalog = client.getQueryData<Product[]>(catalogQuery.queryKey)!;
+    expect(fullCatalog).toEqual([...newerSearch, cap]);
+    expect(client.getQueryState(catalogQuery.queryKey)?.dataUpdatedAt).toBe(updatedAt);
+    const blue = newerSearch.find((product) => product.color === "Blue")!;
+    const line = { productId: blue.id, priceId: blue.priceId!, quantity: 1 };
+    expect(resolveLine(line, fullCatalog)).toMatchObject({ product: blue, soldOut: false });
+    expect(shopifyCartInput([{ priceId: blue.priceId!, quantity: 1 }], fullCatalog)).toEqual({
+      lines: [{ merchandiseId: blue.priceId, quantity: 1 }],
+      buyerIdentity: { countryCode: "US" },
+    });
+  });
+
+  it("keeps newly published matches alongside a newer revision of a known style", async () => {
+    const client = new QueryClient();
+    const original = shopifyTee("2026-01-01T00:00:00Z", [["Red", 501]], null);
+    const updated = shopifyTee("2026-01-02T00:00:00Z", [["Blue", 502]], null);
+    mocks.catalog.mockResolvedValueOnce(original);
+    await client.fetchQuery(catalogQuery);
+    mocks.search.mockResolvedValueOnce([cap, ...updated]);
+
+    await expect(client.fetchQuery(catalogSearchQuery("gear"))).resolves.toEqual([cap, ...updated]);
+    expect(client.getQueryData(catalogQuery.queryKey)).toEqual(updated);
+  });
+
+  it("only drops search-only products after a fresh read, not an ordinary cached read", async () => {
+    const client = new QueryClient();
+    const search = catalogSearchQuery("gear");
+    mocks.search.mockResolvedValueOnce([cap, tee]);
+    await client.fetchQuery(search);
+    mocks.catalog.mockResolvedValue([tee]);
+
+    await client.fetchQuery(catalogQuery);
+    expect(client.getQueryData(search.queryKey)).toEqual([cap, tee]);
+    await refreshCatalog(client);
+    expect(client.getQueryData(search.queryKey)).toEqual([tee]);
+  });
+
+  it.each([false, true])(
+    "only prunes an in-flight search when the intervening full read was fresh (fresh=%s)",
+    async (fresh) => {
+      const client = new QueryClient();
+      const { promise, resolve } = pendingCatalog();
+      mocks.search.mockReturnValueOnce(promise);
+      const search = client.fetchQuery(catalogSearchQuery("gear"));
+      await waitFor(() => expect(mocks.search).toHaveBeenCalledWith("gear"));
+      mocks.catalog.mockResolvedValueOnce([tee]);
+      await (fresh ? refreshCatalog(client) : client.fetchQuery(catalogQuery));
+
+      resolve([cap, tee]);
+      await expect(search).resolves.toEqual(fresh ? [tee] : [cap, tee]);
+    },
+  );
+
+  it.each([false, true])(
+    "uses the verified membership even after a different cached read (match retained=%s)",
+    async (retained) => {
+      const client = new QueryClient();
+      const original = shopifyTee("2026-01-01T00:00:00Z", [["Red", 501]], null);
+      const updated = shopifyTee("2026-01-02T00:00:00Z", [["Blue", 502]], null);
+      const pending = pendingCatalog();
+      mocks.search.mockReturnValueOnce(pending.promise);
+      const search = client.fetchQuery(catalogSearchQuery("gear"));
+      await waitFor(() => expect(mocks.search).toHaveBeenCalledWith("gear"));
+      mocks.catalog
+        .mockResolvedValueOnce(retained ? [...original, cap] : original)
+        .mockResolvedValueOnce(retained ? updated : [...updated, cap]);
+      await refreshCatalog(client);
+      await client.fetchQuery({ ...catalogQuery, staleTime: 0 });
+
+      pending.resolve([cap, ...original]);
+      await expect(search).resolves.toEqual(retained ? [cap, ...updated] : updated);
+    },
+  );
+
+  it.each(["search resolves first", "catalog resolves first"])(
+    "keeps the newest revision when the full catalog and search resolve concurrently (%s)",
+    async (order) => {
+      const client = new QueryClient();
+      const olderCatalog = shopifyTee("2026-01-01T00:00:00Z", [["Red", 501]], null);
+      const newerSearch = shopifyTee("2026-01-02T00:00:00Z", [["Blue", 502]], null);
+      const pendingFull = pendingCatalog();
+      const pendingSearch = pendingCatalog();
+      mocks.catalog.mockReturnValueOnce(pendingFull.promise);
+      mocks.search.mockReturnValueOnce(pendingSearch.promise);
+      const catalog = client.fetchQuery(catalogQuery);
+      const search = client.fetchQuery(catalogSearchQuery("tee"));
+      await waitFor(() => {
+        expect(mocks.catalog).toHaveBeenCalled();
+        expect(mocks.search).toHaveBeenCalledWith("tee");
+      });
+
+      if (order === "search resolves first") {
+        pendingSearch.resolve(newerSearch);
+        pendingFull.resolve([...olderCatalog, cap]);
+      } else {
+        pendingFull.resolve([...olderCatalog, cap]);
+        pendingSearch.resolve(newerSearch);
+      }
+      await Promise.all([catalog, search]);
+
+      expect(client.getQueryData(catalogQuery.queryKey)).toEqual([...newerSearch, cap]);
+    },
+  );
+
+  it("keeps an invalidated full catalog stale when a search supplies a newer revision", async () => {
+    const client = new QueryClient();
+    const olderCatalog = shopifyTee("2026-01-01T00:00:00Z", [["Red", 501]], null);
+    const newerSearch = shopifyTee("2026-01-02T00:00:00Z", [["Blue", 502]], null);
+    mocks.catalog.mockResolvedValueOnce([...olderCatalog, cap]);
+    await client.fetchQuery(catalogQuery);
+    await client.invalidateQueries({
+      queryKey: catalogQuery.queryKey,
+      exact: true,
+      refetchType: "none",
+    });
+    mocks.search.mockResolvedValueOnce(newerSearch);
+
+    await client.fetchQuery(catalogSearchQuery("tee"));
+
+    expect(client.getQueryData(catalogQuery.queryKey)).toEqual([...newerSearch, cap]);
+    expect(client.getQueryState(catalogQuery.queryKey)?.isInvalidated).toBe(true);
+  });
+
+  it("does not turn a failed full read into a success when a partial search completes", async () => {
+    const client = new QueryClient();
+    const original = shopifyTee("2026-01-01T00:00:00Z", [["Red", 501]], null);
+    const updated = shopifyTee("2026-01-02T00:00:00Z", [["Blue", 502]], null);
+    client.setQueryData(catalogQuery.queryKey, original);
+    const error = new Error("Catalog unavailable");
+    await expect(
+      client.fetchQuery({
+        ...catalogQuery,
+        queryFn: () => Promise.reject(error),
+        staleTime: 0,
+        retry: false,
+      }),
+    ).rejects.toBe(error);
+    mocks.search.mockResolvedValueOnce(updated);
+    await client.fetchQuery(catalogSearchQuery("tee"));
+
+    expect(client.getQueryState(catalogQuery.queryKey)).toMatchObject({
+      status: "error",
+      error,
+      data: updated,
+    });
+  });
+
+  it("removes deleted styles from cached searches on a full refresh", async () => {
+    const client = new QueryClient();
+    const cachedSearch = shopifyTee("2026-01-01T00:00:00Z", [["Red", 501]], null);
+    const searchKey = catalogSearchQuery("tee").queryKey;
+    client.setQueryData(searchKey, cachedSearch);
+    mocks.catalog.mockResolvedValue([cap]);
+
+    await refreshCatalog(client);
+
+    expect(client.getQueryData(searchKey)).toEqual([]);
+    expect(client.getQueryData(catalogQuery.queryKey)).toEqual([cap]);
   });
 
   it.each([false, true])(

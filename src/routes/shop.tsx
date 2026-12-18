@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useId, useRef, useState, type ReactNode } from "react";
-import { ShoppingCart } from "lucide-react";
+import { Search, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { ContentRenderer } from "@/components/content/ContentRenderer";
 import { useSuspenseQuery } from "@tanstack/react-query";
@@ -14,6 +14,7 @@ import { formatMoney } from "@/lib/checkout";
 import { catalogQuery, useCatalog, type Product } from "@/lib/catalog";
 import { groupByStyle, productLabel, type ShopStyle } from "@/lib/catalog-core";
 import { cn } from "@/lib/utils";
+import { SHOP_SEARCH_MAX_LENGTH } from "@/lib/shopify-core";
 
 export const Route = createFileRoute("/shop")({
   // Server-render with the catalog; a Shopify failure shows the error state below, not a crash.
@@ -49,14 +50,27 @@ function Shop() {
 }
 
 function Products() {
-  const { data, isPending, isFetching, isError, refetch } = useCatalog();
+  const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const { data, isPending, isFetching, isError, refetch } = useCatalog(submittedSearch);
+  const searchId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [retrying, setRetrying] = useState(false);
-  const status = isFetching
-    ? "Loading products."
-    : isError
-      ? "The shop couldn't load right now. Try again."
-      : `${groupByStyle(data ?? []).length} products available to browse.`;
+  const styles = groupByStyle(data ?? []);
+  const errorMessage = submittedSearch
+    ? "The shop couldn't search right now. Try again."
+    : "The shop couldn't load right now. Try again.";
+  const status =
+    isPending || isFetching
+      ? submittedSearch
+        ? `Searching products for "${submittedSearch}".`
+        : "Loading products."
+      : isError
+        ? errorMessage
+        : submittedSearch
+          ? `${styles.length} ${styles.length === 1 ? "product" : "products"} found for "${submittedSearch}".`
+          : `${styles.length} products available to browse.`;
   async function retry(event: React.MouseEvent<HTMLButtonElement>) {
     const button = event.currentTarget;
     const hadFocus = document.activeElement === button;
@@ -78,7 +92,49 @@ function Products() {
       >
         Shop products
       </h3>
-      <p role="status" aria-atomic="true" className="sr-only">
+      <search aria-label="Shop products">
+        <form
+          className="mb-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const query = search.trim();
+            setSearch(query);
+            if (query === submittedSearch) void refetch();
+            else setSubmittedSearch(query);
+          }}
+        >
+          <label htmlFor={searchId} className="mb-2 block text-sm font-semibold">
+            Search products
+          </label>
+          <div className="flex flex-wrap gap-3">
+            <input
+              ref={searchInput}
+              id={searchId}
+              name="q"
+              type="search"
+              maxLength={SHOP_SEARCH_MAX_LENGTH}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="h-11 min-w-0 flex-[1_1_16rem] rounded-md border border-border bg-background px-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <button type="submit" className="btn-copper">
+              <Search className="size-4" aria-hidden="true" /> Search
+            </button>
+            <button
+              type="button"
+              className="btn-outline"
+              onClick={() => {
+                setSearch("");
+                setSubmittedSearch("");
+                searchInput.current?.focus();
+              }}
+            >
+              Clear search
+            </button>
+          </div>
+        </form>
+      </search>
+      <p role="status" aria-atomic="true" className="mb-6 text-sm text-muted-foreground">
         {status}
       </p>
       <div aria-busy={isFetching}>
@@ -90,7 +146,7 @@ function Products() {
           </ul>
         ) : isError || retrying ? (
           <div className="rounded-xl border border-border p-8 text-center">
-            <p className="text-lg">The shop couldn't load right now.</p>
+            <p className="text-lg">{errorMessage}</p>
             <button
               type="button"
               onClick={retry}
@@ -102,11 +158,13 @@ function Products() {
           </div>
         ) : !data || data.length === 0 ? (
           <p className="rounded-xl border border-border p-8 text-center text-lg text-muted-foreground">
-            New gear is coming soon. Check back shortly!
+            {submittedSearch
+              ? "No matching products. Try another search or clear your search to browse all products."
+              : "New gear is coming soon. Check back shortly!"}
           </p>
         ) : (
           <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-            {groupByStyle(data).map((style) => (
+            {styles.map((style) => (
               <li key={style.key}>
                 <StyleCard style={style} />
               </li>

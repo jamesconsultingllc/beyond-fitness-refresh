@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
 import type { Product } from "./catalog-core";
+import { shopifySearchSchema } from "./shopify-core";
 
 export type { Product, ProductVariant } from "./catalog-core";
 
@@ -14,6 +15,18 @@ const getCatalogFn = createServerFn({ method: "GET" }).handler(async (): Promise
   }
 });
 
+const searchCatalogFn = createServerFn({ method: "GET" })
+  .inputValidator(shopifySearchSchema)
+  .handler(async ({ data }): Promise<Product[]> => {
+    const { getShopifyCatalog } = await import("./shopify.server");
+    try {
+      return await getShopifyCatalog(data);
+    } catch {
+      console.error("Shopify product search failed");
+      throw new Error("The shop couldn't search right now. Please try again in a moment.");
+    }
+  });
+
 /** The Shopify catalog. Prefetched by the shop route for server rendering. */
 export const catalogQuery = queryOptions({
   queryKey: ["catalog"],
@@ -22,6 +35,14 @@ export const catalogQuery = queryOptions({
   retry: 1,
 });
 
-export function useCatalog() {
-  return useQuery(catalogQuery);
+export const catalogSearchQuery = (search: string) =>
+  queryOptions({
+    queryKey: ["catalog", "search", search],
+    queryFn: () => searchCatalogFn({ data: search }),
+    staleTime: 60_000,
+    retry: 1,
+  });
+
+export function useCatalog(search = "") {
+  return useQuery(search ? catalogSearchQuery(search) : catalogQuery);
 }

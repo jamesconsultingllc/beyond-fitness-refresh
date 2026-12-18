@@ -18,8 +18,10 @@ const mocks = vi.hoisted(() => ({
   catalogError: false,
   catalogFetching: false,
   refetch: vi.fn(),
+  catalogSearch: vi.fn(),
 }));
 let customProducts: Product[] | undefined;
+let searchProducts: Record<string, Product[]> = {};
 const products: Product[] = [
   {
     id: "red",
@@ -79,13 +81,16 @@ const rows: InventoryRow[] = [
 
 vi.mock("@/lib/catalog", () => ({
   catalogQuery: {},
-  useCatalog: () => ({
-    data: customProducts ?? products,
-    isPending: false,
-    isError: mocks.catalogError,
-    isFetching: mocks.catalogFetching,
-    refetch: mocks.refetch,
-  }),
+  useCatalog: (search = "") => {
+    mocks.catalogSearch(search);
+    return {
+      data: search ? (searchProducts[search] ?? []) : (customProducts ?? products),
+      isPending: false,
+      isError: mocks.catalogError,
+      isFetching: mocks.catalogFetching,
+      refetch: mocks.refetch,
+    };
+  },
 }));
 vi.mock("@/lib/shopify", () => ({
   shopifyStoreQuery: {},
@@ -112,6 +117,7 @@ vi.mock("@/components/admin/photo-upload", () => ({
 
 beforeEach(() => {
   customProducts = undefined;
+  searchProducts = {};
   mocks.catalogError = false;
   mocks.catalogFetching = false;
   vi.stubGlobal(
@@ -157,6 +163,75 @@ const sizeAndType = (size: string, type: string, typeName = "Type") => [
   { name: "Size", value: size },
   { name: typeName, value: type },
 ];
+
+describe("Shop product search", () => {
+  it("submits a trimmed query, preserves sold-out results and clears back to the full shop", () => {
+    searchProducts["green tee"] = [products[2]!];
+    renderShop();
+    const search = screen.getByRole("searchbox", { name: "Search products" });
+    expect(search).toHaveAttribute("maxlength", "200");
+    fireEvent.change(search, { target: { value: "  green tee  " } });
+    expect(mocks.catalogSearch).toHaveBeenLastCalledWith("");
+    search.focus();
+    fireEvent.submit(search.closest("form")!);
+    expect(mocks.catalogSearch).toHaveBeenLastCalledWith("green tee");
+    expect(search).toHaveValue("green tee");
+    expect(search).toHaveFocus();
+    expect(screen.getByText('1 product found for "green tee".')).toHaveAttribute("role", "status");
+    expect(screen.getByRole("button", { name: "Sold out" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Add to cart" })).not.toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "draft query" } });
+    expect(screen.getByText('1 product found for "green tee".')).toBeInTheDocument();
+    const clear = screen.getByRole("button", { name: "Clear search" });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("");
+    expect(mocks.catalogSearch).toHaveBeenLastCalledWith("");
+    expect(screen.getByRole("button", { name: "Add to cart" })).toBeEnabled();
+  });
+
+  it("shows a query-specific empty state, loading feedback and recoverable search errors", async () => {
+    const view = renderShop();
+    const search = screen.getByRole("searchbox", { name: "Search products" });
+    fireEvent.change(search, { target: { value: "missing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(screen.getByText('0 products found for "missing".')).toBeInTheDocument();
+    expect(screen.getByText(/No matching products/)).toBeInTheDocument();
+    expect(screen.queryByText(/New gear is coming soon/)).not.toBeInTheDocument();
+    mocks.catalogFetching = true;
+    view.rerender();
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent('Searching products for "missing".');
+    expect(status.closest('[aria-busy="true"]')).toBeNull();
+    expect(search).toBeEnabled();
+    mocks.catalogFetching = false;
+    mocks.catalogError = true;
+    view.rerender();
+    expect(status).toHaveTextContent("The shop couldn't search right now. Try again.");
+    expect(screen.queryByText(/No matching products/)).not.toBeInTheDocument();
+    mocks.refetch.mockResolvedValueOnce({ isError: true });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(mocks.refetch).toHaveBeenCalledTimes(1));
+    expect(mocks.catalogSearch).toHaveBeenLastCalledWith("missing");
+    expect(search).toHaveValue("missing");
+  });
+
+  it("submits whitespace as browsing all products and lets the same query be retried", () => {
+    renderShop();
+    const search = screen.getByRole("searchbox", { name: "Search products" });
+    fireEvent.change(search, { target: { value: "   " } });
+    fireEvent.submit(search.closest("form")!);
+    expect(mocks.catalogSearch).toHaveBeenLastCalledWith("");
+    expect(search).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Add to cart" })).toBeEnabled();
+    fireEvent.change(search, { target: { value: "tee" } });
+    fireEvent.submit(search.closest("form")!);
+    mocks.refetch.mockClear();
+    fireEvent.submit(search.closest("form")!);
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("Accessible selection controls", () => {
   it("updates visible and announced sale prices with the selected variant and color", () => {

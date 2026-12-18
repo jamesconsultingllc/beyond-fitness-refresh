@@ -62,33 +62,44 @@ describe("Catalog search queries", () => {
 
   it("refreshes cached search stock and prices without changing membership or ordering", async () => {
     const client = new QueryClient();
-    client.setQueryData(catalogSearchQuery("tee").queryKey, [tee]);
+    const originalTime = Date.now() - 70_000;
+    client.setQueryData(catalogSearchQuery("tee").queryKey, [tee], { updatedAt: originalTime });
     mocks.catalog.mockResolvedValue([cap, { ...tee, soldOut: true, price: 4200 }]);
     await refreshCatalog(client);
     expect(client.getQueryData(catalogSearchQuery("tee").queryKey)).toEqual([
       { ...tee, soldOut: true, price: 4200 },
     ]);
+    expect(client.getQueryState(catalogSearchQuery("tee").queryKey)?.dataUpdatedAt).toBe(
+      originalTime,
+    );
   });
 
-  it("allows a new search to finish if an abandoned detail refresh completes meanwhile", async () => {
-    const client = new QueryClient();
-    let finishSearch: (products: Product[]) => void = () => {
-      throw new Error("Search has not started");
-    };
-    mocks.search.mockImplementation(
-      () =>
-        new Promise<Product[]>((resolve) => {
-          finishSearch = resolve;
-        }),
-    );
-    const search = client.fetchQuery(catalogSearchQuery("tee"));
-    await waitFor(() => expect(mocks.search).toHaveBeenCalled());
-    mocks.catalog.mockResolvedValue([{ ...tee, soldOut: true, price: 4200 }, cap]);
-    await refreshCatalog(client);
-    finishSearch([tee]);
-    await expect(search).resolves.toEqual([{ ...tee, soldOut: true, price: 4200 }]);
-    expect(client.getQueryState(catalogSearchQuery("tee").queryKey)?.status).toBe("success");
-  });
+  it.each([false, true])(
+    "allows an active search to finish during detail refresh (cached=%s)",
+    async (cached) => {
+      const client = new QueryClient();
+      if (cached)
+        client.setQueryData(catalogSearchQuery("tee").queryKey, [tee], {
+          updatedAt: Date.now() - 70_000,
+        });
+      let finishSearch: (products: Product[]) => void = () => {
+        throw new Error("Search has not started");
+      };
+      mocks.search.mockImplementation(
+        () =>
+          new Promise<Product[]>((resolve) => {
+            finishSearch = resolve;
+          }),
+      );
+      const search = client.fetchQuery(catalogSearchQuery("tee"));
+      await waitFor(() => expect(mocks.search).toHaveBeenCalled());
+      mocks.catalog.mockResolvedValue([{ ...tee, soldOut: true, price: 4200 }, cap]);
+      await refreshCatalog(client);
+      finishSearch([tee, cap]);
+      await expect(search).resolves.toEqual([{ ...tee, soldOut: true, price: 4200 }, cap]);
+      expect(client.getQueryState(catalogSearchQuery("tee").queryKey)?.status).toBe("success");
+    },
+  );
 
   it("isolates searches from the cart catalog and ignores a late earlier response", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

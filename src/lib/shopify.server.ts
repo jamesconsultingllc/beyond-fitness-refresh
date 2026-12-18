@@ -204,7 +204,8 @@ export async function getShopifyCatalog(
     domain: storeDomain,
     token,
     at: Date.now(),
-    generation: newerFull?.generation ?? started,
+    // Stock reconciliation must not advance a search's own membership ordering.
+    generation: query === undefined ? (newerFull?.generation ?? started) : started,
     catalog,
   };
   if (query === undefined) {
@@ -217,7 +218,6 @@ export async function getShopifyCatalog(
       )
         cachedSearches.set(search, {
           ...entry,
-          generation: next.generation,
           catalog: reconcileCatalogRows(entry.catalog, catalog),
         });
     }

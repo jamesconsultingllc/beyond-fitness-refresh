@@ -207,31 +207,50 @@ describe("Product details", () => {
     expect(screen.queryByRole("button", { name: "Add to cart" })).not.toBeInTheDocument();
   });
 
-  it("requires a deliberate color choice if the selected color disappears", async () => {
-    const client = new QueryClient();
-    client.setQueryData(catalogQuery.queryKey, products);
-    render(
-      <QueryClientProvider client={client}>
-        <ProductDetailsContent loadedStyle={style} loadedCatalog={products} initialColor="Blue" />
-      </QueryClientProvider>,
-    );
-    await waitFor(() => expect(client.getQueryData(catalogQuery.queryKey)).toEqual(products));
-    await act(async () => {
-      client.setQueryData(catalogQuery.queryKey, [products[0]!]);
-    });
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Choose color" })).toBeDisabled(),
-    );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "The selected color is no longer available.",
-    );
-    expect(screen.getByRole("radio", { name: "Red" })).toHaveAttribute("aria-checked", "false");
-    fireEvent.click(screen.getByRole("radio", { name: "Red" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
-    expect(mocks.add).toHaveBeenCalledWith(
-      expect.objectContaining({ priceId: "gid://shopify/ProductVariant/1" }),
-    );
-  });
+  it.each([false, true])(
+    "requires deliberate color reselection (arrowHeld=%s)",
+    async (arrowHeld) => {
+      const client = new QueryClient();
+      client.setQueryData(catalogQuery.queryKey, products);
+      render(
+        <QueryClientProvider client={client}>
+          <ProductDetailsContent
+            loadedStyle={style}
+            loadedCatalog={products}
+            initialColor={arrowHeld ? "Red" : "Blue"}
+          />
+        </QueryClientProvider>,
+      );
+      await waitFor(() => expect(client.getQueryData(catalogQuery.queryKey)).toEqual(products));
+      if (arrowHeld) {
+        const red = screen.getByRole("radio", { name: "Red" });
+        red.focus();
+        fireEvent.keyDown(red, { key: "ArrowRight" });
+        await waitFor(() => expect(screen.getByRole("radio", { name: "Blue" })).toHaveFocus());
+      } else {
+        screen.getByRole("radio", { name: "Blue" }).focus();
+      }
+      await act(async () => {
+        client.setQueryData(catalogQuery.queryKey, [products[0]!]);
+      });
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Choose color" })).toBeDisabled(),
+      );
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "The selected color is no longer available.",
+      );
+      expect(screen.getByRole("radio", { name: "Red" })).toHaveAttribute("aria-checked", "false");
+      expect(screen.getByRole("radio", { name: "Red" })).toHaveFocus();
+      if (arrowHeld)
+        fireEvent.keyUp(screen.getByRole("radio", { name: "Red" }), { key: "ArrowRight" });
+      fireEvent.click(screen.getByRole("radio", { name: "Red" }));
+      expect(screen.getByRole("radio", { name: "Red" })).toHaveFocus();
+      fireEvent.click(screen.getByRole("button", { name: "Add to cart" }));
+      expect(mocks.add).toHaveBeenCalledWith(
+        expect.objectContaining({ priceId: "gid://shopify/ProductVariant/1" }),
+      );
+    },
+  );
 
   it("hydrates a fresh full catalog before accepting an older browser catalog", async () => {
     const client = new QueryClient();

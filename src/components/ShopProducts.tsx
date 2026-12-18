@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Search, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { ProductImage } from "@/components/ProductImage";
@@ -176,15 +176,17 @@ export function StyleCard({
     detail && initialColor && !style.products.some((p) => p.color === initialColor) ? "" : first.id,
   );
   const selectionRequired = detail && !style.products.some((p) => p.id === productId);
+  const [showColorPicker, setShowColorPicker] = useState(style.products.length > 1);
+  if (!showColorPicker && (style.products.length > 1 || selectionRequired))
+    setShowColorPicker(true);
   const product = style.products.find((p) => p.id === productId) ?? first;
-  const picker =
-    style.products.length > 1 || selectionRequired ? (
-      <ColorPicker
-        style={style}
-        selected={selectionRequired ? "" : product.id}
-        onSelect={setProductId}
-      />
-    ) : null;
+  const picker = showColorPicker ? (
+    <ColorPicker
+      style={style}
+      selected={selectionRequired ? "" : product.id}
+      onSelect={setProductId}
+    />
+  ) : null;
   return (
     <ProductCard
       product={product}
@@ -205,6 +207,19 @@ function ColorPicker({
   selected: string;
   onSelect: (productId: string) => void;
 }) {
+  const group = useRef<HTMLDivElement>(null);
+  const focusedColor = useRef<string | null>(null);
+  const restoringFocus = useRef(false);
+  useEffect(() => {
+    if (focusedColor.current && !style.products.some((p) => p.id === focusedColor.current)) {
+      focusedColor.current = null;
+      if (document.activeElement === document.body) {
+        restoringFocus.current = true;
+        group.current?.querySelector<HTMLButtonElement>('[role="radio"]')?.focus();
+        restoringFocus.current = false;
+      }
+    }
+  }, [style.products]);
   const current = style.products.find((p) => p.id === selected);
   return (
     <div className="flex flex-col gap-1.5">
@@ -215,9 +230,12 @@ function ColorPicker({
         ) : null}
       </p>
       <RadioGroup
+        ref={group}
         aria-label={`${style.name} color`}
         value={selected}
-        onValueChange={onSelect}
+        onValueChange={(value) => {
+          if (!restoringFocus.current) onSelect(value);
+        }}
         className="flex flex-wrap gap-2"
       >
         {style.products.map((p, i) => {
@@ -227,6 +245,12 @@ function ColorPicker({
             <RadioGroupItem key={p.id} value={p.id} asChild>
               <button
                 type="button"
+                onFocus={() => {
+                  focusedColor.current = p.id;
+                }}
+                onBlur={() => {
+                  focusedColor.current = null;
+                }}
                 aria-label={p.soldOut ? `${name} (sold out)` : name}
                 title={p.soldOut ? `${name} (sold out)` : name}
                 className={cn(

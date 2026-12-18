@@ -441,6 +441,52 @@ describe("Shopify checkout", () => {
 });
 
 describe("Shopify transport", () => {
+  it("preserves newer search membership when a full refresh races older searches", async () => {
+    vi.stubGlobal("__env__", undefined);
+    vi.stubEnv("SHOPIFY_STOREFRONT_ACCESS_TOKEN", "search-membership-order-test-token");
+    vi.stubEnv("SHOPIFY_STORE_DOMAIN", "membership-order.myshopify.com");
+    const tee = product();
+    const cap: ShopifyProduct = {
+      ...product(),
+      id: "gid://shopify/Product/2",
+      title: "Cap",
+      variants: {
+        nodes: [variant(21, "Black", "M")],
+        pageInfo: { hasNextPage: false, endCursor: null },
+      },
+    };
+    const envelope = (products: ShopifyProduct[]) =>
+      Response.json({
+        data: {
+          products: { nodes: products, pageInfo: { hasNextPage: false, endCursor: null } },
+        },
+      });
+    const finish: ((response: Response) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            finish.push(resolve);
+          }),
+      ),
+    );
+    const older = getShopifyCatalog("tee");
+    const newer = getShopifyCatalog("tee");
+    const full = getShopifyCatalog(undefined, { fresh: true });
+    finish[1]!(envelope([tee, cap]));
+    await newer;
+    finish[2]!(envelope([tee, cap]));
+    await full;
+    finish[0]!(envelope([tee]));
+    expect(new Set((await older).map((entry) => entry.name))).toEqual(
+      new Set(["Training Tee", "Cap"]),
+    );
+    expect(new Set((await getShopifyCatalog("tee")).map((entry) => entry.name))).toEqual(
+      new Set(["Training Tee", "Cap"]),
+    );
+  });
+
   it.each([undefined, "tee"])(
     "does not let an older %s response overwrite fresh stock",
     async (search) => {

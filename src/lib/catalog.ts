@@ -50,15 +50,23 @@ export const catalogQuery = queryOptions({
 const verifiedCatalogs = new WeakMap<QueryClient, Product[]>();
 
 export async function seedCatalog(client: QueryClient, catalog: Product[]) {
-  await client.cancelQueries({
-    queryKey: catalogQuery.queryKey,
-    predicate: (query) => query.queryKey.length === 1 || query.state.data !== undefined,
-  });
+  await client.cancelQueries({ queryKey: catalogQuery.queryKey, exact: true });
   verifiedCatalogs.set(client, catalog);
   client.setQueryData(catalogQuery.queryKey, catalog);
-  client.setQueriesData<Product[]>({ queryKey: ["catalog", "search"] }, (previous) =>
-    previous ? reconcileCatalogRows(previous, catalog) : undefined,
-  );
+  for (const query of client.getQueryCache().findAll({ queryKey: ["catalog", "search"] })) {
+    const previous = client.getQueryData<Product[]>(query.queryKey);
+    if (!previous) continue;
+    const { dataUpdatedAt, isInvalidated } = query.state;
+    client.setQueryData(query.queryKey, reconcileCatalogRows(previous, catalog), {
+      updatedAt: dataUpdatedAt,
+    });
+    if (isInvalidated)
+      void client.invalidateQueries({
+        queryKey: query.queryKey,
+        exact: true,
+        refetchType: "none",
+      });
+  }
 }
 
 const refreshing = new WeakMap<QueryClient, Promise<Product[]>>();

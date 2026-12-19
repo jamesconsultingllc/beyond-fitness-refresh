@@ -4,7 +4,7 @@
   "rsc": false,
   "tsx": true,
   "tailwind": {
-    "css": "src/styles.css",
+    "css": "packages/ui/src/styles.css",
     "baseColor": "slate",
     "cssVariables": true,
     "prefix": ""
@@ -12,11 +12,11 @@
   "iconLibrary": "lucide",
   "rtl": false,
   "aliases": {
-    "components": "@/components",
-    "utils": "@/lib/utils",
-    "ui": "@/components/ui",
-    "lib": "@/lib",
-    "hooks": "@/hooks"
+    "components": "@bpf/ui",
+    "utils": "@bpf/shared/utils",
+    "ui": "@bpf/ui/ui",
+    "lib": "@bpf/shared",
+    "hooks": "@bpf/ui/hooks"
   },
   "registries": {}
 }

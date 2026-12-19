@@ -15,14 +15,25 @@ Continue developing this project in the [Lovable editor](https://lovable.dev/pro
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Use Node.js 22.19+ and Bun from the repository root.
 
 ```sh
 git clone <this-repository-url>
 cd <repository-name>
-npm i
-npm run dev
+bun install --frozen-lockfile
+bun run dev
 ```
+
+`apps/public` serves the storefront at `http://localhost:8080`. `apps/admin`
+serves the editor at `http://localhost:8081`. Run them individually with
+`bun run dev:public` or `bun run dev:admin`. Each has its own TanStack routes,
+server entry, Nitro configuration, `wrangler.jsonc`, and `.output/`.
+`bun run build:public` and `bun run build:admin` build them independently;
+`bun run build` builds both. Use `bun run typecheck` and `bun run test` at the root.
+
+`packages/shared` holds site configuration and shared helpers, `packages/content`
+holds the content model and storage code, and `packages/ui` contains the shared
+renderer, styles and components. Only the admin deployment runs `migrations/`.
 
 ## Shopify headless storefront
 
@@ -50,15 +61,14 @@ sales channel; Shopify admin owns inventory, orders and fulfillment.
 
    Use preview-specific settings; do not replace production credentials. A dev
    store's products and test orders are separate from the live store.
-   With the generated Wrangler config used by Workers Builds, append
-   `--var SHOPIFY_STORE_DOMAIN:bpf-development.myshopify.com` to this branch's
-   preview deploy command so subsequent builds retain the development domain.
-   Do not add that override to the production deploy command.
+   `apps/public/nitro.config.ts` sets the dev domain for both the dev Worker's main deployment
+   and its Previews. Only `BPF_DEPLOY_TARGET=production` selects the live store.
+   See [Worker build settings](docs/content-editor.md#public-and-admin-workers).
 
 5. Configure payments, shipping, taxes and customer accounts in Shopify, then
    test with Shopify's test payment mode before enabling real payments.
 
-Public defaults live in `src/lib/site.ts`: API domain `ug26vv-6x.myshopify.com`,
+Public defaults live in `packages/shared/src/site.ts`: API domain `ug26vv-6x.myshopify.com`,
 customer-facing domain `shop.beyondphysicalfitness.com`, Storefront API version
 `2026-10`, and the US market. An unset `SHOPIFY_STORE_DOMAIN` preserves the live
 defaults for existing deployments; an invalid setting fails explicitly. Other
@@ -87,7 +97,7 @@ Missing or sold-out combinations remain visible but cannot be added to the cart.
 Shop cards show the selected variant's same-currency regular price struck through only
 when it exceeds the actual price; cart prices and Shopify checkout charges are unchanged.
 Color radios show Shopify's swatch color, else the color for that name in
-`colorSwatches` (`src/lib/site.ts`); other colors show their name, never a
+`colorSwatches` (`packages/shared/src/site.ts`); other colors show their name, never a
 photo. Color names stay available to assistive technology.
 At checkout the server
 accepts only published catalog variant IDs and quantities, creates a Shopify
@@ -105,7 +115,7 @@ accounts in Shopify and use its **checkout and accounts editor** for BPF's logo,
 colors and supported typography settings. Exact custom account layouts and
 in-site customer authentication are not implemented.
 
-`/admin` opens the website-content editor; its **Shopify admin** link opens the
+The admin site's root opens the website-content editor; its **Shopify admin** link opens the
 commerce backend. Old local product, inventory, photo-upload and order APIs
 return an authenticated `410 Gone` response instead of writing to Stripe.
 Historical Stripe order-summary pages and in-flight webhooks remain available
@@ -126,7 +136,7 @@ never the sender or destination. Notifications include a charcoal-and-copper
 HTML template matching the site and an equivalent plain-text alternative.
 
 Enable Email Routing on the sender domain in `contactConfig.from`
-(`src/lib/site.ts`). Verify each recipient in Cloudflare's destination-address
+(`packages/shared/src/site.ts`). Verify each recipient in Cloudflare's destination-address
 settings. `CONTACT_EMAIL_TO` is an optional server-only Worker variable containing
 up to ten comma-separated verified addresses; it defaults to `site.email`.
 The editable page's displayed email does not change delivery destinations.
@@ -134,8 +144,8 @@ Set the variable separately for development, branch previews and production;
 previews do not inherit Worker variables. Use a test recipient for previews.
 Keep configuration values out of browser-prefixed variables.
 
-`wrangler.jsonc` declares `CONTACT_EMAIL` and `CONTACT_RATE_LIMITER` for Workers
-and previews. Deploy using the generated `.output/server/wrangler.json` config.
+`apps/public/wrangler.jsonc` declares `CONTACT_EMAIL` and `CONTACT_RATE_LIMITER` for Workers
+and previews. Deploy using the generated `apps/public/.output/server/wrangler.json` config.
 The limiter allows approximately five attempts per minute per IP, per Cloudflare
 location; it is abuse protection, not an exact global quota. Missing bindings,
 invalid settings or send failures produce an explicit error, never a success
@@ -149,8 +159,8 @@ with a deployed form submission to a verified test recipient before launch.
 
 ## Client email template
 
-All site emails share one design, `src/lib/email-template.server.ts`. Use
-`clientEmail()` (`src/lib/client-email.server.ts`) for emails to clients. Nothing
+All site emails share one design, `apps/public/src/lib/email-template.server.ts`. Use
+`clientEmail()` (`apps/public/src/lib/client-email.server.ts`) for emails to clients. Nothing
 calls it yet, and the `CONTACT_EMAIL` binding only delivers to verified addresses,
 so automatic client emails first need a sending service that can reach anyone.
 
@@ -167,7 +177,7 @@ design in code and run `bun run test -u` to update it.
 ## Legacy content
 
 Public content from all six pages in the original site's sitemap is represented in
-`src/lib/site.ts`: Home, About, Testimonials, Gallery, Contact, and Equipment.
+`packages/shared/src/site.ts`: Home, About, Testimonials, Gallery, Contact, and Equipment.
 The testimonials retain all 14 videos and 20 complete written stories. Matching
 names link to the same video and full quote in an overlay instead of expanding
 the card. Written-only stories also open in an overlay, keeping both sections
@@ -207,7 +217,7 @@ Quick sizes are independent toggle buttons, not mutually exclusive radios.
 New-product validation announces errors, associates them with the relevant fields
 and focuses the first invalid field.
 
-Gallery descriptions in `src/lib/site.ts` are based on visual inspection of all
+Gallery descriptions in `packages/shared/src/site.ts` are based on visual inspection of all
 69 original photos. Review the actual image when updating its description; do not
 infer identities or fitness outcomes from a filename.
 
@@ -221,11 +231,15 @@ linked services and third-party players need their own accessibility review;
 the application tests do not certify those resources.
 
 Run the keyboard, validation, gallery and media regression checks with
-`bun run test src/test/accessibility-controls.test.tsx src/test/site-content.test.tsx`.
+`bun run test tests/unit/accessibility-controls.test.tsx tests/admin/accessibility-controls.test.tsx tests/unit/site-content.test.tsx`.
 
 ## Visual content editor
 
 The owner's guide and exact preview/production Cloudflare setup are in
 [`docs/content-editor.md`](docs/content-editor.md). The editor uses the existing
 Cloudflare Access sign-in, D1 `CONTENT_DB`, and private R2 `CONTENT_IMAGES`.
+`node scripts/cloudflare-setup.ts <dev|production>` configures Access and Worker
+secrets; Workers Builds changes require the explicit `--configure-builds` flag
+after both apps are on the remote branch
+([setup script](docs/content-editor.md#setup-script)).
 No production migration or deployment is applied without owner approval.

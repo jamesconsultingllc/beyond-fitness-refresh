@@ -1,18 +1,22 @@
 # Stripe checkout: setup and reproduction
 
+> **Historical reference only.** Shopify now handles purchases and inventory. Do not run
+> the old Stripe setup or set Stripe keys on the admin site. Only the public Worker
+> handles existing order summaries and in-flight webhooks. See [current deployments](content-editor.md#public-and-admin-workers).
+
 How the storefront's Stripe Checkout is wired, and every step needed to reproduce the Stripe
 side from scratch (by a person or an agent).
 
 ## How it works
 
 - **Catalog (Stripe is the back end)**: the shop reads products from Stripe at runtime
-  (`src/lib/catalog.server.ts`, cached ~60 s per Worker isolate; see
+  (`packages/shared/src/catalog.server.ts`, cached ~60 s per Worker isolate; see
   [Managing products](#managing-products)). A Product is listed when it's active and has
   metadata `shop: "true"`; its one-time USD Prices are the options (sizes from Price metadata
   `variant` or the nickname). Nothing about products lives in the repo any more.
-- **Checkout**: the cart calls `startCheckout(lines)` (`src/lib/checkout.ts`), a TanStack Start
-  server function that runs only in the Cloudflare Worker (`src/lib/checkout.server.ts`):
-  1. Validates the lines (`parseCheckoutLines` in `src/lib/checkout-core.ts`): 1–20 lines,
+- **Checkout**: the cart calls `startCheckout(lines)` (`apps/public/src/lib/checkout.ts`), a TanStack Start
+  server function that runs only in the Cloudflare Worker (`apps/public/src/lib/checkout.server.ts`):
+  1. Validates the lines (`parseCheckoutLines` in `packages/shared/src/checkout-core.ts`): 1–20 lines,
      quantity 1–10, Price ID must belong to a product listed in the shop (allowlist built
      from Stripe, never from the browser).
   2. Retrieves each Price (with its Product) fresh from Stripe and checks availability
@@ -28,8 +32,8 @@ side from scratch (by a person or an agent).
   the session plus its line items and maps them (`mapSessionToSummary`) to city/state only:
   no street address, because the session ID sits in the URL. Shipping details come from
   `collected_information.shipping_details` (API 2025-03-31.basil and later).
-- **Webhook** (`POST /api/stripe/webhook`, `src/routes/api/stripe/webhook.ts` →
-  `src/lib/stripe-webhook.server.ts`): verifies the `Stripe-Signature` header against the raw
+- **Webhook** (`POST /api/stripe/webhook`, `apps/public/src/routes/api/stripe/webhook.ts` →
+  `apps/public/src/lib/stripe-webhook.server.ts`): verifies the `Stripe-Signature` header against the raw
   body with `STRIPE_WEBHOOK_SECRET`, then records the order's state on its **PaymentIntent
   metadata** `fulfillment_status` (plus `checkout_session`):
 
@@ -77,12 +81,12 @@ uploads)
 (webhook fulfillment tags). Everything else: None.
 
 ```sh
-# dev Worker (the develop branch)
-npx wrangler secret put STRIPE_SECRET_KEY --name beyond-fitness-refresh-dev
+# dev public Worker (the develop branch)
+npx wrangler secret put STRIPE_SECRET_KEY --name beyond-physical-fitness-dev
 # branch Previews do NOT inherit the Worker's secrets (see "Testing a branch Preview" below)
-npx wrangler preview base-config secret put STRIPE_SECRET_KEY --worker-name beyond-fitness-refresh-dev
-# production Worker, at launch, with the LIVE key
-npx wrangler secret put STRIPE_SECRET_KEY --name beyond-fitness-refresh
+npx wrangler preview base-config secret put STRIPE_SECRET_KEY --worker-name beyond-physical-fitness-dev
+# production public Worker, only if needed for historical orders
+npx wrangler secret put STRIPE_SECRET_KEY --name beyond-physical-fitness
 ```
 
 For local `bun run dev`, put `STRIPE_SECRET_KEY=rk_test_…` (and `STRIPE_WEBHOOK_SECRET`, see
@@ -95,10 +99,10 @@ script can create it and store the secret on the Worker in one go:
 
 ```sh
 # persistent Worker (dev, or prod with LIVE=1)
-WEBHOOK_URL=https://<dev host>/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev \
+WEBHOOK_URL=https://<dev host>/api/stripe/webhook WORKER_NAME=beyond-physical-fitness-dev \
   bash scripts/stripe-setup.sh
 # one branch Preview (run on that branch, or pass PREVIEW_NAME=<preview>)
-WEBHOOK_URL=https://<preview host>/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev \
+WEBHOOK_URL=https://<preview host>/api/stripe/webhook WORKER_NAME=beyond-physical-fitness-dev \
   PREVIEW=1 bash scripts/stripe-setup.sh
 ```
 
@@ -112,13 +116,13 @@ endpoints when the branch is merged (Dashboard → Webhooks, or
 ### Testing a branch Preview
 
 Workers Builds deploys every push to a non-`main` branch as a Preview of
-`beyond-fitness-refresh-dev` (Cloudflare → Workers & Pages → the Worker → Preview dropdown,
+`beyond-physical-fitness-dev` (Cloudflare → Workers & Pages → the Worker → Preview dropdown,
 or the build's PR comment, shows its URL). Previews **don't inherit** the Worker's secrets:
 
 - Previews Base config: `npx wrangler preview base-config secret put <NAME> --worker-name
-beyond-fitness-refresh-dev` applies to Previews created **afterwards** only.
+beyond-physical-fitness-dev` applies to Previews created **afterwards** only.
 - An existing Preview: `npx wrangler preview secret put <NAME> --worker-name
-beyond-fitness-refresh-dev [--name <preview>]` (`--name` defaults to the current git branch).
+beyond-physical-fitness-dev [--name <preview>]` (`--name` defaults to the current git branch).
   This redeploys that Preview.
 
 So for a Preview that already exists, set `STRIPE_SECRET_KEY` with `preview secret put` (and
@@ -151,7 +155,7 @@ In test mode it seeds the three starter products (and marks existing ones `shop=
 `sort=n`); `SEED=0` skips them. Live runs skip them unless you pass `SEED=1`. After
 that, products are managed in Stripe (see [Managing products](#managing-products)); the
 script's `PRODUCTS` / `PRICES` arrays are only for seeding a new account. The only ID still
-pasted into `src/lib/site.ts` is `checkoutConfig.shippingRateIds`.
+pasted into `packages/shared/src/site.ts` is `checkoutConfig.shippingRateIds`.
 
 What it creates (current sandbox values, James Consulting LLC sandbox `acct_1mMuLYESPKnWBqAwY7CO`):
 
@@ -179,15 +183,8 @@ Shipping-rate amounts can't be edited in Stripe. Add or change a row in `SHIPPIN
 1. **Stock alert email** (Cloudflare, one-time; see [Stock tracking](#stock-tracking-and-alerts)).
 2. **Worker secrets**: `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, see
    [Secrets](#secrets) and [Webhook endpoint](#webhook-endpoint).
-3. **Production Worker build settings** (before merging `develop` into `main`):
-   set the production build command to `BPF_DEPLOY_TARGET=production bun run build`
-   and the deploy command to `bun run db:migrate && npx wrangler deploy` without `--name`. The build
-   selects the production Worker and `bpf-content-prod` database together.
-   Keep the default build command for `develop` and branch previews; both use
-   `bpf-content-preview`. The Worker binding is `CONTENT_DB` in every environment.
-   Prefix every deploy command, including the non-production branch deploy command, with
-   `bun run db:migrate && ` so pending D1 migrations are applied to the build's database
-   before the new code goes live. See [content-editor.md](content-editor.md#cloudflare-setup).
+3. **Worker build settings:** use the [public and admin Worker commands](content-editor.md#public-and-admin-workers).
+   Only the admin Worker has `CONTENT_DB` and runs migrations. Never run `db:migrate` on a public deployment.
 
 ## Managing products
 
@@ -235,12 +232,12 @@ price. A price archived because it sold out (stock 0) stays listed as "sold out"
 Stock is one number per size, **how many are left**: Stripe Price metadata
 `st_remaining_stock_quantity` (the key name is left over from the Stockly app, kept so
 existing data didn't need moving). A Price without it is unlimited. `inventoryConfig` in
-`src/lib/site.ts` holds the settings. The old Stockly running total
+`packages/shared/src/site.ts` holds the settings. The old Stockly running total
 (`st_total_stock_quantity`) is no longer used and is cleared whenever stock is written.
 
 - **At checkout** `startCheckout` rejects sold-out items and quantities above what's left.
 - **After payment** the webhook (`ready_to_ship`) deducts each line's quantity
-  (`src/lib/inventory.ts`), archives a Price that reaches 0 (checkout then reports it sold
+  (`apps/public/src/lib/inventory.ts`), archives a Price that reaches 0 (checkout then reports it sold
   out), flags the PaymentIntent `stock_deducted: true` so retries never deduct twice, and
   emails an alert when an item drops to `lowStockThreshold` (3) or sells out. Unpaid and
   failed payments never deduct. If a stock update fails the webhook returns 500 and Stripe
@@ -264,7 +261,7 @@ existing data didn't need moving). A Price without it is unlimited. `inventoryCo
 ### Alert email setup (Cloudflare Email Service, free)
 
 Alerts go through the Worker's `STOCK_ALERT_EMAIL` `send_email` binding (declared in
-`wrangler.jsonc` for the Worker and for Previews), from `inventoryConfig.alertFrom`
+`apps/public/wrangler.jsonc` for the Worker and for Previews), from `inventoryConfig.alertFrom`
 (`alerts@bpf.jamesconsulting.biz`), to the addresses in `STOCK_ALERT_TO`. Sending to
 **verified destination addresses** is free on every plan. The sender must be on a domain in
 this Cloudflare account; `beyondphysicalfitness.com` went back to GoDaddy DNS (2026-11-24), so
@@ -291,9 +288,9 @@ Without the binding or `STOCK_ALERT_TO`, stock still deducts and the alert is on
 
 ## Verifying
 
-Automated (`bun run test`): `src/test/checkout.test.ts` covers validation (allowlist, caps,
+Automated (`bun run test`): `tests/unit/checkout.test.ts` covers validation (allowlist, caps,
 merging, sold out), session parameters, session-ID format, and the Session → OrderSummary
-mapping (status rules, no street address, missing fields). `src/test/stripe-webhook.test.ts`
+mapping (status rules, no street address, missing fields). `tests/unit/stripe-webhook.test.ts`
 signs real payloads with the SDK and covers signature rejection (missing, wrong secret,
 tampered body), event → status mapping, idempotency, out-of-order delivery and retry on
 failure.
@@ -339,13 +336,13 @@ On the dev preview (after the secret is set):
    `checkout.session.completed`, and the payment's PaymentIntent has metadata
    `fulfillment_status: ready_to_ship`. Quick CLI check:
    `stripe payment_intents retrieve <pi_…>` (look under `metadata`). Worker logs (Cloudflare →
-   Workers → beyond-fitness-refresh-dev → Logs) show a `"msg":"stripe order"` line. Re-send the
+   Workers → beyond-physical-fitness-dev → Logs) show a `"msg":"stripe order"` line. Re-send the
    event from the Dashboard: still `200`, nothing changes.
 
 ## Still required before launch
 
 - Webhook endpoint for the production URL (`WEBHOOK_URL=https://<prod host>/api/stripe/webhook
-WORKER_NAME=beyond-fitness-refresh LIVE=1 bash scripts/stripe-setup.sh`).
+WORKER_NAME=beyond-physical-fitness LIVE=1 bash scripts/stripe-setup.sh`).
 - Decide how Natasha hears about new orders: Stripe's own Dashboard email notifications
   (Settings → Personal → Communication preferences → Successful payments) work with no code;
   a custom email would be added in `recordFulfillment`.

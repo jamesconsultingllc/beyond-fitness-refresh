@@ -1,10 +1,10 @@
 # Owner's guide: website content
 
-## Try it in the sandbox preview
+## Try it locally
 
-Before Cloudflare is connected, the running dev server stands in for the content database
-with a local SQLite file and a local photo folder, and signs you in as the test admin. Open
-`/admin/content` in the preview and the whole workflow works: edit, save draft, publish,
+Run `bun run dev` at the repository root. Both Vite servers share a local SQLite file
+and a local photo folder. Open `http://localhost:8080` for the public site and
+`http://localhost:8081` for the editor, signed in as the test admin. Try edit, save draft, publish,
 version history, restore, and photo upload.
 
 That stand-in exists only while the dev server runs. A built deployment never uses it: it
@@ -12,10 +12,10 @@ requires the real Cloudflare database and bucket, and shows the normal sign-in.
 
 ## Open the editor
 
-1. Sign in at `/admin` through the same Cloudflare Access sign-in used for Orders and Inventory.
+1. Sign in through Cloudflare Access on the separate admin site. Its home page opens `/admin/content`.
 2. Choose **Website content**. Pages use familiar names and show **Unpublished changes** when a saved draft exists.
 3. Choose **Edit**, **Version history**, or **Create page**.
-4. While signed in as an admin, an editable public page also shows **Edit this page**. That opens the same editor directly. Visitors never see this control.
+4. On the paired public site, **Edit this page** opens the editor in the admin site. If your browser blocks the sign-in check, open the admin site directly.
 
 ## Update an existing page
 
@@ -66,17 +66,16 @@ No production migration or deployment is performed by this change. Existing bind
 
 Exact resources:
 
-| Purpose | Preview | Production |
-| --- | --- | --- |
-| D1 database (already configured) | `bpf-content-preview` (`c1f6ff87-f560-489b-b61e-e9b9d49dad3f`) | `bpf-content-prod` (`6c7d78fb-c7ed-4986-966c-676d494daba2`) |
-| R2 Standard bucket | `bpf-content-preview-images` | `bpf-content-production-images` |
-| Worker binding | `CONTENT_DB`, `CONTENT_IMAGES` | `CONTENT_DB`, `CONTENT_IMAGES` |
+| Purpose            | Preview                                                        | Production                                                  |
+| ------------------ | -------------------------------------------------------------- | ----------------------------------------------------------- |
+| D1 database        | `bpf-content-preview` (`c1f6ff87-f560-489b-b61e-e9b9d49dad3f`) | `bpf-content-prod` (`6c7d78fb-c7ed-4986-966c-676d494daba2`) |
+| R2 Standard bucket | `bpf-content-preview-images`                                   | `bpf-content-production-images`                             |
+| Worker binding     | `CONTENT_DB`, `CONTENT_IMAGES`                                 | `CONTENT_DB`, `CONTENT_IMAGES`                              |
 
-Create each R2 bucket once. To apply migrations by hand from the project root, with Cloudflare authenticated:
+Use the existing private buckets. To apply migrations by hand from the project root, confirm Wrangler is signed in to Beyond Physical Fitness and build the **admin site** first:
 
 ```sh
-bunx wrangler r2 bucket create bpf-content-preview-images
-bun run build && bun run db:migrate
+bun run build:admin && bun run db:migrate
 ```
 
 That applies all pending migrations to preview only. The additive `0003_content_media.sql` creates the private reusable-upload index, and `0004_shop_editorial.sql` registers Shop without overwriting an existing page. Seeds use `INSERT OR IGNORE`: rerunning setup does not overwrite drafts or edits. Existing Home, About, Testimonials, Gallery, Pricing, Contact, Equipment and Shop pages start as published version 1 only if not previously present.
@@ -84,18 +83,76 @@ That applies all pending migrations to preview only. The additive `0003_content_
 For production, only after owner approval:
 
 ```sh
-bunx wrangler r2 bucket create bpf-content-production-images
-BPF_DEPLOY_TARGET=production bun run build && bun run db:migrate
+BPF_DEPLOY_TARGET=production bun run build:admin && bun run db:migrate
 ```
 
-Migrations normally run in Workers Builds, not by hand. Each deploy command (production, `develop` and branch previews) starts with `bun run db:migrate && `, which applies pending migrations to whichever `CONTENT_DB` the build selected, using the generated `.output/server/wrangler.json`. A failed migration stops the deploy, so new code never runs against an old schema. Migrations must stay additive: preview builds from every branch share `bpf-content-preview`, and the previous Worker version keeps serving until the deploy finishes.
+Only the admin deploy applies migrations, using `apps/admin/.output/server/wrangler.json`. A failed migration stops that deploy. Keep migrations additive: public previews read published content from the dev admin Worker, and the previous version keeps serving until deployment finishes.
 
-`wrangler.jsonc` binds preview resources. `nitro.config.ts` selects the production D1 database and R2 bucket only for an explicit `BPF_DEPLOY_TARGET=production` build. Keep both R2 buckets private: draft images require verified admin authorization, and the public image endpoint serves only photos referenced by the live version.
+`apps/admin/nitro.config.ts` selects production D1 and R2 only for an explicit `BPF_DEPLOY_TARGET=production` build. Keep both buckets private: draft images require verified admin authorization, and the public image endpoint serves only photos referenced by the live version.
 
-Cloudflare Access must cover `/admin*` and `/api/admin*` as before. Every content, history, preview-image, upload, save, restore, publish, and verification endpoint also verifies the Access JWT in the Worker. Public pages contain no admin identity or draft content; the admin edit control is fetched client-side after the public HTML loads.
+### Public and admin Workers
+
+In the Beyond Physical Fitness account, **Production** on a `-dev` Worker means its primary `develop` deployment, not the live site. Each site has its own source root and build. There is no combined deployment or runtime role switch.
+
+| Environment | Public Worker                 | Admin Worker                        |
+| ----------- | ----------------------------- | ----------------------------------- |
+| Dev         | `beyond-physical-fitness-dev` | `beyond-physical-fitness-admin-dev` |
+| Production  | `beyond-physical-fitness`     | `beyond-physical-fitness-admin`     |
+
+`apps/public` serves the storefront, public content, contact form and checkout. It has no D1 or R2 bindings. Its `CONTENT_SERVICE` binding reads only published pages, navigation and live photos from the admin Worker in the same account, using a shared secret header. Browser headers and cookies are not forwarded.
+
+`apps/admin` owns `CONTENT_DB`, `CONTENT_IMAGES`, its own assets, the editor and `/api/admin/*`. Disable `workers.dev` and preview URLs. Protect the **whole admin hostname** with Access, not just `/admin`. The Worker also verifies Access JWTs on admin pages and API requests. Writes stay on the admin origin. The only credentialed cross-origin read, `/api/content/admin-status`, permits the paired public origin and returns only a published page ID, never an identity or draft. Public previews do not make this request.
+
+**Dev cutover:** Keep `dev.beyondphysicalfitness.com` on the public Worker. Add `admin-dev.beyondphysicalfitness.com` (no path) to the existing dev Access application, preserving all policies, providers, audience and existing destinations. Deploy and verify the admin Worker first. Only then retire the three temporary `admin_dev_*` redirects and the `100::` placeholder and attach `admin-dev.beyondphysicalfitness.com` directly to the admin Worker. Verify anonymous Access denial, authenticated editing, publication and public reads. Do not change the apex, `www`, email or production during dev cutover.
+
+Run [`scripts/cloudflare-setup.ts`](#setup-script) to configure a pair. For a new Access app, it creates an Email PIN identity provider and a reusable policy limited to the addresses passed with `--admin-email`. It sets the secret `BPF_CONTENT_SERVICE_TOKEN` on both Workers, using one random value per pair and a different value for dev and production. It also sets `CF_ACCESS_TEAM_DOMAIN` (`https://falling-mud-a83d.cloudflareaccess.com`) and that environment's Access application `CF_ACCESS_AUD` on the admin Worker only. Do not put secret values in repository files.
+
+The generated config sets `SHOPIFY_STORE_DOMAIN` on both Workers: `bpf-development.myshopify.com` for dev and previews, and `ug26vv-6x.myshopify.com` for production. Only the public Worker serves the Shop and checkout, so only it needs the `SHOPIFY_STOREFRONT_ACCESS_TOKEN` secret; keep the token matched to that store.
+
+Use the repository root as the Workers Builds working directory. These are the target settings, not a record of deployed changes. Use `--configure-builds` only after both apps and the current database IDs are on the selected remote branch. Do not switch the public Worker to a placeholder admin service.
+
+| Branch    | Worker | Build command                                       | Deploy command                                                                               |
+| --------- | ------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `develop` | Admin  | `bun run build:admin`                               | `bun run db:migrate && npx wrangler deploy --config apps/admin/.output/server/wrangler.json` |
+| `develop` | Public | `bun run build:public`                              | `npx wrangler deploy --config apps/public/.output/server/wrangler.json`                      |
+| `main`    | Admin  | `BPF_DEPLOY_TARGET=production bun run build:admin`  | `bun run db:migrate && npx wrangler deploy --config apps/admin/.output/server/wrangler.json` |
+| `main`    | Public | `BPF_DEPLOY_TARGET=production bun run build:public` | `npx wrangler deploy --config apps/public/.output/server/wrangler.json`                      |
+
+The admin deploy runs `bun run db:migrate`, so the admin Worker's Workers Builds API token (**Settings → Build**) needs **Workers Scripts – Edit** and **D1 – Edit**. Cloudflare's generated build token has no D1 permission. When the setup script connects the admin Worker, it reuses the public Worker's build token; replace it there if that token lacks D1 Edit. This build token is separate from the setup script's `CLOUDFLARE_API_TOKEN`.
+
+Dev public previews use `bun run build:public` and `npx wrangler preview --config apps/public/.output/server/wrangler.json`. They read from the stable dev admin Worker. Keep admin and production previews off. A production CI build rejects non-main branches. Cloudflare applies Previews Base changes only to Previews created afterwards, so after changing preview build settings or the service token, delete each existing dev Preview listed for `beyond-physical-fitness-dev` in the Cloudflare dashboard with `npx wrangler preview delete --worker-name beyond-physical-fitness-dev --name <preview-name>`; the next push rebuilds it.
+
+Production requires separate owner approval. Protect `admin.beyondphysicalfitness.com` with the production Access application before attaching that domain. Its audience and team domain must match the admin Worker's secrets. The paired public origin is `https://beyondphysicalfitness.com`.
+
+### Setup script
+
+`scripts/cloudflare-setup.ts` applies the settings above to one environment's pair. It is safe to rerun: it changes only what is missing or different, and never prints secret values. Cloudflare errors on requests that carry secrets show only the HTTP status and error codes. Without `--apply` it only lists the changes.
+
+Both Workers must already exist in the Beyond Physical Fitness account. Deploy the public Worker first: its secrets cannot be set until it has code, and the script never uploads code to it. The admin Worker may have no code yet. If either Worker is missing, or the public Worker has no code, the script stops before changing anything.
+
+1. Create a user API token under **My Profile → API Tokens** (Workers Builds rejects account-owned tokens). Give it these account permissions, limited to the Beyond Physical Fitness account: **Access: Apps and Policies – Edit**, **Access: Organizations, Identity Providers, and Groups – Write**, **Workers Scripts – Edit** and **Workers Builds Configuration – Edit**. The last permission is needed only with `--configure-builds`; without that flag the script does not read Workers Builds settings. Wrangler's login cannot manage Access or Workers Builds. This setup token is not the admin Worker's build token.
+2. Load it in PowerShell without echoing it, then preview and apply:
+
+   ```powershell
+   $env:CLOUDFLARE_API_TOKEN = Read-Host -MaskInput "Cloudflare API token"
+   node scripts/cloudflare-setup.ts production
+   node scripts/cloudflare-setup.ts production --apply --admin-email owner@example.com
+   # Only after both apps are on the remote main branch and rollout is approved:
+   node scripts/cloudflare-setup.ts production --apply --configure-builds
+   ```
+
+For the chosen environment (`dev` or `production`) the script:
+
+- For new setups, creates an Email PIN identity provider, a reusable Access policy limited to the `--admin-email` addresses and a self-hosted Access application for the entire admin hostname (8-hour session, HTTP-only cookie). It does not rewrite existing policies or email recipients. If a reusable policy with the script's name already exists, for example after an interrupted run, it is reused only when it allows exactly the `--admin-email` addresses with no other rules; otherwise the script stops so you can review or delete it.
+- Uploads a private placeholder that returns 503 to an admin Worker that has never been deployed, so its secrets can be set before the first build, and keeps its `workers.dev` and preview URLs off.
+- Generates `BPF_CONTENT_SERVICE_TOKEN` and sets the same value on the public Worker, its dev Previews Base and the admin Worker whenever any of them lacks it. `--rotate-service-token` replaces it everywhere. Published content on the public site is unavailable from when the admin copy is removed until the new value reaches the admin Worker, so rotate during a maintenance window. The admin copy is removed first and written last, so if a run is interrupted, rerunning it generates a fresh value for all three and restores published content. Existing dev Previews keep the old value; the script warns when that happens with the delete command to run for each one.
+- Sets `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` on the admin Worker, and `SHOPIFY_STOREFRONT_ACCESS_TOKEN` on the public Worker (and dev Previews Base) only when it is missing. In that case, first load the store's token with `$env:SHOPIFY_STOREFRONT_ACCESS_TOKEN = Read-Host -MaskInput "Storefront token"`.
+- Leaves Workers Builds untouched, without reading its settings, unless `--configure-builds` is explicitly supplied. It then saves the settings in the table above, connecting the admin Worker to its public Worker's repository and branch. It warns when the change leaves existing dev Previews on old build settings and when the admin build token needs D1 Edit.
+
+The script reports missing Access destinations and blocks build configuration for an existing application without whole-host coverage: a public destination for the admin hostname with no path, or, for an application without destinations, the hostname in its legacy self-hosted domains. Add the hostname to the matching Access application before switching traffic. DNS and custom domain changes are separate.
 
 ## Verification for this upgrade
 
 Demonstrated in the local dev preview: clicking Natasha's photo, uploading the original trainer image as a new private original, setting its crop, inserting a client story immediately below the trainer section, autosaving and reloading the exact draft, undoing a section removal, publishing to `/about`, confirming stacked phone and two-column desktop trainer layouts, publishing four revisions and retaining only the newest three, restoring an older revision and its crop as a draft without changing the live revision, failed-save recovery, two-tab conflict review, and a failed visibility check followed by Recheck without another version. Original About content was republished afterward; test content was not left on the public page.
 
-The local dev preview signs every browser in as a test admin, so it cannot demonstrate a genuinely signed-out Cloudflare visitor. Draft-only public image URLs returned 404 and public HTML stayed unchanged before publication; authentication denial is covered by automated endpoint tests. The actual signed-in/signed-out Cloudflare workflow remains unverified until preview Access, D1 migrations and R2 are connected. Real checkout remains unverified without a configured Stripe catalog and credentials. No production resource was migrated or deployed. The full automated suite passed (211 tests); no browser runtime errors occurred in the About benchmark. This is not a claim of a complete WCAG audit.
+The local dev preview signs every browser in as a test admin, so it cannot demonstrate a genuinely signed-out Cloudflare visitor. Draft-only public image URLs returned 404 and public HTML stayed unchanged before publication; authentication denial is covered by automated endpoint tests. Verify the signed-in and signed-out Cloudflare workflow after dev Access, D1 migrations and R2 are connected. Test checkout separately with the development Shopify store. This is not a claim of a complete WCAG audit.

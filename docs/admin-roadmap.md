@@ -1,8 +1,7 @@
 # Shop admin roadmap
 
-Stripe is the back end: products, prices, photos (Stripe-hosted files), stock (Price metadata) and orders all
-live in Stripe; the site has no database. Each milestone is pushed to `feature/storefront-ui`
-on its own and manually tested on the Preview before the next one starts.
+The Stripe milestones and inventory instructions below are historical. Shopify now owns
+the catalog and orders. The separate admin site manages website content in D1 and R2.
 
 | #    | Milestone                   | What ships                                                                                                                                                                                                                                    | Test on the Preview                                                                                                                                      |
 | ---- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -14,74 +13,31 @@ on its own and manually tested on the Preview before the next one starts.
 
 ## Admin sign-in (Cloudflare Access) — set up before testing milestone 2
 
-The admin lives at `/admin` (redirects to `/admin/inventory`); its data comes from
+The admin site's `/` and `/admin` open `/admin/content`; its data comes from
 `/api/admin/*`. Two layers protect it:
 
-1. **Cloudflare Access** in front of `/admin*` and `/api/admin*`: nobody reaches the app
+1. **Cloudflare Access** in front of the entire admin hostname: nobody reaches the app
    without signing in (one-time code emailed to an allowed address, or Google).
-2. **The Worker re-checks every admin API request** (`src/lib/admin-auth.server.ts`): it
+2. **The Worker re-checks every admin API request** (`apps/admin/src/lib/admin-auth.server.ts`): it
    verifies the Access token's RS256 signature against the team's published keys, the exact
    issuer, this app's AUD tag and expiry. No token → 401, bad token → 403, Access not
-   configured → 500 (fails closed). Writes must also be same-origin JSON (blocks cross-site
-   form posts). Stock changes are logged with the admin's email.
+   configured → 500 (fails closed). Writes must be same-origin JSON or multipart photo uploads.
 
-### Dev hostnames
+### Dev hostname and Access
 
-`beyondphysicalfitness.com` is back on GoDaddy DNS (the client's live site), so dev runs on a
-subdomain of `jamesconsulting.biz` (on Cloudflare):
+After cutover, [admin-dev](https://admin-dev.beyondphysicalfitness.com/) serves the
+editor directly, not via the public site. Add this entire hostname to the existing
+dev Access application before attaching it. Keep admin `workers.dev` and preview URLs off.
 
-| Host                                     | Serves                                                                          |
-| ---------------------------------------- | ------------------------------------------------------------------------------- |
-| `bpf.jamesconsulting.biz`                | dev Worker `beyond-fitness-refresh-dev` (the `develop` branch) — client testing |
-| `<preview-name>.bpf.jamesconsulting.biz` | branch Previews, e.g. `feature-storefront-ui.bpf.jamesconsulting.biz`           |
+See [Public and admin Workers](content-editor.md#public-and-admin-workers) for the current
+Access team, application, bindings and build commands. No change to the live domain is needed.
 
-Setup: Workers & Pages → `beyond-fitness-refresh-dev` → **Domains → + Add Domain** →
-`bpf.jamesconsulting.biz`, **Enable for: Production and Preview**. Cloudflare creates the
-wildcard DNS record and certificate for `*.bpf.jamesconsulting.biz` (the first certificate can
-take a while after the first Preview). Check the exact Preview name in the Worker's Preview
-dropdown.
+Production requires its own whole-host Access protection on `admin.beyondphysicalfitness.com`
+and the matching audience on the production admin Worker.
 
-### Steps (Access)
+Local `bun run dev` uses the Vite-only test admin at `http://localhost:8081`.
 
-1. Zero Trust team: `https://jamesconsulting.cloudflareaccess.com` (exists). Login method:
-   **One-time PIN** (or Google).
-2. **Access controls → Applications → Add an application → Self-hosted and private**:
-   - Name: `BPF shop admin (dev)`.
-   - **Public hostnames** (Domain `jamesconsulting.biz`), four rows:
-
-     | Subdomain | Path        |
-     | --------- | ----------- |
-     | `bpf`     | `admin`     |
-     | `bpf`     | `api/admin` |
-     | `*.bpf`   | `admin`     |
-     | `*.bpf`   | `api/admin` |
-
-     A path covers its sub-paths (`admin` → `/admin/inventory`). `*.bpf` matches one level
-     (every Preview) but not `bpf` itself, hence both. The shop, checkout and Stripe's webhook
-     stay public.
-
-   - Policy: **Allow**, Include → Emails → `rudy@jamesconsulting.biz` (add the client's email
-     for testing on `develop`, Natasha's for production).
-   - Create, then copy the **Application Audience (AUD) Tag** from the application's settings.
-3. Variables `CF_ACCESS_TEAM_DOMAIN` (`https://jamesconsulting.cloudflareaccess.com`) and
-   `CF_ACCESS_AUD` (the AUD tag; comma-separate several apps):
-   - **Previews:** already set in `wrangler.jsonc` → `previews.vars`. Dashboard variables on a
-     Preview don't survive its next build (each `wrangler preview` resets vars to that block;
-     only secrets persist), so change them there if the Access app is ever recreated.
-   - **Dev Worker itself (`develop`) and production:** set them in the dashboard (Settings →
-     Variables and secrets). `keep_vars: true` in `wrangler.jsonc` keeps them across deploys.
-4. Key permissions: the Inventory page needs **Prices: Write** and **Products: Read** on the
-   restricted key (Prices: Write is the same one the webhook needs).
-
-Production later: Natasha's live domain gets its own Access application (`<domain>/admin`,
-`<domain>/api/admin`), its AUD in the production Worker's variables, and her email in the
-policy.
-
-Local `bun run dev`: there's no Access in front of it, so set `ADMIN_LOCAL_BYPASS=1` in
-`.env.local` to use the admin as `local-dev@localhost`. The bypass only works when the host is
-`localhost`/`127.0.0.1`, never on a deployed Worker.
-
-### Testing milestone 2
+### Historical Stripe tests (do not run)
 
 1. Private/incognito window → `https://<preview>/admin` → Cloudflare's sign-in page, not the
    admin. `https://<preview>/api/admin/inventory` → also blocked.
@@ -145,7 +101,7 @@ buyable. Rename a color and change its swatch → shop updates. Move a color to 
 
 ## Open setup from earlier work (not blocking milestone 1)
 
-- Webhook endpoint for the Preview: `WEBHOOK_URL=https://<preview-name>.bpf.jamesconsulting.biz/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev PREVIEW=1 PREVIEW_NAME=feature/storefront-ui bash scripts/stripe-setup.sh`.
+- Webhook endpoint for the Preview: `WEBHOOK_URL=https://<preview-host>/api/stripe/webhook WORKER_NAME=beyond-physical-fitness-dev PREVIEW=1 PREVIEW_NAME=feature/storefront-ui bash scripts/stripe-setup.sh`.
 - **Prices: Write** on the restricted key (webhook stock deduction).
 - Email Routing for `bpf.jamesconsulting.biz`, verified alert address, `STOCK_ALERT_TO` (see `docs/stripe-setup.md`).
 

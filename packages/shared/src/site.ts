@@ -50,6 +50,13 @@ export const siteOrigins = import.meta.env.DEV
 /** Most of any single item a customer can put in the cart. */
 export const MAX_QTY_PER_LINE = 10;
 
+/** Browser and home-screen icons; both sites serve them from the repository's public folder. */
+export const siteIconLinks = [
+  { rel: "icon", href: "/favicon.ico?v=2", type: "image/x-icon" },
+  { rel: "icon", href: "/icon-192.png?v=2", type: "image/png", sizes: "192x192" },
+  { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=2", sizes: "180x180" },
+];
+
 /** Legacy Stripe settings retained only for historical orders and in-flight webhooks. */
 export const checkoutConfig = {
   /** Stripe Shipping Rate IDs offered at checkout, in display order. */

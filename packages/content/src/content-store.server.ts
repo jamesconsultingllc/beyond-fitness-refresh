@@ -267,16 +267,6 @@ export async function getPublishedNavigation() {
   return defaultNavigation();
 }
 
-export async function resolveAdminPath(path: string) {
-  const db = requireDatabase();
-  return db
-    .prepare(
-      "SELECT p.id, p.slug FROM pages p JOIN page_versions v ON v.page_id = p.id AND v.version = p.live_version WHERE p.slug = ?",
-    )
-    .bind(path)
-    .first<{ id: string; slug: string }>();
-}
-
 export async function imageReferenced(key: string, draft: boolean) {
   const db = requireDatabase();
   const needle = `r2:${key}`;

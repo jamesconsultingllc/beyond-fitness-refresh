@@ -1,7 +1,8 @@
-import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 import { createServerFn } from "@tanstack/react-start";
 import { siteOrigins } from "@bpf/shared/site";
+import { AdminNav } from "../components/admin/admin-nav";
 
 const getAdminUrl = createServerFn({ method: "GET" }).handler(async () => {
   const { getShopifyStoreConfig } = await import("@bpf/shared/shopify.server");
@@ -26,8 +27,6 @@ export const Route = createFileRoute("/admin")({
   component: AdminLayout,
 });
 
-const tabs = [{ to: "/admin/content", label: "Website content" }] as const;
-
 function AdminLayout() {
   const adminUrl = Route.useLoaderData();
   const commerce = useRouterState({
@@ -42,24 +41,7 @@ function AdminLayout() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div>
           <p className="text-sm font-semibold uppercase tracking-wide text-copper">Site admin</p>
-          <nav aria-label="Admin" className="mt-2 flex gap-2">
-            <a
-              href={adminUrl}
-              className="rounded-md px-3 py-2 font-semibold text-muted-foreground hover:text-foreground"
-            >
-              Shopify admin
-            </a>
-            {tabs.map((t) => (
-              <Link
-                key={t.to}
-                to={t.to}
-                className="rounded-md px-3 py-2 font-semibold text-muted-foreground hover:text-foreground"
-                activeProps={{ className: "bg-accent text-foreground" }}
-              >
-                {t.label}
-              </Link>
-            ))}
-          </nav>
+          <AdminNav shopifyAdminUrl={adminUrl} />
         </div>
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
           {/* Cloudflare Access sign-out endpoint (served at the edge, not by the app);

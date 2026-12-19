@@ -5,6 +5,8 @@ const environment = buildEnvironment();
 const production = environment === cloudflareEnvironments.production;
 
 export default defineNitroConfig({
+  // Shared favicons; the admin host is Access-protected and noindex, so the allow-all robots.txt is inert.
+  publicAssets: [{ dir: "../../public", maxAge: 0 }],
   cloudflare: {
     wrangler: {
       name: environment.adminWorker,

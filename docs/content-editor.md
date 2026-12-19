@@ -15,7 +15,8 @@ requires the real Cloudflare database and bucket, and shows the normal sign-in.
 1. Sign in through Cloudflare Access on the separate admin site. Its home page opens `/admin/content`.
 2. Choose **Website content**. Pages use familiar names and show **Unpublished changes** when a saved draft exists.
 3. Choose **Edit**, **Version history**, or **Create page**.
-4. On the paired public site, **Edit this page** opens the editor in the admin site. If your browser blocks the sign-in check, open the admin site directly.
+
+The public site has no sign-in, admin banner or edit link; all editing happens on the admin site.
 
 ## Update an existing page
 
@@ -101,7 +102,7 @@ In the Beyond Physical Fitness account, **Production** on a `-dev` Worker means 
 
 `apps/public` serves the storefront, public content, contact form and checkout. It has no D1 or R2 bindings. Its `CONTENT_SERVICE` binding reads only published pages, navigation and live photos from the admin Worker in the same account, using a shared secret header. Browser headers and cookies are not forwarded.
 
-`apps/admin` owns `CONTENT_DB`, `CONTENT_IMAGES`, its own assets, the editor and `/api/admin/*`. Disable `workers.dev` and preview URLs. Protect the **whole admin hostname** with Access, not just `/admin`. The Worker also verifies Access JWTs on admin pages and API requests. Writes stay on the admin origin. The only credentialed cross-origin read, `/api/content/admin-status`, permits the paired public origin and returns only a published page ID, never an identity or draft. Public previews do not make this request.
+`apps/admin` owns `CONTENT_DB`, `CONTENT_IMAGES`, its own assets, the editor and `/api/admin/*`. Disable `workers.dev` and preview URLs. Protect the **whole admin hostname** with Access, not just `/admin`. The Worker also verifies Access JWTs on admin pages and API requests. Writes stay on the admin origin, and the admin site offers the public site no credentialed cross-origin endpoint.
 
 **Dev cutover:** Keep `dev.beyondphysicalfitness.com` on the public Worker. Add `admin-dev.beyondphysicalfitness.com` (no path) to the existing dev Access application, preserving all policies, providers, audience and existing destinations. Deploy and verify the admin Worker first. Only then retire the three temporary `admin_dev_*` redirects and the `100::` placeholder and attach `admin-dev.beyondphysicalfitness.com` directly to the admin Worker. Verify anonymous Access denial, authenticated editing, publication and public reads. Do not change the apex, `www`, email or production during dev cutover.
 

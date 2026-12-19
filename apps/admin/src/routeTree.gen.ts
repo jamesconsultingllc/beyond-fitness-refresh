@@ -25,7 +25,6 @@ import { Route as ApiAdminContentRouteImport } from './routes/api/admin/content'
 import { Route as ApiAdminInventoryRouteImport } from './routes/api/admin/inventory'
 import { Route as ApiAdminOrdersRouteImport } from './routes/api/admin/orders'
 import { Route as ApiAdminPhotoRouteImport } from './routes/api/admin/photo'
-import { Route as ApiContentAdminStatusRouteImport } from './routes/api/content/admin-status'
 import { Route as ApiAdminContentImageRouteImport } from './routes/api/admin/content/image'
 import { Route as ApiInternalContentOperationRouteImport } from './routes/api/internal/content/$operation'
 
@@ -109,11 +108,6 @@ const ApiAdminPhotoRoute = ApiAdminPhotoRouteImport.update({
   path: '/api/admin/photo',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiContentAdminStatusRoute = ApiContentAdminStatusRouteImport.update({
-  id: '/api/content/admin-status',
-  path: '/api/content/admin-status',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiAdminContentImageRoute = ApiAdminContentImageRouteImport.update({
   id: '/image',
   path: '/image',
@@ -140,7 +134,6 @@ export interface FileRoutesByFullPath {
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
   '/api/admin/orders': typeof ApiAdminOrdersRoute
   '/api/admin/photo': typeof ApiAdminPhotoRoute
-  '/api/content/admin-status': typeof ApiContentAdminStatusRoute
   '/admin/content/': typeof AdminContentIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
   '/admin/orders/': typeof AdminOrdersIndexRoute
@@ -160,7 +153,6 @@ export interface FileRoutesByTo {
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
   '/api/admin/orders': typeof ApiAdminOrdersRoute
   '/api/admin/photo': typeof ApiAdminPhotoRoute
-  '/api/content/admin-status': typeof ApiContentAdminStatusRoute
   '/admin/content': typeof AdminContentIndexRoute
   '/admin/inventory': typeof AdminInventoryIndexRoute
   '/admin/orders': typeof AdminOrdersIndexRoute
@@ -182,7 +174,6 @@ export interface FileRoutesById {
   '/api/admin/inventory': typeof ApiAdminInventoryRoute
   '/api/admin/orders': typeof ApiAdminOrdersRoute
   '/api/admin/photo': typeof ApiAdminPhotoRoute
-  '/api/content/admin-status': typeof ApiContentAdminStatusRoute
   '/admin/content/': typeof AdminContentIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
   '/admin/orders/': typeof AdminOrdersIndexRoute
@@ -205,7 +196,6 @@ export interface FileRouteTypes {
     | '/api/admin/inventory'
     | '/api/admin/orders'
     | '/api/admin/photo'
-    | '/api/content/admin-status'
     | '/admin/content/'
     | '/admin/inventory/'
     | '/admin/orders/'
@@ -225,7 +215,6 @@ export interface FileRouteTypes {
     | '/api/admin/inventory'
     | '/api/admin/orders'
     | '/api/admin/photo'
-    | '/api/content/admin-status'
     | '/admin/content'
     | '/admin/inventory'
     | '/admin/orders'
@@ -246,7 +235,6 @@ export interface FileRouteTypes {
     | '/api/admin/inventory'
     | '/api/admin/orders'
     | '/api/admin/photo'
-    | '/api/content/admin-status'
     | '/admin/content/'
     | '/admin/inventory/'
     | '/admin/orders/'
@@ -262,7 +250,6 @@ export interface RootRouteChildren {
   ApiAdminInventoryRoute: typeof ApiAdminInventoryRoute
   ApiAdminOrdersRoute: typeof ApiAdminOrdersRoute
   ApiAdminPhotoRoute: typeof ApiAdminPhotoRoute
-  ApiContentAdminStatusRoute: typeof ApiContentAdminStatusRoute
   ApiInternalContentOperationRoute: typeof ApiInternalContentOperationRoute
 }
 
@@ -380,13 +367,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAdminPhotoRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/content/admin-status': {
-      id: '/api/content/admin-status'
-      path: '/api/content/admin-status'
-      fullPath: '/api/content/admin-status'
-      preLoaderRoute: typeof ApiContentAdminStatusRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/admin/content/image': {
       id: '/api/admin/content/image'
       path: '/image'
@@ -450,7 +430,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAdminInventoryRoute: ApiAdminInventoryRoute,
   ApiAdminOrdersRoute: ApiAdminOrdersRoute,
   ApiAdminPhotoRoute: ApiAdminPhotoRoute,
-  ApiContentAdminStatusRoute: ApiContentAdminStatusRoute,
   ApiInternalContentOperationRoute: ApiInternalContentOperationRoute,
 }
 export const routeTree = rootRouteImport

@@ -1,0 +1,15 @@
+{
+  "name": "@bpf/public",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev --port 8080 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@bpf/content": "workspace:*",
+    "@bpf/shared": "workspace:*",
+    "@bpf/ui": "workspace:*"
+  }
+}

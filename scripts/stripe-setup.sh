@@ -6,13 +6,13 @@
 #
 # Usage:   scripts/stripe-setup.sh            # uses the Stripe CLI's current login
 #          STRIPE_PROFILE=bpf scripts/stripe-setup.sh
-#          WEBHOOK_URL=https://<host>/api/stripe/webhook WORKER_NAME=beyond-fitness-refresh-dev \
+#          WEBHOOK_URL=https://<host>/api/stripe/webhook WORKER_NAME=beyond-physical-fitness-dev \
 #            scripts/stripe-setup.sh   # also create the webhook endpoint and store its signing
 #                                      # secret as the Worker secret STRIPE_WEBHOOK_SECRET
 #          ... PREVIEW=1 [PREVIEW_NAME=<preview>]  # store it on a Workers Preview instead
 #                                      # (name defaults to the current git branch)
 # Needs:   Stripe CLI (logged in: `stripe login`), node (for JSON parsing).
-# Output:  the Price / Shipping Rate IDs to paste into src/lib/site.ts.
+# Output:  the Price / Shipping Rate IDs to paste into packages/shared/src/site.ts.
 #
 # It only ever runs in TEST mode unless you pass LIVE=1 (then it adds --live to every call).
 # Starter products: seeded in test mode; skipped with LIVE=1 unless you also pass SEED=1
@@ -160,7 +160,7 @@ else
 fi
 
 # ---------------------------------------------------------------- webhook endpoint (optional)
-# Events must match WEBHOOK_EVENTS in src/lib/stripe-webhook.ts.
+# Events must match WEBHOOK_EVENTS in packages/shared/src/stripe-webhook.ts.
 WEBHOOK_EVENTS=(checkout.session.completed checkout.session.async_payment_succeeded
   checkout.session.async_payment_failed)
 if [[ -n "${WEBHOOK_URL:-}" ]]; then
@@ -197,7 +197,7 @@ fi
 cat <<EOF
 
 Products and prices are read from Stripe by the shop (no IDs to paste).
-Shipping for src/lib/site.ts:
+Shipping for packages/shared/src/site.ts:
   checkoutConfig.shippingRateIds: [$(printf '"%s", ' "${SHIP_IDS[@]}" | sed 's/, $//')]
 Price IDs (for reference): $(for k in "${!PRICE_ID[@]}"; do printf '%s=%s ' "$k" "${PRICE_ID[$k]}"; done)
 EOF

@@ -1,0 +1,7 @@
+{
+  "name": "beyond-physical-fitness-admin-dev",
+  "keep_vars": true,
+  // Attach the custom domain only after whole-host Access is in place.
+  "workers_dev": false,
+  "preview_urls": false,
+}

@@ -1,4 +1,7 @@
 node_modules
+.claude
+.tanstack
+.nitro
 dist
 .output
 .vinxi
@@ -6,4 +9,5 @@ pnpm-lock.yaml
 package-lock.json
 bun.lock
 routeTree.gen.ts
+*.asset.json
 docs/email-templates

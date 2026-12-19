@@ -1,0 +1,13 @@
+{
+  "name": "@bpf/ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./styles.css": "./src/styles.css",
+    "./*": "./src/*.tsx"
+  },
+  "dependencies": {
+    "@bpf/content": "workspace:*",
+    "@bpf/shared": "workspace:*"
+  }
+}

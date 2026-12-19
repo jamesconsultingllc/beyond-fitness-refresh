@@ -31,9 +31,9 @@ use the editor.
 
 <!-- LOVABLE:END -->
 
-- Site content/config (contact info, images, Shopify domains and API version) lives in src/lib/site.ts so pages stay data-driven.
+- Site content/config (contact info, images, Shopify domains and API version) lives in packages/shared/src/site.ts so pages stay data-driven.
 - Editable pages share one section renderer; D1 stores drafts and published versions, while private R2 stores original page photos, so preview and public output cannot diverge.
-- The content editor's dev-only stand-in (src/lib/content-local.server.ts) supplies SQLite and a local photo folder in `vite dev` so the editor is testable before Cloudflare is connected; it must never activate in a build or under the test runner.
+- The content editor's dev-only stand-in (packages/content/src/content-local.server.ts) supplies SQLite and a local photo folder in `vite dev` so the editor is testable before Cloudflare is connected; it must never activate in a build or under the test runner.
 - Editorial composition uses shared validated content, session undo snapshots and three-way conflict review; saves keep D1 revision checks so concurrent work cannot silently overwrite another draft.
 - Device previews portal the shared renderer into same-origin about:blank frames with copied site styles; real iframe viewport widths activate public breakpoints without exposing drafts through preview URLs.
 - Track reusable original uploads in the private media index; store crops per image use and recheck live references on every public image request so removed photos cannot leak through immutable caches.

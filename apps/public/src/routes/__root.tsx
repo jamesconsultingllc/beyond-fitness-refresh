@@ -17,9 +17,9 @@ import { Toaster } from "@bpf/ui/ui/sonner";
 import { CartProvider } from "../lib/cart";
 import { navigationQueryOptions } from "../lib/content.functions";
 import { shopifyStoreQuery } from "../lib/shopify";
-import { AdminEditLink } from "../components/AdminEditLink";
 import appCss from "@bpf/ui/styles.css?url";
 import { reportLovableError } from "@bpf/shared/lovable-error-reporting";
+import { siteIconLinks } from "@bpf/shared/site";
 
 function NotFoundComponent() {
   return (
@@ -116,9 +116,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico?v=2", type: "image/x-icon" },
-      { rel: "icon", href: "/icon-192.png?v=2", type: "image/png", sizes: "192x192" },
-      { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=2", sizes: "180x180" },
+      ...siteIconLinks,
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -162,7 +160,6 @@ function RootComponent() {
           Skip to main content
         </a>
         <SiteHeader accountUrl={accountUrl} />
-        <AdminEditLink />
         <main id="main" tabIndex={-1}>
           <Outlet />
         </main>

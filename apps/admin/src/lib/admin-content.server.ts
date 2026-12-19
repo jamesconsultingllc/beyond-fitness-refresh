@@ -9,7 +9,6 @@ import {
   getVersionContent,
   listContentPages,
   publishContentDraft,
-  resolveAdminPath,
   restoreContentVersion,
   saveContentDraft,
 } from "@bpf/content/content-store.server";
@@ -35,11 +34,6 @@ export async function handleAdminContent(
   const url = new URL(request.url);
   try {
     if (request.method === "GET") {
-      const path = url.searchParams.get("path");
-      if (path !== null) {
-        const page = await resolveAdminPath(path);
-        return json({ user: user.email, page });
-      }
       const id = url.searchParams.get("id");
       if (!id) return json(await listContentPages(user.email));
       const versionParam = url.searchParams.get("version");

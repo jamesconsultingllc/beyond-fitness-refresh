@@ -9,7 +9,6 @@ import {
   getEditorPage,
   getPublishedPage,
   publishContentDraft,
-  resolveAdminPath,
   restoreContentVersion,
   saveContentDraft,
   StaleEditError,
@@ -70,11 +69,6 @@ class FakeStatement implements D1Statement {
     return this;
   }
   async first<T>(): Promise<T | null> {
-    if (this.sql.startsWith("SELECT p.id, p.slug FROM pages p JOIN page_versions")) {
-      const row = [...this.db.pages.values()].find((page) => page.slug === this.values[0]);
-      const live = row && this.db.versions.has(`${row.id}:${row.live_version}`);
-      return (live ? { id: row.id, slug: row.slug } : null) as T | null;
-    }
     if (this.sql === "SELECT * FROM pages WHERE id = ?")
       return (this.db.pages.get(String(this.values[0])) ?? null) as T | null;
     if (this.sql.includes("SELECT content_json FROM page_versions")) {
@@ -300,16 +294,6 @@ describe("content validation and theme accessibility", () => {
 });
 
 describe("draft and publish workflow", () => {
-  it("does not offer an edit link for a seeded address without a published row", async () => {
-    expect(await resolveAdminPath("/about")).toEqual({ id: "about", slug: "/about" });
-    expect(await resolveAdminPath("/")).toBeNull();
-  });
-
-  it("does not offer an edit link when the live version row is missing", async () => {
-    db.versions.delete("about:1");
-    expect(await resolveAdminPath("/about")).toBeNull();
-  });
-
   it("retains v2-v4, restores v2 with text/crop/theme, and publishes it as v5 retaining v3-v5", async () => {
     for (let version = 2; version <= 4; version += 1) {
       const current = (await getEditorPage("about", "owner@example.com"))!;

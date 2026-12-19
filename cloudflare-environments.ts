@@ -5,12 +5,15 @@ export const cloudflareEnvironments = {
     publicWorker: "beyond-physical-fitness-dev",
     adminWorker: "beyond-physical-fitness-admin-dev",
     store: "bpf-development.myshopify.com",
+    previews: true,
   },
   production: {
     branch: "main",
     publicWorker: "beyond-physical-fitness",
     adminWorker: "beyond-physical-fitness-admin",
     store: "ug26vv-6x.myshopify.com",
+    // Production builds refuse non-main branches, so branch Previews run on the dev Workers.
+    previews: false,
   },
 } as const;
 

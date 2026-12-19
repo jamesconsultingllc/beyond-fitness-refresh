@@ -71,6 +71,10 @@ function build(
       build_command: command,
       deploy_command: "npx wrangler preview --config apps/public/.output/server/wrangler.json",
       build_token_uuid: buildToken,
+      root_directory: "/",
+      build_caching_enabled: true,
+      path_includes: ["*"],
+      path_excludes: [],
     },
   };
 }
@@ -104,23 +108,47 @@ function configuredDev(): Record<string, unknown> {
     },
     "GET /workers/scripts/beyond-physical-fitness-dev/secrets": shared.map((name) => ({ name })),
     "GET /builds/workers/dev-public": build("develop", "bun run build:public", true),
-    "GET /workers/workers/beyond-physical-fitness-admin-dev": { id: "dev-admin", subdomain: {} },
+    "GET /workers/workers/beyond-physical-fitness-admin-dev": {
+      id: "dev-admin",
+      subdomain: { enabled: false, previews_enabled: true },
+      previews_base_config: {
+        env: {
+          CF_ACCESS_TEAM_DOMAIN: { type: "secret_text" },
+          CF_ACCESS_AUD: { type: "secret_text" },
+        },
+      },
+    },
     "GET /workers/scripts/beyond-physical-fitness-admin-dev/secrets": [
       "BPF_CONTENT_SERVICE_TOKEN",
       "CF_ACCESS_TEAM_DOMAIN",
       "CF_ACCESS_AUD",
     ].map((name) => ({ name })),
-    "GET /builds/workers/dev-admin": build(
-      "develop",
-      "bun run build:admin",
-      false,
-      "bun run db:migrate && npx wrangler deploy --config apps/admin/.output/server/wrangler.json",
-    ),
+    "GET /builds/workers/dev-admin": {
+      ...build(
+        "develop",
+        "bun run build:admin",
+        true,
+        "bun run db:migrate && npx wrangler deploy --config apps/admin/.output/server/wrangler.json",
+      ),
+      previews_base_config: {
+        build_command: "bun run build:admin",
+        deploy_command: "npx wrangler preview --config apps/admin/.output/server/wrangler.json",
+        build_token_uuid: buildToken,
+        root_directory: "/",
+        build_caching_enabled: true,
+        path_includes: ["*"],
+        path_excludes: [],
+      },
+    },
     "GET /access/apps": [
       {
         id: "app",
         name: "Beyond Physical Fitness – Dev Admin",
         aud: "dev-aud",
+        destinations: [
+          { type: "public", uri: "admin-dev.beyondphysicalfitness.com" },
+          { type: "preview_worker", worker_id: "dev-admin" },
+        ],
         self_hosted_domains: [
           "admin-dev.beyondphysicalfitness.com",
           "beyond-physical-fitness-dev.bpf-c77.workers.dev/admin",
@@ -252,6 +280,7 @@ describe("Cloudflare setup script", () => {
     const { api, writes } = fakeCloudflare(configuredDev());
     const state = await readState(api, "dev", { configureBuilds: true });
     if (!state.accessApp?.self_hosted_domains) throw new Error("Expected dev Access destinations");
+    state.accessApp.destinations = [{ type: "preview_worker", worker_id: state.admin.id }];
     state.accessApp.self_hosted_domains = state.accessApp.self_hosted_domains.filter((domain) =>
       domain.includes("/"),
     );
@@ -335,6 +364,88 @@ describe("Cloudflare setup script", () => {
       ["beyond-physical-fitness-dev", "previews", ["BPF_CONTENT_SERVICE_TOKEN"]],
       ["beyond-physical-fitness-admin-dev", "worker", ["BPF_CONTENT_SERVICE_TOKEN"]],
     ]);
+  });
+
+  it("plans only Access secrets for the admin Preview Base", async () => {
+    const responses = configuredDev();
+    const admin = responses["GET /workers/workers/beyond-physical-fitness-admin-dev"] as {
+      previews_base_config: { env: Record<string, unknown> };
+    };
+    admin.previews_base_config.env = {};
+    const { api, calls } = fakeCloudflare(responses);
+    const state = await readState(api, "dev");
+    const plan = planSetup(state, options);
+
+    expect(plan.secrets).toEqual([
+      {
+        label: "beyond-physical-fitness-admin-dev (Previews Base)",
+        worker: "beyond-physical-fitness-admin-dev",
+        scope: "previews",
+        names: ["CF_ACCESS_TEAM_DOMAIN", "CF_ACCESS_AUD"],
+      },
+    ]);
+    await applyPlan(api, state, plan, {
+      adminEmails: [],
+      shopifyToken: undefined,
+      generateServiceToken: () => "unused",
+      log: () => {},
+    });
+    expect(secretsSentTo(calls, "/workers/workers/beyond-physical-fitness-admin-dev")).toEqual({
+      CF_ACCESS_TEAM_DOMAIN: "https://falling-mud-a83d.cloudflareaccess.com",
+      CF_ACCESS_AUD: "dev-aud",
+    });
+  });
+
+  it("blocks admin Preview builds unless the Access app protects that Worker", async () => {
+    const responses = configuredDev();
+    const apps = responses["GET /access/apps"] as { destinations: { type: string }[] }[];
+    apps[0]!.destinations = apps[0]!.destinations.filter(
+      (destination) => destination.type !== "preview_worker",
+    );
+    const { api, writes } = fakeCloudflare(responses);
+    const state = await readState(api, "dev", { configureBuilds: true });
+    const plan = planSetup(state, { ...options, configureBuilds: true });
+
+    expect(plan.blockers).toEqual([
+      expect.stringContaining("preview_worker destination for beyond-physical-fitness-admin-dev"),
+    ]);
+    expect(plan.adminPreviewUrls).toBe(false);
+    await expect(
+      applyPlan(api, state, plan, {
+        adminEmails: [],
+        shopifyToken: undefined,
+        generateServiceToken: () => "unused",
+        log: () => {},
+      }),
+    ).rejects.toThrow("Nothing was changed");
+    expect(writes()).toEqual([]);
+  });
+
+  it("enables protected Admin Preview URLs without enabling the workers.dev host", async () => {
+    const responses = configuredDev();
+    const admin = responses["GET /workers/workers/beyond-physical-fitness-admin-dev"] as {
+      subdomain: { enabled: boolean; previews_enabled: boolean };
+    };
+    admin.subdomain.previews_enabled = false;
+    const { api, calls } = fakeCloudflare(responses);
+    const state = await readState(api, "dev");
+    const plan = planSetup(state, options);
+
+    expect(plan.adminPreviewUrls).toBe(true);
+    expect(plan.setAdminUrls).toBe(true);
+    await applyPlan(api, state, plan, {
+      adminEmails: [],
+      shopifyToken: undefined,
+      generateServiceToken: () => "unused",
+      log: () => {},
+    });
+    expect(
+      calls.find(
+        (call) =>
+          call.method === "POST" &&
+          call.path === "/workers/scripts/beyond-physical-fitness-admin-dev/subdomain",
+      )?.body,
+    ).toEqual({ enabled: false, previews_enabled: true });
   });
 
   it("refuses to change anything when required inputs are missing", async () => {
@@ -440,6 +551,7 @@ describe("Cloudflare setup script", () => {
     ];
     expect((await rerun()).blockers).toEqual([
       expect.stringContaining("entire admin-dev.beyondphysicalfitness.com hostname"),
+      expect.stringContaining("preview_worker destination for beyond-physical-fitness-admin-dev"),
     ]);
   });
 
@@ -604,6 +716,10 @@ describe("Cloudflare setup script", () => {
           build_command: "bun run build:public",
           deploy_command: "npx wrangler preview --config apps/public/.output/server/wrangler.json",
           build_token_uuid: buildToken,
+          root_directory: "/",
+          build_caching_enabled: true,
+          path_includes: ["*"],
+          path_excludes: [],
         },
       },
     ]);

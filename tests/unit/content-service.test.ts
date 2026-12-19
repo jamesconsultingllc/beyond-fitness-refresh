@@ -46,9 +46,39 @@ describe("published content service binding", () => {
   it("fails closed when the public Worker has no content service configuration", async () => {
     globalThis.__env__ = {};
 
+    await expect(getPublishedPage("/about")).rejects.toThrow("Published content is unavailable.");
+  });
+
+  it("keeps binding failures out of errors and falls back to built-in navigation", async () => {
+    const error = vi.mocked(console.error);
+    globalThis.__env__ = {
+      BPF_CONTENT_SERVICE_TOKEN: "shared-token",
+      CONTENT_SERVICE: {
+        fetch: vi.fn(async () => {
+          throw new Error("internal detail https://content-service.internal");
+        }),
+      },
+    };
+
     await expect(getPublishedPage("/about")).rejects.toThrow(
-      "Published content service responded 503",
+      /^Published content is unavailable\.$/,
     );
+    const navigation = await getPublishedNavigation();
+    expect(navigation.map((item) => item.slug)).toEqual([
+      "/",
+      "/about",
+      "/pricing",
+      "/testimonials",
+      "/gallery",
+      "/shop",
+      "/contact",
+    ]);
+    const image = await handlePublicContentImage(
+      new Request("https://site.example/api/content/image?key=missing.jpg"),
+    );
+    expect(image.status).toBe(503);
+    expect(image.headers.get("cache-control")).toBe("no-store");
+    expect(JSON.stringify(error.mock.calls)).not.toContain("internal detail");
   });
 
   it("forwards public image reads without granting direct R2 access", async () => {
@@ -78,6 +108,20 @@ describe("published content service binding", () => {
     expect(
       authorizeContentServiceRequest(
         new Request("https://internal.example/api/internal/content/page"),
+      ),
+    )?.toMatchObject({ status: 404 });
+    expect(
+      authorizeContentServiceRequest(
+        new Request("https://internal.example/api/internal/content/page", {
+          headers: { "x-bpf-content-service-token": "shared-tokeN" },
+        }),
+      ),
+    )?.toMatchObject({ status: 404 });
+    expect(
+      authorizeContentServiceRequest(
+        new Request("https://internal.example/api/internal/content/page", {
+          headers: { "x-bpf-content-service-token": "shared-token-extra" },
+        }),
       ),
     )?.toMatchObject({ status: 404 });
     expect(

@@ -70,9 +70,10 @@ class FakeStatement implements D1Statement {
     return this;
   }
   async first<T>(): Promise<T | null> {
-    if (this.sql.startsWith("SELECT id, slug FROM pages")) {
+    if (this.sql.startsWith("SELECT p.id, p.slug FROM pages p JOIN page_versions")) {
       const row = [...this.db.pages.values()].find((page) => page.slug === this.values[0]);
-      return (row?.live_version ? { id: row.id, slug: row.slug } : null) as T | null;
+      const live = row && this.db.versions.has(`${row.id}:${row.live_version}`);
+      return (live ? { id: row.id, slug: row.slug } : null) as T | null;
     }
     if (this.sql === "SELECT * FROM pages WHERE id = ?")
       return (this.db.pages.get(String(this.values[0])) ?? null) as T | null;
@@ -302,6 +303,11 @@ describe("draft and publish workflow", () => {
   it("does not offer an edit link for a seeded address without a published row", async () => {
     expect(await resolveAdminPath("/about")).toEqual({ id: "about", slug: "/about" });
     expect(await resolveAdminPath("/")).toBeNull();
+  });
+
+  it("does not offer an edit link when the live version row is missing", async () => {
+    db.versions.delete("about:1");
+    expect(await resolveAdminPath("/about")).toBeNull();
   });
 
   it("retains v2-v4, restores v2 with text/crop/theme, and publishes it as v5 retaining v3-v5", async () => {

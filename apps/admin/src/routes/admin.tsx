@@ -35,6 +35,10 @@ function AdminLayout() {
   });
   return (
     <section className="mx-auto max-w-[1600px] px-4 py-10 sm:px-6">
+      {/* Only this layout repeats navigation, so the skip link and its target live here. */}
+      <a href="#admin-content" className="sr-only focus:not-sr-only">
+        Skip to admin content
+      </a>
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div>
           <p className="text-sm font-semibold uppercase tracking-wide text-copper">Site admin</p>
@@ -68,7 +72,7 @@ function AdminLayout() {
           </a>
         </div>
       </div>
-      <div className="pt-6" id="admin-content">
+      <div className="pt-6 focus:outline-none" id="admin-content" tabIndex={-1}>
         {commerce ? (
           <div className="rounded-xl border border-border bg-card p-8">
             <h1 className="text-3xl font-bold uppercase">Manage your shop in Shopify</h1>

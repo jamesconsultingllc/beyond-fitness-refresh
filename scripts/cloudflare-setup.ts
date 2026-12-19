@@ -20,7 +20,7 @@ import {
 const accountId = "c77537b7d9000450bab3006336f2f1f8";
 const accessTeamDomain = "https://falling-mud-a83d.cloudflareaccess.com";
 const tokenPermissions =
-  "Access: Apps and Policies Edit, Access: Organizations, Identity Providers, and Groups Write, Workers Scripts Edit and Workers Builds Configuration Edit for the Beyond Physical Fitness account. Builds rejects account-owned tokens, so create it under My Profile → API Tokens";
+  "Access: Apps and Policies Edit, Access: Organizations, Identity Providers, and Groups Write, Workers Scripts Edit and (with --configure-builds) Workers Builds Configuration Edit for the Beyond Physical Fitness account. Builds rejects account-owned tokens, so create it under My Profile → API Tokens";
 
 const environmentSetup = {
   dev: {
@@ -84,16 +84,26 @@ type WorkerState = {
   workersDev: boolean;
   secrets: string[];
   previewSecrets: string[];
+  /** Null when not connected to Workers Builds, or not read (without --configure-builds). */
   build: BuildConfig | null;
 };
-type AccessApp = { id: string; name: string; aud: string; self_hosted_domains?: string[] };
+type AccessApp = {
+  id: string;
+  name: string;
+  aud: string;
+  destinations?: { type?: string; uri?: string }[];
+  self_hosted_domains?: string[];
+};
 type AccessIdentityProvider = { id: string; name: string; type: string };
+type AccessRule = Record<string, unknown>;
 type AccessPolicy = {
   id: string;
   name: string;
   reusable?: boolean;
   decision?: string;
-  include?: { email?: { email?: string } }[];
+  include?: AccessRule[];
+  exclude?: AccessRule[];
+  require?: AccessRule[];
 };
 
 export type SetupState = {
@@ -144,6 +154,14 @@ class CloudflareError extends Error {
 
 export { CloudflareError };
 
+// Secret texts a request submits, so error output can never repeat them.
+function submittedSecrets(body: unknown): string[] {
+  if (typeof body !== "object" || body === null || body instanceof FormData) return [];
+  const { type, text } = body as { type?: unknown; text?: unknown };
+  const own = type === "secret_text" && typeof text === "string" && text ? [text] : [];
+  return [...own, ...Object.values(body).flatMap(submittedSecrets)];
+}
+
 export function cloudflareApi(token: string, fetchImpl: typeof fetch = fetch): Api {
   return async (method, path, body) => {
     // Preview Base settings live on the Worker resource and use JSON Merge Patch, so other
@@ -167,7 +185,17 @@ export function cloudflareApi(token: string, fetchImpl: typeof fetch = fetch): A
       errors?: { code: number; message: string }[];
     } | null;
     if (response.ok && json?.success) return json.result;
-    const details = (json?.errors ?? []).map((e) => `${e.code} ${e.message}`).join("; ");
+    // Provider messages may echo submitted values, so secret-bearing requests report only
+    // error codes, and known secrets are removed from any remaining text.
+    const secrets = submittedSecrets(body);
+    const details = [token, ...secrets]
+      .filter(Boolean)
+      .reduce(
+        (text, secret) => text.replaceAll(secret, "[redacted]"),
+        (json?.errors ?? [])
+          .map((e) => (secrets.length > 0 ? String(e.code) : `${e.code} ${e.message}`))
+          .join("; "),
+      );
     const hint =
       response.status === 401 || response.status === 403
         ? ` Check CLOUDFLARE_API_TOKEN has ${tokenPermissions}.`
@@ -188,15 +216,36 @@ async function orNotFound<T>(request: Promise<unknown>): Promise<T | null> {
   }
 }
 
-async function readWorker(api: Api, name: string): Promise<WorkerState> {
-  const worker = (await api("GET", `/workers/workers/${name}`)) as {
+// The list is paged (20 per page by default), so read every page; a same-named policy on a
+// later page must still block reuse.
+async function listAccessPolicies(api: Api): Promise<AccessPolicy[]> {
+  const pageSize = 1000;
+  const policies: AccessPolicy[] = [];
+  for (let page = 1; ; page++) {
+    const batch = (await api(
+      "GET",
+      `/access/policies?page=${page}&per_page=${pageSize}`,
+    )) as AccessPolicy[];
+    policies.push(...batch);
+    if (batch.length < pageSize) return policies;
+  }
+}
+
+async function readWorker(
+  api: Api,
+  name: string,
+  readBuilds: boolean,
+): Promise<WorkerState | null> {
+  const worker = await orNotFound<{
     id: string;
     subdomain?: { enabled?: boolean; previews_enabled?: boolean };
     previews_base_config?: { env?: Record<string, { type: string }> };
-  };
+  }>(api("GET", `/workers/workers/${name}`));
+  if (!worker) return null;
   const [secrets, build] = await Promise.all([
     orNotFound<{ name: string }[]>(api("GET", `/workers/scripts/${name}/secrets`)),
-    orNotFound<BuildConfig>(api("GET", `/builds/workers/${worker.id}`)),
+    // Builds settings need an extra token permission, so they are read only when configuring.
+    readBuilds ? orNotFound<BuildConfig>(api("GET", `/builds/workers/${worker.id}`)) : null,
   ]);
   return {
     name,
@@ -215,18 +264,28 @@ async function readWorker(api: Api, name: string): Promise<WorkerState> {
 export async function readState(
   api: Api,
   environment: CloudflareEnvironmentName,
+  { configureBuilds = false }: { configureBuilds?: boolean } = {},
 ): Promise<SetupState> {
   const workers = cloudflareEnvironments[environment];
   const appName = environmentSetup[environment].accessAppName;
   const [publicWorker, adminWorker, apps, identityProviders, accessPolicies] = await Promise.all([
-    readWorker(api, workers.publicWorker),
-    readWorker(api, workers.adminWorker),
+    readWorker(api, workers.publicWorker, configureBuilds),
+    readWorker(api, workers.adminWorker, configureBuilds),
     api("GET", `/access/apps?exact=true&name=${encodeURIComponent(appName)}`) as Promise<
       AccessApp[]
     >,
     api("GET", "/access/identity_providers") as Promise<AccessIdentityProvider[]>,
-    api("GET", "/access/policies") as Promise<AccessPolicy[]>,
+    listAccessPolicies(api),
   ]);
+  if (!publicWorker || !adminWorker) {
+    const missing = [
+      ...(publicWorker ? [] : [workers.publicWorker]),
+      ...(adminWorker ? [] : [workers.adminWorker]),
+    ];
+    throw new Error(
+      `Nothing was changed: create ${missing.join(" and ")} in the Beyond Physical Fitness account first. The public Worker must already be deployed; the admin Worker may be empty.`,
+    );
+  }
   return {
     environment,
     public: publicWorker,
@@ -273,7 +332,12 @@ function buildPatch(
   return Object.keys(patch).length > 0 ? patch : null;
 }
 
-function planBuilds(state: SetupState, blockers: string[]): BuildUpdate[] {
+// Cloudflare applies Previews Base changes only to Previews created afterwards.
+function stalePreviews(worker: string, kept: string) {
+  return `Existing ${worker} Previews keep ${kept}. Delete each one listed for ${worker} in the Cloudflare dashboard with \`npx wrangler preview delete --worker-name ${worker} --name <preview-name>\` so the next push rebuilds it from the Previews Base.`;
+}
+
+function planBuilds(state: SetupState, blockers: string[], warnings: string[]): BuildUpdate[] {
   const { environment } = state;
   const { branch } = cloudflareEnvironments[environment];
   const publicBuild = state.public.build;
@@ -313,6 +377,9 @@ function planBuilds(state: SetupState, blockers: string[]): BuildUpdate[] {
       path: `/builds/workers/${state.public.id}`,
       body: publicPatch,
     });
+    if ("previews_base_config" in publicPatch) {
+      warnings.push(stalePreviews(state.public.name, "their previous build settings"));
+    }
   }
 
   if (state.admin.build) {
@@ -352,7 +419,57 @@ function planBuilds(state: SetupState, blockers: string[]): BuildUpdate[] {
       },
     });
   }
+  if (updates.some((update) => update.label === state.admin.name)) {
+    warnings.push(
+      `The ${state.admin.name} deploy runs \`bun run db:migrate\`, so its Workers Builds API token (Settings → Build; this script reuses ${state.public.name}'s when connecting) needs Workers Scripts Edit and D1 Edit. Cloudflare's generated build token lacks D1 Edit. This build token is separate from CLOUDFLARE_API_TOKEN.`,
+    );
+  }
   return updates;
+}
+
+// Cloudflare ignores the deprecated self_hosted_domains once an app has destinations.
+function coversWholeHost(app: AccessApp, host: string) {
+  if (app.destinations?.length) {
+    return app.destinations.some(
+      (destination) => destination.type === "public" && destination.uri?.toLowerCase() === host,
+    );
+  }
+  return app.self_hosted_domains?.some((domain) => domain.toLowerCase() === host) ?? false;
+}
+
+function ruleEmail(rule: AccessRule) {
+  const selector = rule["email"];
+  if (Object.keys(rule).length !== 1 || typeof selector !== "object" || selector === null) {
+    return undefined;
+  }
+  const { email } = selector as { email?: unknown };
+  return typeof email === "string" ? email.toLowerCase() : undefined;
+}
+
+function allowsExactly(policy: AccessPolicy, adminEmails: string[]) {
+  const wanted = new Set(adminEmails.map((email) => email.toLowerCase()));
+  const allowed = new Set((policy.include ?? []).map(ruleEmail));
+  return (
+    policy.decision === "allow" &&
+    !policy.require?.length &&
+    !policy.exclude?.length &&
+    wanted.size > 0 &&
+    allowed.size === wanted.size &&
+    [...allowed].every((email) => email !== undefined && wanted.has(email))
+  );
+}
+
+// An interrupted run can leave the named policy behind, so a new Access app reuses it only
+// when it is the only one and allows exactly the requested addresses.
+function existingEditorPolicy(state: SetupState, adminEmails: string[]) {
+  const { accessPolicyName } = environmentSetup[state.environment];
+  const [policy, ...others] = state.accessPolicies.filter(
+    (candidate) => candidate.name === accessPolicyName && candidate.reusable !== false,
+  );
+  return {
+    exists: policy !== undefined,
+    match: policy && others.length === 0 && allowsExactly(policy, adminEmails) ? policy : undefined,
+  };
 }
 
 export function planSetup(state: SetupState, options: PlanOptions): SetupPlan {
@@ -360,21 +477,28 @@ export function planSetup(state: SetupState, options: PlanOptions): SetupPlan {
   const warnings: string[] = [];
   const createAccessApp = state.accessApp === null;
   const setup = environmentSetup[state.environment];
+  if (!state.public.deployed) {
+    blockers.push(
+      `Deploy ${state.public.name} before running setup: its secrets cannot be set until it has code, and this script never uploads code to the public Worker.`,
+    );
+  }
   const identityProvider = state.identityProviders.find(
     (provider) => provider.type === "onetimepin",
   );
-  const accessPolicy = state.accessPolicies.find(
-    (policy) => policy.name === setup.accessPolicyName && policy.reusable !== false,
-  );
+  const editorPolicy = existingEditorPolicy(state, options.adminEmails);
   const createAccessProvider = createAccessApp && identityProvider === undefined;
-  const createAccessPolicy = createAccessApp && accessPolicy === undefined;
+  const createAccessPolicy = createAccessApp && !editorPolicy.exists;
   if (createAccessApp && options.adminEmails.length === 0) {
     blockers.push(
       "The Access app does not exist yet: pass --admin-email for each person allowed into the editor.",
     );
+  } else if (createAccessApp && editorPolicy.exists && !editorPolicy.match) {
+    blockers.push(
+      `Reusable Access policy "${setup.accessPolicyName}" already exists, but it is not one allow policy for exactly the --admin-email addresses with no other rules. Review it under Zero Trust → Access → Policies, then delete it or pass its exact addresses; this script never edits existing policies.`,
+    );
   }
   const accessApp = state.accessApp;
-  if (accessApp && !accessApp.self_hosted_domains?.includes(setup.adminHost)) {
+  if (accessApp && !coversWholeHost(accessApp, setup.adminHost)) {
     (options.configureBuilds ? blockers : warnings).push(
       `Protect the entire ${setup.adminHost} hostname in the existing Zero Trust Access application before configuring builds or routing traffic. Keep its identity provider and policies.`,
     );
@@ -437,20 +561,20 @@ export function planSetup(state: SetupState, options: PlanOptions): SetupPlan {
   if (createAccessApp && state.admin.secrets.includes(accessAudSecret)) {
     clearAdminSecrets.push(accessAudSecret);
   }
+  if (clearAdminSecrets.includes(serviceTokenSecret)) {
+    warnings.push(
+      `Published content on ${state.public.name} is unavailable while ${serviceTokenSecret} is replaced, from removing the old value until the new one reaches ${state.admin.name}. Apply during a maintenance window; if the run stops early, rerun setup to restore it.`,
+    );
+  }
   if (newServiceToken && state.public.previewSecrets.includes(serviceTokenSecret)) {
     warnings.push(
-      `Existing ${state.public.name} Previews keep the previous ${serviceTokenSecret} and cannot load published content. Delete them with \`npx wrangler preview delete\` so the next push rebuilds them from the Previews Base.`,
+      stalePreviews(
+        state.public.name,
+        `the previous ${serviceTokenSecret} and cannot load published content`,
+      ),
     );
   }
-  const buildBlockers: string[] = [];
-  const expectedBuilds = planBuilds(state, buildBlockers);
-  const builds = options.configureBuilds ? expectedBuilds : [];
-  if (!options.configureBuilds && (expectedBuilds.length > 0 || buildBlockers.length > 0)) {
-    warnings.push(
-      "Workers Builds changes are deferred. Pass --configure-builds only after both apps are present on the configured branches.",
-    );
-  }
-  if (options.configureBuilds) blockers.push(...buildBlockers);
+  const builds = options.configureBuilds ? planBuilds(state, blockers, warnings) : [];
 
   return {
     createAccessProvider,
@@ -572,11 +696,7 @@ export async function applyPlan(
     inputs.log(`Removed ${plan.clearAdminSecrets.join(", ")} from ${state.admin.name}.`);
   }
   let identityProvider = state.identityProviders.find((provider) => provider.type === "onetimepin");
-  let accessPolicy = state.accessPolicies.find(
-    (policy) =>
-      policy.name === environmentSetup[state.environment].accessPolicyName &&
-      policy.reusable !== false,
-  );
+  let accessPolicy = existingEditorPolicy(state, inputs.adminEmails).match;
   if (plan.createAccessProvider) {
     const createdProvider = await api("POST", "/access/identity_providers", {
       name: "Email PIN",
@@ -625,7 +745,7 @@ export async function applyPlan(
   let aud = state.accessApp?.aud;
   if (plan.createAccessApp) {
     if (!identityProvider || !accessPolicy) {
-      throw new Error("Email PIN provider or reusable Access policy was not created.");
+      throw new Error("Email PIN provider or a matching reusable Access policy is missing.");
     }
     const createdApp = await api("POST", "/access/apps", {
       type: "self_hosted",
@@ -737,7 +857,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv, fetchImpl: ty
     rotateServiceToken: values["rotate-service-token"],
     shopifyToken: env[shopifyTokenSecret] || undefined,
   };
-  const state = await readState(api, environment);
+  const state = await readState(api, environment, { configureBuilds: options.configureBuilds });
   const plan = planSetup(state, options);
   const changes = describePlan(state, plan, options);
 

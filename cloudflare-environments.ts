@@ -21,9 +21,15 @@ export function buildEnvironment() {
   if (target !== "production" && target !== "dev") {
     throw new Error(`Unsupported BPF_DEPLOY_TARGET: ${target}`);
   }
+  // In CI only main builds production, and main builds nothing else, so a forgotten target
+  // can't ship dev bindings under a production Worker name.
   const branch = process.env["WORKERS_CI_BRANCH"];
-  if (target === "production" && branch && branch !== cloudflareEnvironments.production.branch) {
-    throw new Error("Only main can build production Workers in CI.");
+  const inCi = branch !== undefined || process.env["WORKERS_CI"] !== undefined;
+  const productionBranch = cloudflareEnvironments.production.branch;
+  if (inCi && (target === "production") !== (branch === productionBranch)) {
+    throw new Error(
+      `CI branch ${branch ?? "(unknown)"} cannot build ${target} Workers; only ${productionBranch} builds production.`,
+    );
   }
   return cloudflareEnvironments[target];
 }

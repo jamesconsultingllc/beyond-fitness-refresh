@@ -1,10 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   applyPlan,
   cloudflareApi,
   CloudflareError,
   describePlan,
+  main,
   planSetup,
   readState,
   type Api,
@@ -22,6 +23,21 @@ function fakeCloudflare(responses: Record<string, unknown>) {
     throw new CloudflareError(`${key} not found`, 404);
   };
   return { api, calls, writes: () => calls.filter((call) => call.method !== "GET") };
+}
+
+// Serves a fake API over HTTP so main() runs unchanged.
+function fetchFrom(api: Api): typeof fetch {
+  return async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const path = url.pathname.replace(/^\/client\/v4\/accounts\/[^/]+/, "") + url.search;
+    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : init?.body;
+    try {
+      return Response.json({ success: true, result: await api(init?.method ?? "GET", path, body) });
+    } catch (error) {
+      const status = error instanceof CloudflareError ? error.status : 500;
+      return Response.json({ success: false, errors: [] }, { status });
+    }
+  };
 }
 
 const buildToken = "build-token-uuid";
@@ -155,15 +171,13 @@ describe("Cloudflare setup script", () => {
       },
       "POST /access/apps": { id: "app", name: "Beyond Physical Fitness – Admin", aud: "prod-aud" },
     });
-    const state = await readState(api, "production");
-    const deferredPlan = planSetup(state, options);
-    expect(deferredPlan.builds).toEqual([]);
-    expect(deferredPlan.warnings).toContain(
-      "Workers Builds changes are deferred. Pass --configure-builds only after both apps are present on the configured branches.",
-    );
     const productionOptions = { ...options, configureBuilds: true };
+    const state = await readState(api, "production", productionOptions);
     const plan = planSetup(state, productionOptions);
     expect(plan.builds).toHaveLength(2);
+    expect(plan.warnings).toEqual([
+      expect.stringContaining("needs Workers Scripts Edit and D1 Edit"),
+    ]);
     const logged: string[] = [];
     await applyPlan(api, state, plan, {
       adminEmails: productionOptions.adminEmails,
@@ -236,7 +250,7 @@ describe("Cloudflare setup script", () => {
 
   it("blocks builds with only legacy path coverage without rewriting the Access app", async () => {
     const { api, writes } = fakeCloudflare(configuredDev());
-    const state = await readState(api, "dev");
+    const state = await readState(api, "dev", { configureBuilds: true });
     if (!state.accessApp?.self_hosted_domains) throw new Error("Expected dev Access destinations");
     state.accessApp.self_hosted_domains = state.accessApp.self_hosted_domains.filter((domain) =>
       domain.includes("/"),
@@ -261,7 +275,12 @@ describe("Cloudflare setup script", () => {
     expect(writes()).toEqual([]);
 
     const rotation = planSetup(state, { ...options, rotateServiceToken: true });
-    expect(rotation.warnings).toEqual([expect.stringContaining("wrangler preview delete")]);
+    expect(rotation.warnings).toEqual([
+      expect.stringContaining("maintenance window"),
+      expect.stringContaining(
+        "wrangler preview delete --worker-name beyond-physical-fitness-dev --name <preview-name>",
+      ),
+    ]);
     await applyPlan(api, state, rotation, {
       adminEmails: [],
       shopifyToken: undefined,
@@ -363,6 +382,233 @@ describe("Cloudflare setup script", () => {
     expect(requests.map((request) => request.headers.get("content-type"))).toEqual([
       "application/merge-patch+json",
       "application/json",
+    ]);
+  });
+
+  it("reads Workers Builds settings only with --configure-builds", async () => {
+    const { api, calls } = fakeCloudflare(configuredDev());
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await main(["dev"], { CLOUDFLARE_API_TOKEN: "api-token" }, fetchFrom(api));
+      expect(calls.filter((call) => call.path.startsWith("/builds/"))).toEqual([]);
+      expect(log).toHaveBeenCalledWith("  Nothing to change.");
+
+      await main(
+        ["dev", "--configure-builds"],
+        { CLOUDFLARE_API_TOKEN: "api-token" },
+        fetchFrom(api),
+      );
+      expect(calls.filter((call) => call.path.startsWith("/builds/"))).toHaveLength(2);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("accepts the whole-host destination it creates when rerun", async () => {
+    const responses = {
+      ...configuredDev(),
+      "GET /access/apps": [] as unknown[],
+      "POST /access/policies": { id: "editor-policy-id" },
+      "POST /access/apps": { id: "app", aud: "dev-aud" },
+    };
+    const { api, calls } = fakeCloudflare(responses);
+    const state = await readState(api, "dev");
+    await applyPlan(api, state, planSetup(state, options), {
+      adminEmails: options.adminEmails,
+      shopifyToken: undefined,
+      generateServiceToken: () => "unused",
+      log: () => {},
+    });
+    const created = calls.find((c) => c.method === "POST" && c.path === "/access/apps")?.body as {
+      name: string;
+      destinations: unknown;
+    };
+    const app = { id: "app", name: created.name, aud: "dev-aud" };
+    const buildOptions = { ...options, configureBuilds: true };
+    const rerun = async () => planSetup(await readState(api, "dev", buildOptions), buildOptions);
+
+    responses["GET /access/apps"] = [{ ...app, destinations: created.destinations }];
+    expect((await rerun()).blockers).toEqual([]);
+
+    // Cloudflare ignores self_hosted_domains once destinations are set.
+    responses["GET /access/apps"] = [
+      {
+        ...app,
+        destinations: [{ type: "public", uri: "admin-dev.beyondphysicalfitness.com/admin" }],
+        self_hosted_domains: ["admin-dev.beyondphysicalfitness.com"],
+      },
+    ];
+    expect((await rerun()).blockers).toEqual([
+      expect.stringContaining("entire admin-dev.beyondphysicalfitness.com hostname"),
+    ]);
+  });
+
+  it("reuses an existing editor policy only when it allows exactly the requested addresses", async () => {
+    const editors = {
+      id: "existing-policy",
+      name: "Beyond Physical Fitness – Dev Editors",
+      reusable: true,
+      decision: "allow",
+      include: [
+        { email: { email: "Second@Example.com" } },
+        { email: { email: "owner@example.com" } },
+      ],
+      exclude: [],
+      require: [],
+    };
+    const responses = {
+      ...configuredDev(),
+      "GET /access/apps": [],
+      "POST /access/apps": { id: "app", aud: "new-aud" },
+    };
+    const inputs = {
+      adminEmails: ["owner@example.com", "SECOND@example.com"],
+      shopifyToken: undefined,
+      generateServiceToken: () => "unused",
+      log: () => {},
+    };
+    const emailOptions = { ...options, adminEmails: inputs.adminEmails };
+
+    for (const policies of [
+      [{ ...editors, include: [...editors.include, { email: { email: "old@example.com" } }] }],
+      [{ ...editors, include: [...editors.include, { everyone: {} }] }],
+      [{ ...editors, require: [{ email_domain: { domain: "example.com" } }] }],
+      [{ ...editors, decision: "bypass" }],
+      [editors, { ...editors, id: "same-name-policy" }],
+    ]) {
+      const { api, writes } = fakeCloudflare({ ...responses, "GET /access/policies": policies });
+      const state = await readState(api, "dev");
+      const plan = planSetup(state, emailOptions);
+      expect(plan.blockers).toEqual([expect.stringContaining("never edits existing policies")]);
+      await expect(applyPlan(api, state, plan, inputs)).rejects.toThrow("Nothing was changed");
+      expect(writes()).toEqual([]);
+    }
+
+    const { api, writes } = fakeCloudflare({ ...responses, "GET /access/policies": [editors] });
+    const state = await readState(api, "dev");
+    const plan = planSetup(state, emailOptions);
+    expect(plan.blockers).toEqual([]);
+    expect(plan.createAccessPolicy).toBe(false);
+    await applyPlan(api, state, plan, inputs);
+    expect(writes().filter((call) => call.path.startsWith("/access/policies"))).toEqual([]);
+    expect(writes().find((call) => call.path === "/access/apps")?.body).toMatchObject({
+      policies: [{ id: "existing-policy", precedence: 1 }],
+    });
+  });
+
+  it("checks every page of reusable Access policies for the editor policy name", async () => {
+    const others = Array.from({ length: 1000 }, (_, i) => ({ id: `p${i}`, name: `Other ${i}` }));
+    const stale = {
+      id: "late-policy",
+      name: "Beyond Physical Fitness – Dev Editors",
+      reusable: true,
+      decision: "allow",
+      include: [{ email: { email: "old@example.com" } }],
+    };
+    const base = fakeCloudflare({ ...configuredDev(), "GET /access/apps": [] });
+    const api: Api = async (method, path, body) => {
+      if (method === "GET" && path.startsWith("/access/policies")) {
+        const query = new URLSearchParams(path.split("?")[1]);
+        return query.get("page") === "1" ? others : [stale];
+      }
+      return base.api(method, path, body);
+    };
+
+    const state = await readState(api, "dev");
+    expect(state.accessPolicies).toHaveLength(1001);
+    expect(planSetup(state, options).blockers).toEqual([
+      expect.stringContaining("never edits existing policies"),
+    ]);
+  });
+
+  it("stops before any write when the Worker pair is not ready", async () => {
+    const noAdmin = configuredDev();
+    delete noAdmin["GET /workers/workers/beyond-physical-fitness-admin-dev"];
+    const missing = fakeCloudflare(noAdmin);
+    await expect(readState(missing.api, "dev")).rejects.toThrow(
+      "Nothing was changed: create beyond-physical-fitness-admin-dev",
+    );
+    expect(missing.writes()).toEqual([]);
+
+    const noPublicCode = configuredDev();
+    delete noPublicCode["GET /workers/scripts/beyond-physical-fitness-dev/secrets"];
+    const { api, writes } = fakeCloudflare(noPublicCode);
+    const state = await readState(api, "dev");
+    const plan = planSetup(state, { ...options, shopifyToken: "storefront-token" });
+    expect(plan.blockers).toEqual([
+      expect.stringContaining("Deploy beyond-physical-fitness-dev before running setup"),
+    ]);
+    await expect(
+      applyPlan(api, state, plan, {
+        adminEmails: [],
+        shopifyToken: "storefront-token",
+        generateServiceToken: () => "unused",
+        log: () => {},
+      }),
+    ).rejects.toThrow("Nothing was changed");
+    expect(writes()).toEqual([]);
+  });
+
+  it("never repeats submitted secrets or the API token in provider errors", async () => {
+    const api = cloudflareApi("api-token-value", async (_input, init) =>
+      Response.json(
+        {
+          success: false,
+          errors: [{ code: 10021, message: `rejected ${String(init?.body)} for api-token-value` }],
+        },
+        { status: 400 },
+      ),
+    );
+    const messageOf = (request: Promise<unknown>) =>
+      request.then(
+        () => "",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+      );
+    const secret = { type: "secret_text", text: "submitted-secret-value" };
+
+    await expect(
+      messageOf(
+        api("PATCH", "/workers/scripts/worker/secrets-bulk", {
+          secrets: { BPF_CONTENT_SERVICE_TOKEN: { name: "BPF_CONTENT_SERVICE_TOKEN", ...secret } },
+        }),
+      ),
+    ).resolves.toBe("PATCH /workers/scripts/worker/secrets-bulk failed (HTTP 400: 10021).");
+    const previewError = await messageOf(
+      api("PATCH", "/workers/workers/worker", {
+        previews_base_config: { env: { BPF_CONTENT_SERVICE_TOKEN: secret } },
+      }),
+    );
+    expect(previewError).not.toContain("submitted-secret-value");
+    const readError = await messageOf(api("GET", "/workers/workers/worker"));
+    expect(readError).toContain("10021 rejected undefined for [redacted]");
+    expect(readError).not.toContain("api-token-value");
+  });
+
+  it("warns that existing Previews keep their previous build settings", async () => {
+    const responses = configuredDev();
+    responses["GET /builds/workers/dev-public"] = {
+      ...build("develop", "bun run build:public", true),
+      previews_base_config: {
+        build_command: "bun run build",
+        deploy_command: "npx wrangler preview",
+        build_token_uuid: buildToken,
+      },
+    };
+    const { api } = fakeCloudflare(responses);
+    const buildOptions = { ...options, configureBuilds: true };
+    const plan = planSetup(await readState(api, "dev", buildOptions), buildOptions);
+
+    expect(plan.builds.map((update) => update.body)).toEqual([
+      {
+        previews_base_config: {
+          build_command: "bun run build:public",
+          deploy_command: "npx wrangler preview --config apps/public/.output/server/wrangler.json",
+          build_token_uuid: buildToken,
+        },
+      },
+    ]);
+    expect(plan.warnings).toEqual([
+      expect.stringContaining("Previews keep their previous build settings"),
     ]);
   });
 });

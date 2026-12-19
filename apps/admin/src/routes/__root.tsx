@@ -37,9 +37,6 @@ function AdminRoot() {
   const { queryClient } = Route.useRouteContext();
   return (
     <QueryClientProvider client={queryClient}>
-      <a href="#admin-content" className="sr-only focus:not-sr-only">
-        Skip to admin content
-      </a>
       <main>
         <Outlet />
       </main>

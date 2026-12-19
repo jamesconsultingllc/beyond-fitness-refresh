@@ -1,6 +1,6 @@
 import { readBinding } from "@bpf/shared/env.server";
 import { isLocalContentTestMode, localContentDatabase } from "./content-local.server";
-import { seedForPage, seedForPath, seedPages } from "./content-seeds";
+import { defaultNavigation, orderNavigation, seedForPage, seedForPath } from "./content-seeds";
 import {
   validatePageContent,
   type EditorPayload,
@@ -259,31 +259,20 @@ export async function getPublishedNavigation() {
           "SELECT title, slug FROM pages WHERE live_version > 0 AND navigation = 1 ORDER BY existing DESC, title COLLATE NOCASE",
         )
         .all<{ title: string; slug: string }>();
-      const bySlug = new Map(results.map((row) => [row.slug, row]));
-      const order = ["/", "/about", "/pricing", "/testimonials", "/gallery", "/contact"];
-      const ordered = order
-        .map((slug) => bySlug.get(slug))
-        .filter((row): row is { title: string; slug: string } => Boolean(row));
-      ordered.splice(5, 0, { title: "Shop", slug: "/shop" });
-      const custom = results.filter((row) => row.slug.startsWith("/pages/"));
-      return [...ordered, ...custom];
+      return orderNavigation(results);
     } catch (error) {
       console.error("published navigation read failed", error);
     }
   }
-  const order = ["/", "/about", "/pricing", "/testimonials", "/gallery", "/contact"];
-  const items = order
-    .map((slug) => Object.values(seedPages).find((page) => page.slug === slug))
-    .filter((page): page is PageContent => Boolean(page))
-    .map((page) => ({ title: page.title, slug: page.slug }));
-  items.splice(5, 0, { title: "Shop", slug: "/shop" });
-  return items;
+  return defaultNavigation();
 }
 
 export async function resolveAdminPath(path: string) {
   const db = requireDatabase();
   return db
-    .prepare("SELECT id, slug FROM pages WHERE slug = ? AND live_version > 0")
+    .prepare(
+      "SELECT p.id, p.slug FROM pages p JOIN page_versions v ON v.page_id = p.id AND v.version = p.live_version WHERE p.slug = ?",
+    )
     .bind(path)
     .first<{ id: string; slug: string }>();
 }

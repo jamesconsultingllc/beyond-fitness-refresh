@@ -111,22 +111,26 @@ The generated config sets `SHOPIFY_STORE_DOMAIN` on both Workers: `bpf-developme
 
 Use the repository root as the Workers Builds working directory. These are the target settings, not a record of deployed changes. Use `--configure-builds` only after both apps and the current database IDs are on the selected remote branch. Do not switch the public Worker to a placeholder admin service.
 
-| Branch    | Worker | Build command                                                       | Deploy command                              |
-| --------- | ------ | ------------------------------------------------------------------- | ------------------------------------------- |
-| `develop` | Admin  | `bun run build:admin` | `bun run db:migrate && npx wrangler deploy --config apps/admin/.output/server/wrangler.json` |
-| `develop` | Public | `bun run build:public` | `npx wrangler deploy --config apps/public/.output/server/wrangler.json` |
-| `main`    | Admin  | `BPF_DEPLOY_TARGET=production bun run build:admin` | `bun run db:migrate && npx wrangler deploy --config apps/admin/.output/server/wrangler.json` |
-| `main`    | Public | `BPF_DEPLOY_TARGET=production bun run build:public` | `npx wrangler deploy --config apps/public/.output/server/wrangler.json` |
+| Branch    | Worker | Build command                                       | Deploy command                                                                               |
+| --------- | ------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `develop` | Admin  | `bun run build:admin`                               | `bun run db:migrate && npx wrangler deploy --config apps/admin/.output/server/wrangler.json` |
+| `develop` | Public | `bun run build:public`                              | `npx wrangler deploy --config apps/public/.output/server/wrangler.json`                      |
+| `main`    | Admin  | `BPF_DEPLOY_TARGET=production bun run build:admin`  | `bun run db:migrate && npx wrangler deploy --config apps/admin/.output/server/wrangler.json` |
+| `main`    | Public | `BPF_DEPLOY_TARGET=production bun run build:public` | `npx wrangler deploy --config apps/public/.output/server/wrangler.json`                      |
 
-Dev public previews use `bun run build:public` and `npx wrangler preview --config apps/public/.output/server/wrangler.json`. They read from the stable dev admin Worker. Keep admin and production previews off. A production CI build rejects non-main branches.
+The admin deploy runs `bun run db:migrate`, so the admin Worker's Workers Builds API token (**Settings → Build**) needs **Workers Scripts – Edit** and **D1 – Edit**. Cloudflare's generated build token has no D1 permission. When the setup script connects the admin Worker, it reuses the public Worker's build token; replace it there if that token lacks D1 Edit. This build token is separate from the setup script's `CLOUDFLARE_API_TOKEN`.
+
+Dev public previews use `bun run build:public` and `npx wrangler preview --config apps/public/.output/server/wrangler.json`. They read from the stable dev admin Worker. Keep admin and production previews off. A production CI build rejects non-main branches. Cloudflare applies Previews Base changes only to Previews created afterwards, so after changing preview build settings or the service token, delete each existing dev Preview listed for `beyond-physical-fitness-dev` in the Cloudflare dashboard with `npx wrangler preview delete --worker-name beyond-physical-fitness-dev --name <preview-name>`; the next push rebuilds it.
 
 Production requires separate owner approval. Protect `admin.beyondphysicalfitness.com` with the production Access application before attaching that domain. Its audience and team domain must match the admin Worker's secrets. The paired public origin is `https://beyondphysicalfitness.com`.
 
 ### Setup script
 
-`scripts/cloudflare-setup.ts` applies the settings above to one environment's pair. It is safe to rerun: it changes only what is missing or different, and never prints secret values. Without `--apply` it only lists the changes.
+`scripts/cloudflare-setup.ts` applies the settings above to one environment's pair. It is safe to rerun: it changes only what is missing or different, and never prints secret values. Cloudflare errors on requests that carry secrets show only the HTTP status and error codes. Without `--apply` it only lists the changes.
 
-1. Create a user API token under **My Profile → API Tokens** (Workers Builds rejects account-owned tokens). Give it these account permissions, limited to the Beyond Physical Fitness account: **Access: Apps and Policies – Edit**, **Access: Organizations, Identity Providers, and Groups – Write**, **Workers Scripts – Edit** and **Workers Builds Configuration – Edit**. The last permission is needed only with `--configure-builds`; Wrangler's login cannot manage Access or Workers Builds.
+Both Workers must already exist in the Beyond Physical Fitness account. Deploy the public Worker first: its secrets cannot be set until it has code, and the script never uploads code to it. The admin Worker may have no code yet. If either Worker is missing, or the public Worker has no code, the script stops before changing anything.
+
+1. Create a user API token under **My Profile → API Tokens** (Workers Builds rejects account-owned tokens). Give it these account permissions, limited to the Beyond Physical Fitness account: **Access: Apps and Policies – Edit**, **Access: Organizations, Identity Providers, and Groups – Write**, **Workers Scripts – Edit** and **Workers Builds Configuration – Edit**. The last permission is needed only with `--configure-builds`; without that flag the script does not read Workers Builds settings. Wrangler's login cannot manage Access or Workers Builds. This setup token is not the admin Worker's build token.
 2. Load it in PowerShell without echoing it, then preview and apply:
 
    ```powershell
@@ -139,13 +143,13 @@ Production requires separate owner approval. Protect `admin.beyondphysicalfitnes
 
 For the chosen environment (`dev` or `production`) the script:
 
-- For new setups, creates an Email PIN identity provider, a reusable Access policy limited to the `--admin-email` addresses and a self-hosted Access application for the entire admin hostname (8-hour session, HTTP-only cookie). It does not rewrite existing policies or email recipients.
+- For new setups, creates an Email PIN identity provider, a reusable Access policy limited to the `--admin-email` addresses and a self-hosted Access application for the entire admin hostname (8-hour session, HTTP-only cookie). It does not rewrite existing policies or email recipients. If a reusable policy with the script's name already exists, for example after an interrupted run, it is reused only when it allows exactly the `--admin-email` addresses with no other rules; otherwise the script stops so you can review or delete it.
 - Uploads a private placeholder that returns 503 to an admin Worker that has never been deployed, so its secrets can be set before the first build, and keeps its `workers.dev` and preview URLs off.
-- Generates `BPF_CONTENT_SERVICE_TOKEN` and sets the same value on the public Worker, its dev Previews Base and the admin Worker whenever any of them lacks it. `--rotate-service-token` replaces it everywhere; editing pauses for a few seconds while it updates. The admin copy is removed first and written last, so if a run is interrupted, rerunning it generates a fresh value for all three. Existing dev Previews keep the old value; the script warns when that happens, and `npx wrangler preview delete` removes them so the next push rebuilds them.
+- Generates `BPF_CONTENT_SERVICE_TOKEN` and sets the same value on the public Worker, its dev Previews Base and the admin Worker whenever any of them lacks it. `--rotate-service-token` replaces it everywhere. Published content on the public site is unavailable from when the admin copy is removed until the new value reaches the admin Worker, so rotate during a maintenance window. The admin copy is removed first and written last, so if a run is interrupted, rerunning it generates a fresh value for all three and restores published content. Existing dev Previews keep the old value; the script warns when that happens with the delete command to run for each one.
 - Sets `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` on the admin Worker, and `SHOPIFY_STOREFRONT_ACCESS_TOKEN` on the public Worker (and dev Previews Base) only when it is missing. In that case, first load the store's token with `$env:SHOPIFY_STOREFRONT_ACCESS_TOKEN = Read-Host -MaskInput "Storefront token"`.
-- Leaves Workers Builds untouched unless `--configure-builds` is explicitly supplied. It then saves the settings in the table above, connecting the admin Worker to its public Worker's repository and branch.
+- Leaves Workers Builds untouched, without reading its settings, unless `--configure-builds` is explicitly supplied. It then saves the settings in the table above, connecting the admin Worker to its public Worker's repository and branch. It warns when the change leaves existing dev Previews on old build settings and when the admin build token needs D1 Edit.
 
-The script reports missing Access destinations and blocks build configuration for an existing application without whole-host coverage. Add the hostname to the matching Access application before switching traffic. DNS and custom domain changes are separate.
+The script reports missing Access destinations and blocks build configuration for an existing application without whole-host coverage: a public destination for the admin hostname with no path, or, for an application without destinations, the hostname in its legacy self-hosted domains. Add the hostname to the matching Access application before switching traffic. DNS and custom domain changes are separate.
 
 ## Verification for this upgrade
 

@@ -35,6 +35,16 @@ export const safeHref = z
     "Use a page address beginning with /, or an https, mailto, or tel link.",
   );
 
+/** An https address with a real host; the editor and API share this rule. */
+export function isSecureImageUrl(value: string) {
+  if (!value.startsWith("https://")) return false;
+  try {
+    return new URL(value).hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
 export const imageUseSchema = z.object({
   src: z
     .string()
@@ -42,7 +52,7 @@ export const imageUseSchema = z.object({
     .min(1)
     .max(2000)
     .refine(
-      (value) => /^https:\/\//.test(value) || /^r2:[a-f0-9-]{36}\.(jpg|png|webp)$/.test(value),
+      (value) => isSecureImageUrl(value) || /^r2:[a-f0-9-]{36}\.(jpg|png|webp)$/.test(value),
       "Choose an uploaded photo or a secure https image.",
     ),
   alt: z.string().trim().max(300),

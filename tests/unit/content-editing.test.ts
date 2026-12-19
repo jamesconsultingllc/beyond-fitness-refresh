@@ -9,7 +9,12 @@ import {
   protectedReason,
   type EditHistory,
 } from "@bpf/content/content-editing";
-import { validatePageContent, richTextSchema, type PageContent } from "@bpf/content/content";
+import {
+  imageUseSchema,
+  validatePageContent,
+  richTextSchema,
+  type PageContent,
+} from "@bpf/content/content";
 const page = (): PageContent => ({
   title: "About",
   slug: "/about",
@@ -55,6 +60,22 @@ const page = (): PageContent => ({
       stories: [{ name: "Yolanda", kind: "Training", quote: "Great training", videoId: "" }],
     },
   ],
+});
+describe("photo address validation", () => {
+  const photo = (src: string) => ({ src, alt: "", fit: "cover", focalX: 50, focalY: 50 });
+
+  it("rejects https addresses without a real host, and keeps saved photo paths with spaces", () => {
+    for (const src of ["https://", "https://exa mple.com/a.jpg", "https://?x"]) {
+      expect(imageUseSchema.safeParse(photo(src)).success, src).toBe(false);
+    }
+    for (const src of [
+      "https://img1.wsimg.com/isteam/ip/a/Fitness%20Studio%20(2).jpg/:/rs=w:1400",
+      "https://img1.wsimg.com/isteam/ip/a/Fitness Studio.jpg",
+      "r2:123e4567-e89b-42d3-a456-426614174000.jpg",
+    ]) {
+      expect(imageUseSchema.safeParse(photo(src)).success, src).toBe(true);
+    }
+  });
 });
 describe("visual editor composition and recovery", () => {
   it("keeps Stripe products and checkout protected on Shop, rejects removal, movement and copies on other pages", () => {

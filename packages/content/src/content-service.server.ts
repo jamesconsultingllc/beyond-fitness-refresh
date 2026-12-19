@@ -26,8 +26,20 @@ export function authorizeContentServiceRequest(request: Request) {
     console.error("content service token is not configured");
     return new Response(null, { status: 503 });
   }
-  if (request.headers.get(serviceTokenHeader) !== expected) {
+  if (!sameToken(request.headers.get(serviceTokenHeader) ?? "", expected)) {
     return new Response(null, { status: 404 });
   }
   return null;
+}
+
+/** Compares every byte of the expected token, so timing doesn't reveal a matching prefix. */
+function sameToken(actual: string, expected: string) {
+  const encoder = new TextEncoder();
+  const given = encoder.encode(actual);
+  const wanted = encoder.encode(expected);
+  let difference = given.length ^ wanted.length;
+  for (let index = 0; index < wanted.length; index += 1) {
+    difference |= (given[index] ?? 0) ^ wanted[index]!;
+  }
+  return difference === 0;
 }

@@ -2,7 +2,7 @@ import { useId, useState, type ChangeEvent, type ReactNode } from "react";
 import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ContentSection, ImageUse, PageContent, PageTheme } from "@bpf/content/content";
-import { defaultPageTheme, themeContrastErrors } from "@bpf/content/content";
+import { defaultPageTheme, isSecureImageUrl, themeContrastErrors } from "@bpf/content/content";
 import { contentImageUrl } from "@bpf/ui/content/ContentRenderer";
 import { Field, fieldClass } from "./form";
 import { uploadContentImage } from "../../lib/content-api";
@@ -198,8 +198,8 @@ export function ImageField({
               <button
                 type="button"
                 className="btn-outline !min-h-11 !px-3 text-sm"
-                disabled={!/^https:\/\/\S+$/.test(photoLink)}
-                onClick={() => onChange({ ...image, src: photoLink })}
+                disabled={!isSecureImageUrl(photoLink.trim())}
+                onClick={() => onChange({ ...image, src: photoLink.trim() })}
               >
                 Use link
               </button>

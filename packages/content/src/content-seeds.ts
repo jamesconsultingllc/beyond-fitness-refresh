@@ -344,3 +344,21 @@ export function seedForPage(id: string) {
 export function seedForPath(path: string) {
   return Object.entries(seedPages).find(([, page]) => page.slug === path)?.[0];
 }
+
+type NavigationItem = { title: string; slug: string };
+const navigationOrder = ["/", "/about", "/pricing", "/testimonials", "/gallery", "/contact"];
+
+/** Core pages in site order with Shop before Contact, followed by custom pages. */
+export function orderNavigation(pages: NavigationItem[]) {
+  const bySlug = new Map(pages.map((page) => [page.slug, page]));
+  const ordered = navigationOrder
+    .map((slug) => bySlug.get(slug))
+    .filter((page): page is NavigationItem => Boolean(page));
+  ordered.splice(5, 0, { title: "Shop", slug: "/shop" });
+  return [...ordered, ...pages.filter((page) => page.slug.startsWith("/pages/"))];
+}
+
+/** Navigation for the built-in pages, used whenever published navigation can't be read. */
+export function defaultNavigation() {
+  return orderNavigation(Object.values(seedPages).map(({ title, slug }) => ({ title, slug })));
+}

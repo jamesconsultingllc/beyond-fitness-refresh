@@ -448,6 +448,53 @@ describe("Cloudflare setup script", () => {
     ).toEqual({ enabled: false, previews_enabled: true });
   });
 
+  it("passes the verified Access gate into both Admin Build configurations", async () => {
+    const responses = configuredDev();
+    const { api, calls } = fakeCloudflare(responses);
+    const state = await readState(api, "dev", { configureBuilds: true });
+    const plan = planSetup(state, { ...options, configureBuilds: true });
+    const adminBuild = plan.builds.find(
+      (update) => update.label === "beyond-physical-fitness-admin-dev",
+    );
+
+    expect(adminBuild?.body).toMatchObject({
+      production_settings: {
+        environment_variables: {
+          BPF_ADMIN_PREVIEW_URLS_ENABLED: { is_secret: false, value: "true" },
+        },
+      },
+      previews_base_config: {
+        environment_variables: {
+          BPF_ADMIN_PREVIEW_URLS_ENABLED: { is_secret: false, value: "true" },
+        },
+      },
+    });
+    await applyPlan(api, state, plan, {
+      adminEmails: [],
+      shopifyToken: undefined,
+      generateServiceToken: () => "unused",
+      log: () => {},
+    });
+    expect(
+      calls.find(
+        (call) =>
+          call.method === "PATCH" &&
+          call.path === "/builds/workers/dev-admin",
+      )?.body,
+    ).toMatchObject({
+      production_settings: {
+        environment_variables: {
+          BPF_ADMIN_PREVIEW_URLS_ENABLED: { is_secret: false, value: "true" },
+        },
+      },
+      previews_base_config: {
+        environment_variables: {
+          BPF_ADMIN_PREVIEW_URLS_ENABLED: { is_secret: false, value: "true" },
+        },
+      },
+    });
+  });
+
   it("refuses to change anything when required inputs are missing", async () => {
     const { api, writes } = fakeCloudflare({
       "GET /workers/workers/beyond-physical-fitness": { id: "public-id", subdomain: {} },
@@ -722,9 +769,27 @@ describe("Cloudflare setup script", () => {
           path_excludes: [],
         },
       },
+      {
+        production_settings: {
+          environment_variables: {
+            BPF_ADMIN_PREVIEW_URLS_ENABLED: { is_secret: false, value: "true" },
+          },
+        },
+        previews_base_config: {
+          environment_variables: {
+            BPF_ADMIN_PREVIEW_URLS_ENABLED: { is_secret: false, value: "true" },
+          },
+        },
+      },
     ]);
-    expect(plan.warnings).toEqual([
-      expect.stringContaining("Previews keep their previous build settings"),
-    ]);
+    expect(plan.warnings).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("beyond-physical-fitness-dev Previews keep their previous build settings"),
+        expect.stringContaining(
+          "beyond-physical-fitness-admin-dev Previews keep their previous build settings",
+        ),
+        expect.stringContaining("Workers Scripts Edit and D1 Edit"),
+      ]),
+    );
   });
 });

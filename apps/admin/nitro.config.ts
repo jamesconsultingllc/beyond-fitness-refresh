@@ -33,9 +33,10 @@ export default defineNitroConfig({
   cloudflare: {
     wrangler: {
       name: environment.adminWorker,
-      // Reachable only through its Access-protected hostname and, on dev, Access-protected Previews.
       workers_dev: false,
-      preview_urls: environment.previews,
+      // The setup script sets this build variable only after verifying Access protects Previews.
+      preview_urls:
+        environment.previews && process.env["BPF_ADMIN_PREVIEW_URLS_ENABLED"] === "true",
       ...bindings(environment),
       // Previews share the dev D1 and R2 and never run migrations.
       previews: bindings(cloudflareEnvironments.dev),

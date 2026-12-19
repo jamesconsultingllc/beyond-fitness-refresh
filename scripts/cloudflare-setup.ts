@@ -53,12 +53,17 @@ const placeholderModule =
 export type Api = (method: string, path: string, body?: unknown) => Promise<unknown>;
 
 type BuildCommands = { build_command: string; deploy_command: string };
+type BuildEnvironmentVariables = Record<
+  string,
+  { is_secret: boolean; value: string | null } | null
+>;
 type BuildSettings = Partial<BuildCommands> & {
   build_token_uuid?: string;
   root_directory?: string;
   build_caching_enabled?: boolean;
   path_includes?: string[];
   path_excludes?: string[];
+  environment_variables?: BuildEnvironmentVariables;
 };
 type BuildConfig = {
   git_repository: {
@@ -301,27 +306,50 @@ function buildCommand(environment: CloudflareEnvironmentName, app: "public" | "a
   return `${environmentSetup[environment].buildTarget}bun run build:${app}`;
 }
 
-function sameCommands(current: BuildSettings | undefined, wanted: BuildCommands) {
+function sameCommands(current: BuildSettings | undefined, wanted: BuildSettings) {
   return (
     current?.build_command === wanted.build_command &&
-    current.deploy_command === wanted.deploy_command
+    current?.deploy_command === wanted.deploy_command
   );
+}
+
+function sameEnvironmentVariables(
+  current: BuildEnvironmentVariables | undefined,
+  wanted: BuildEnvironmentVariables | undefined,
+) {
+  return Object.entries(wanted ?? {}).every(([name, wantedValue]) => {
+    const currentValue = current?.[name];
+    return (
+      wantedValue !== null &&
+      currentValue?.is_secret === wantedValue.is_secret &&
+      currentValue.value === wantedValue.value
+    );
+  });
+}
+
+function settingsPatch(current: BuildSettings | undefined, wanted: BuildSettings) {
+  if (!sameCommands(current, wanted)) return { ...wanted };
+  if (!sameEnvironmentVariables(current?.environment_variables, wanted.environment_variables)) {
+    return { environment_variables: wanted.environment_variables };
+  }
+  return {};
 }
 
 function buildPatch(
   current: BuildConfig,
   branch: string,
-  production: BuildCommands,
-  previews: BuildCommands | null,
+  production: BuildSettings,
+  previews: BuildSettings | null,
 ) {
   const patch: Record<string, unknown> = {};
   if (current.git_repository.branch !== branch) patch["git_repository"] = { branch };
-  if (!sameCommands(current.production_settings, production)) {
-    patch["production_settings"] = production;
+  const productionPatch = settingsPatch(current.production_settings, production);
+  if (Object.keys(productionPatch).length > 0) {
+    patch["production_settings"] = productionPatch;
   }
   if (previews) {
-    if (!current.previews_enabled) patch["previews_enabled"] = true;
     if (!current.previews_enabled || !sameCommands(current.previews_base_config, previews)) {
+      if (!current.previews_enabled) patch["previews_enabled"] = true;
       // Cloudflare rejects a first-time Previews setup that omits any build setting.
       const settings = current.production_settings;
       patch["previews_base_config"] = {
@@ -332,6 +360,11 @@ function buildPatch(
         path_includes: settings.path_includes ?? ["*"],
         path_excludes: settings.path_excludes ?? [],
       };
+    } else {
+      const previewPatch = settingsPatch(current.previews_base_config, previews);
+      if (Object.keys(previewPatch).length > 0) {
+        patch["previews_base_config"] = previewPatch;
+      }
     }
   } else if (current.previews_enabled) {
     patch["previews_enabled"] = false;
@@ -344,7 +377,12 @@ function stalePreviews(worker: string, kept: string) {
   return `Existing ${worker} Previews keep ${kept}. Delete each one listed for ${worker} in the Cloudflare dashboard with \`npx wrangler preview delete --worker-name ${worker} --name <preview-name>\` so the next push rebuilds it from the Previews Base.`;
 }
 
-function planBuilds(state: SetupState, blockers: string[], warnings: string[]): BuildUpdate[] {
+function planBuilds(
+  state: SetupState,
+  blockers: string[],
+  warnings: string[],
+  adminPreviewUrls: boolean,
+): BuildUpdate[] {
   const { environment } = state;
   const { branch, previews } = cloudflareEnvironments[environment];
   const publicBuild = state.public.build;
@@ -360,11 +398,18 @@ function planBuilds(state: SetupState, blockers: string[], warnings: string[]): 
     build_command: buildCommand(environment, "admin"),
     deploy_command:
       "bun run db:migrate && npx wrangler deploy --config apps/admin/.output/server/wrangler.json",
+    environment_variables: {
+      BPF_ADMIN_PREVIEW_URLS_ENABLED: {
+        is_secret: false,
+        value: String(adminPreviewUrls),
+      },
+    },
   };
   // Previews share the dev D1, so they never apply a branch's unmerged migrations.
   const adminPreviews = {
     build_command: adminProduction.build_command,
     deploy_command: "npx wrangler preview --config apps/admin/.output/server/wrangler.json",
+    environment_variables: adminProduction.environment_variables,
   };
   const updates: BuildUpdate[] = [];
 
@@ -632,7 +677,9 @@ export function planSetup(state: SetupState, options: PlanOptions): SetupPlan {
       stalePreviews(state.admin.name, `the previous ${accessAudSecret} and reject every sign-in`),
     );
   }
-  const builds = options.configureBuilds ? planBuilds(state, blockers, warnings) : [];
+  const builds = options.configureBuilds
+    ? planBuilds(state, blockers, warnings, adminPreviewUrls)
+    : [];
 
   return {
     createAccessProvider,

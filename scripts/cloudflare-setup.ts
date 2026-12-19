@@ -28,15 +28,12 @@ const environmentSetup = {
     accessPolicyName: "Beyond Physical Fitness – Dev Editors",
     adminHost: "admin-dev.beyondphysicalfitness.com",
     buildTarget: "",
-    previews: true,
   },
   production: {
     accessAppName: "Beyond Physical Fitness – Admin",
     accessPolicyName: "Beyond Physical Fitness – Production Editors",
     adminHost: "admin.beyondphysicalfitness.com",
     buildTarget: "BPF_DEPLOY_TARGET=production ",
-    // Production builds refuse non-main branches, so branch Previews run on the dev Worker.
-    previews: false,
   },
 } as const;
 
@@ -56,12 +53,17 @@ const placeholderModule =
 export type Api = (method: string, path: string, body?: unknown) => Promise<unknown>;
 
 type BuildCommands = { build_command: string; deploy_command: string };
+type BuildEnvironmentVariables = Record<
+  string,
+  { is_secret: boolean; value: string | null } | null
+>;
 type BuildSettings = Partial<BuildCommands> & {
   build_token_uuid?: string;
   root_directory?: string;
   build_caching_enabled?: boolean;
   path_includes?: string[];
   path_excludes?: string[];
+  environment_variables?: BuildEnvironmentVariables;
 };
 type BuildConfig = {
   git_repository: {
@@ -82,6 +84,7 @@ type WorkerState = {
   id: string;
   deployed: boolean;
   workersDev: boolean;
+  previewUrls: boolean;
   secrets: string[];
   previewSecrets: string[];
   /** Null when not connected to Workers Builds, or not read (without --configure-builds). */
@@ -91,7 +94,7 @@ type AccessApp = {
   id: string;
   name: string;
   aud: string;
-  destinations?: { type?: string; uri?: string }[];
+  destinations?: { type?: string; uri?: string; worker_id?: string }[];
   self_hosted_domains?: string[];
 };
 type AccessIdentityProvider = { id: string; name: string; type: string };
@@ -129,7 +132,9 @@ export type SetupPlan = {
   createAccessApp: boolean;
   clearAdminSecrets: SecretName[];
   uploadAdminPlaceholder: boolean;
-  makeAdminPrivate: boolean;
+  /** workers.dev stays off; Preview URLs open only where Access already protects them. */
+  adminPreviewUrls: boolean;
+  setAdminUrls: boolean;
   secrets: SecretUpdate[];
   builds: BuildUpdate[];
   warnings: string[];
@@ -252,7 +257,8 @@ async function readWorker(
     id: worker.id,
     // A Worker created without code has no script yet, so its secrets cannot be listed.
     deployed: secrets !== null,
-    workersDev: Boolean(worker.subdomain?.enabled || worker.subdomain?.previews_enabled),
+    workersDev: Boolean(worker.subdomain?.enabled),
+    previewUrls: Boolean(worker.subdomain?.previews_enabled),
     secrets: (secrets ?? []).map((secret) => secret.name),
     previewSecrets: Object.entries(worker.previews_base_config?.env ?? {})
       .filter(([, binding]) => binding.type === "secret_text")
@@ -300,31 +306,65 @@ function buildCommand(environment: CloudflareEnvironmentName, app: "public" | "a
   return `${environmentSetup[environment].buildTarget}bun run build:${app}`;
 }
 
-function sameCommands(current: BuildSettings | undefined, wanted: BuildCommands) {
+function sameCommands(current: BuildSettings | undefined, wanted: BuildSettings) {
   return (
     current?.build_command === wanted.build_command &&
-    current.deploy_command === wanted.deploy_command
+    current?.deploy_command === wanted.deploy_command
   );
+}
+
+function sameEnvironmentVariables(
+  current: BuildEnvironmentVariables | undefined,
+  wanted: BuildEnvironmentVariables | undefined,
+) {
+  return Object.entries(wanted ?? {}).every(([name, wantedValue]) => {
+    const currentValue = current?.[name];
+    return (
+      wantedValue !== null &&
+      currentValue?.is_secret === wantedValue.is_secret &&
+      currentValue.value === wantedValue.value
+    );
+  });
+}
+
+function settingsPatch(current: BuildSettings | undefined, wanted: BuildSettings) {
+  if (!sameCommands(current, wanted)) return { ...wanted };
+  if (!sameEnvironmentVariables(current?.environment_variables, wanted.environment_variables)) {
+    return { environment_variables: wanted.environment_variables };
+  }
+  return {};
 }
 
 function buildPatch(
   current: BuildConfig,
   branch: string,
-  production: BuildCommands,
-  previews: BuildCommands | null,
+  production: BuildSettings,
+  previews: BuildSettings | null,
 ) {
   const patch: Record<string, unknown> = {};
   if (current.git_repository.branch !== branch) patch["git_repository"] = { branch };
-  if (!sameCommands(current.production_settings, production)) {
-    patch["production_settings"] = production;
+  const productionPatch = settingsPatch(current.production_settings, production);
+  if (Object.keys(productionPatch).length > 0) {
+    patch["production_settings"] = productionPatch;
   }
   if (previews) {
-    if (!current.previews_enabled) patch["previews_enabled"] = true;
-    if (!sameCommands(current.previews_base_config, previews)) {
+    if (!current.previews_enabled || !sameCommands(current.previews_base_config, previews)) {
+      if (!current.previews_enabled) patch["previews_enabled"] = true;
+      // Cloudflare rejects a first-time Previews setup that omits any build setting.
+      const settings = current.production_settings;
       patch["previews_base_config"] = {
         ...previews,
-        build_token_uuid: current.production_settings.build_token_uuid,
+        build_token_uuid: settings.build_token_uuid,
+        root_directory: settings.root_directory ?? "/",
+        build_caching_enabled: settings.build_caching_enabled ?? true,
+        path_includes: settings.path_includes ?? ["*"],
+        path_excludes: settings.path_excludes ?? [],
       };
+    } else {
+      const previewPatch = settingsPatch(current.previews_base_config, previews);
+      if (Object.keys(previewPatch).length > 0) {
+        patch["previews_base_config"] = previewPatch;
+      }
     }
   } else if (current.previews_enabled) {
     patch["previews_enabled"] = false;
@@ -337,9 +377,14 @@ function stalePreviews(worker: string, kept: string) {
   return `Existing ${worker} Previews keep ${kept}. Delete each one listed for ${worker} in the Cloudflare dashboard with \`npx wrangler preview delete --worker-name ${worker} --name <preview-name>\` so the next push rebuilds it from the Previews Base.`;
 }
 
-function planBuilds(state: SetupState, blockers: string[], warnings: string[]): BuildUpdate[] {
+function planBuilds(
+  state: SetupState,
+  blockers: string[],
+  warnings: string[],
+  adminPreviewUrls: boolean,
+): BuildUpdate[] {
   const { environment } = state;
-  const { branch } = cloudflareEnvironments[environment];
+  const { branch, previews } = cloudflareEnvironments[environment];
   const publicBuild = state.public.build;
   if (!publicBuild) {
     blockers.push(
@@ -353,6 +398,18 @@ function planBuilds(state: SetupState, blockers: string[], warnings: string[]): 
     build_command: buildCommand(environment, "admin"),
     deploy_command:
       "bun run db:migrate && npx wrangler deploy --config apps/admin/.output/server/wrangler.json",
+    environment_variables: {
+      BPF_ADMIN_PREVIEW_URLS_ENABLED: {
+        is_secret: false,
+        value: String(adminPreviewUrls),
+      },
+    },
+  };
+  // Previews share the dev D1, so they never apply a branch's unmerged migrations.
+  const adminPreviews = {
+    build_command: adminProduction.build_command,
+    deploy_command: "npx wrangler preview --config apps/admin/.output/server/wrangler.json",
+    environment_variables: adminProduction.environment_variables,
   };
   const updates: BuildUpdate[] = [];
 
@@ -363,7 +420,7 @@ function planBuilds(state: SetupState, blockers: string[], warnings: string[]): 
       ...publicCommands,
       deploy_command: "npx wrangler deploy --config apps/public/.output/server/wrangler.json",
     },
-    environmentSetup[environment].previews
+    previews
       ? {
           ...publicCommands,
           deploy_command: "npx wrangler preview --config apps/public/.output/server/wrangler.json",
@@ -383,7 +440,12 @@ function planBuilds(state: SetupState, blockers: string[], warnings: string[]): 
   }
 
   if (state.admin.build) {
-    const adminPatch = buildPatch(state.admin.build, branch, adminProduction, null);
+    const adminPatch = buildPatch(
+      state.admin.build,
+      branch,
+      adminProduction,
+      previews ? adminPreviews : null,
+    );
     if (adminPatch) {
       updates.push({
         label: state.admin.name,
@@ -391,6 +453,9 @@ function planBuilds(state: SetupState, blockers: string[], warnings: string[]): 
         path: `/builds/workers/${state.admin.id}`,
         body: adminPatch,
       });
+      if ("previews_base_config" in adminPatch && state.admin.build.previews_enabled) {
+        warnings.push(stalePreviews(state.admin.name, "their previous build settings"));
+      }
     }
   } else {
     const { grant_id: grantId, ...repository } = publicBuild.git_repository;
@@ -410,11 +475,14 @@ function planBuilds(state: SetupState, blockers: string[], warnings: string[]): 
           path_includes: settings.path_includes ?? ["*"],
           path_excludes: settings.path_excludes ?? [],
         },
-        previews_enabled: false,
+        previews_enabled: previews,
         previews_base_config: {
-          build_command: adminProduction.build_command,
-          deploy_command: "npx wrangler preview --config apps/admin/.output/server/wrangler.json",
+          ...adminPreviews,
           build_token_uuid: settings.build_token_uuid,
+          root_directory: settings.root_directory ?? "/",
+          build_caching_enabled: settings.build_caching_enabled ?? true,
+          path_includes: settings.path_includes ?? ["*"],
+          path_excludes: settings.path_excludes ?? [],
         },
       },
     });
@@ -435,6 +503,14 @@ function coversWholeHost(app: AccessApp, host: string) {
     );
   }
   return app.self_hosted_domains?.some((domain) => domain.toLowerCase() === host) ?? false;
+}
+
+function coversAdminPreviews(app: AccessApp, adminId: string) {
+  return (
+    app.destinations?.some(
+      (destination) => destination.type === "preview_worker" && destination.worker_id === adminId,
+    ) ?? false
+  );
 }
 
 function ruleEmail(rule: AccessRule) {
@@ -503,6 +579,15 @@ export function planSetup(state: SetupState, options: PlanOptions): SetupPlan {
       `Protect the entire ${setup.adminHost} hostname in the existing Zero Trust Access application before configuring builds or routing traffic. Keep its identity provider and policies.`,
     );
   }
+  const { previews } = cloudflareEnvironments[state.environment];
+  const previewsProtected =
+    createAccessApp || (accessApp !== null && coversAdminPreviews(accessApp, state.admin.id));
+  if (previews && !previewsProtected) {
+    (options.configureBuilds ? blockers : warnings).push(
+      `Add a preview_worker destination for ${state.admin.name} (Worker ID ${state.admin.id}) to the existing Zero Trust Access application before configuring builds, so admin Previews require the same sign-in. Keep its identity provider and policies.`,
+    );
+  }
+  const adminPreviewUrls = previews && previewsProtected;
 
   // The admin Worker is written last so it acts as the sentinel: any interrupted run leaves
   // it without a secret, and the next run regenerates the value for every target.
@@ -513,8 +598,9 @@ export function planSetup(state: SetupState, options: PlanOptions): SetupPlan {
       scope: "worker" as const,
       present: state.public.secrets,
       admin: false,
+      serviceToken: true,
     },
-    ...(environmentSetup[state.environment].previews
+    ...(previews
       ? [
           {
             label: `${state.public.name} (Previews Base)`,
@@ -522,6 +608,16 @@ export function planSetup(state: SetupState, options: PlanOptions): SetupPlan {
             scope: "previews" as const,
             present: state.public.previewSecrets,
             admin: false,
+            serviceToken: true,
+          },
+          // Service bindings never reach a Preview, so admin Previews need no service token.
+          {
+            label: `${state.admin.name} (Previews Base)`,
+            worker: state.admin.name,
+            scope: "previews" as const,
+            present: state.admin.previewSecrets,
+            admin: true,
+            serviceToken: false,
           },
         ]
       : []),
@@ -531,16 +627,18 @@ export function planSetup(state: SetupState, options: PlanOptions): SetupPlan {
       scope: "worker" as const,
       present: state.admin.secrets,
       admin: true,
+      serviceToken: true,
     },
   ];
   // The pair must share one value, and existing values cannot be read back, so any gap
   // (including a not-yet-deployed admin Worker) generates a new value for every target.
   const newServiceToken =
-    options.rotateServiceToken || targets.some((t) => !t.present.includes(serviceTokenSecret));
+    options.rotateServiceToken ||
+    targets.some((t) => t.serviceToken && !t.present.includes(serviceTokenSecret));
   const secrets = targets
-    .map(({ present, admin, ...target }) => {
+    .map(({ present, admin, serviceToken, ...target }) => {
       const names: SecretName[] = [];
-      if (newServiceToken) names.push(serviceTokenSecret);
+      if (serviceToken && newServiceToken) names.push(serviceTokenSecret);
       if (!admin && !present.includes(shopifyTokenSecret)) names.push(shopifyTokenSecret);
       if (admin && !present.includes(accessTeamSecret)) names.push(accessTeamSecret);
       if (admin && (createAccessApp || !present.includes(accessAudSecret)))
@@ -574,7 +672,14 @@ export function planSetup(state: SetupState, options: PlanOptions): SetupPlan {
       ),
     );
   }
-  const builds = options.configureBuilds ? planBuilds(state, blockers, warnings) : [];
+  if (createAccessApp && state.admin.previewSecrets.includes(accessAudSecret)) {
+    warnings.push(
+      stalePreviews(state.admin.name, `the previous ${accessAudSecret} and reject every sign-in`),
+    );
+  }
+  const builds = options.configureBuilds
+    ? planBuilds(state, blockers, warnings, adminPreviewUrls)
+    : [];
 
   return {
     createAccessProvider,
@@ -582,7 +687,8 @@ export function planSetup(state: SetupState, options: PlanOptions): SetupPlan {
     createAccessApp,
     clearAdminSecrets,
     uploadAdminPlaceholder: !state.admin.deployed,
-    makeAdminPrivate: state.admin.workersDev,
+    adminPreviewUrls,
+    setAdminUrls: state.admin.workersDev || state.admin.previewUrls !== adminPreviewUrls,
     secrets,
     builds,
     warnings,
@@ -634,7 +740,7 @@ export function describePlan(state: SetupState, plan: SetupPlan, options: PlanOp
   }
   if (plan.createAccessApp) {
     lines.push(
-      `Create Access app "${setup.accessAppName}" for ${setup.adminHost}, using Email PIN and the reusable policy.`,
+      `Create Access app "${setup.accessAppName}" for ${setup.adminHost}${plan.adminPreviewUrls ? ` and ${state.admin.name} Previews` : ""}, using Email PIN and the reusable policy.`,
     );
   }
   if (plan.uploadAdminPlaceholder) {
@@ -642,8 +748,10 @@ export function describePlan(state: SetupState, plan: SetupPlan, options: PlanOp
       `Upload a private placeholder to ${state.admin.name} (returns 503) so its secrets can be set before the first build.`,
     );
   }
-  if (plan.makeAdminPrivate || plan.uploadAdminPlaceholder) {
-    lines.push(`Keep workers.dev and preview URLs off for ${state.admin.name}.`);
+  if (plan.setAdminUrls || plan.uploadAdminPlaceholder) {
+    lines.push(
+      `Turn workers.dev off and preview URLs ${plan.adminPreviewUrls ? "on" : "off"} for ${state.admin.name}.`,
+    );
   }
   for (const update of plan.secrets) {
     lines.push(`Set ${update.names.join(", ")} on ${update.label}.`);
@@ -751,7 +859,10 @@ export async function applyPlan(
       type: "self_hosted",
       name: setup.accessAppName,
       domain: setup.adminHost,
-      destinations: [{ type: "public", uri: setup.adminHost }],
+      destinations: [
+        { type: "public", uri: setup.adminHost },
+        ...(plan.adminPreviewUrls ? [{ type: "preview_worker", worker_id: state.admin.id }] : []),
+      ],
       allowed_idps: [identityProvider.id],
       session_duration: "8h",
       http_only_cookie_attribute: true,
@@ -774,12 +885,14 @@ export async function applyPlan(
     await uploadPlaceholder(api, state.admin.name);
     inputs.log(`Uploaded a private placeholder to ${state.admin.name}.`);
   }
-  if (plan.makeAdminPrivate || plan.uploadAdminPlaceholder) {
+  if (plan.setAdminUrls || plan.uploadAdminPlaceholder) {
     await api("POST", `/workers/scripts/${state.admin.name}/subdomain`, {
       enabled: false,
-      previews_enabled: false,
+      previews_enabled: plan.adminPreviewUrls,
     });
-    inputs.log(`workers.dev and preview URLs are off for ${state.admin.name}.`);
+    inputs.log(
+      `workers.dev is off and preview URLs are ${plan.adminPreviewUrls ? "on" : "off"} for ${state.admin.name}.`,
+    );
   }
 
   const needsServiceToken = plan.secrets.some((t) => t.names.includes(serviceTokenSecret));

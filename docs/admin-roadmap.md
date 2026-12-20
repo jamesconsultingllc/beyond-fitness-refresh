@@ -1,0 +1,149 @@
+# Shop admin roadmap
+
+The Stripe milestones and inventory instructions below are historical. Shopify now owns
+the catalog and orders. The separate admin site manages website content in D1 and R2.
+
+| #    | Milestone                   | What ships                                                                                                                                                                                                                                    | Test on the Preview                                                                                                                                      |
+| ---- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 ✅ | **Catalog from Stripe**     | Shop, cart and checkout read products from Stripe (`shop=true` products, cached ~60 s). Hardcoded products removed from `site.ts`. Products managed in the Stripe Dashboard.                                                                  | Edit a product in the Dashboard → shop updates within a minute; hide/show via `shop` metadata; sold-out size; full checkout still works.                 |
+| 2 ✅ | **Admin shell + Inventory** | `/admin` behind **Cloudflare Access** (one-time email code / Google; Worker also verifies the Access JWT). Inventory page: every item and size, "In stock" editable, Available / Low / Sold out, Save writes to Stripe and restores sold-out. | Incognito can't reach `/admin` or `/api/admin/*`; signed in, change stock → `stock.sh list` and the shop agree; restock a sold-out size → buyable again. |
+| 3 ✅ | **Products**                | Create / edit products in the admin: name, description, photo URL, sizes, prices, visible in shop, order. Price changes create a new Stripe price and archive the old one. Product **Archive**.                                               | Create a product with sizes in the admin → appears in the shop → buy it; change a price → new price charged, old one archived; hide → disappears.        |
+| 4    | **Photo uploads**           | Upload product photos from the admin **into Stripe** (Files API, purpose `product_image`, plus a public File Link) and set them as the product image. No extra storage service; same as uploading in the Dashboard.                           | Upload a photo → shows in the shop and on Stripe Checkout.                                                                                               |
+| 5 ✅ | **Orders**                  | Orders page: paid orders with items, ship-to address (admin only), `fulfillment_status`; **Mark shipped** (optional tracking number).                                                                                                         | Buy → order shows "Ready to ship" → mark shipped → status updates in Stripe metadata.                                                                    |
+
+## Admin sign-in (Cloudflare Access) — set up before testing milestone 2
+
+The admin site's `/` and `/admin` open `/admin/content`; its data comes from
+`/api/admin/*`. Two layers protect it:
+
+1. **Cloudflare Access** in front of the entire admin hostname: nobody reaches the app
+   without signing in (one-time code emailed to an allowed address, or Google).
+2. **The Worker re-checks every admin API request** (`apps/admin/src/lib/admin-auth.server.ts`): it
+   verifies the Access token's RS256 signature against the team's published keys, the exact
+   issuer, this app's AUD tag and expiry. No token → 401, bad token → 403, Access not
+   configured → 500 (fails closed). Writes must be same-origin JSON or multipart photo uploads.
+
+### Dev hostname and Access
+
+After cutover, [admin-dev](https://admin-dev.beyondphysicalfitness.com/) serves the
+editor directly, not via the public site. Add this entire hostname to the existing
+dev Access application before attaching it. Keep admin `workers.dev` and preview URLs off.
+
+See [Public and admin Workers](content-editor.md#public-and-admin-workers) for the current
+Access team, application, bindings and build commands. No change to the live domain is needed.
+
+Production requires its own whole-host Access protection on `admin.beyondphysicalfitness.com`
+and the matching audience on the production admin Worker.
+
+Local `bun run dev` uses the Vite-only test admin at `http://localhost:8081`.
+
+### Historical Stripe tests (do not run)
+
+1. Private/incognito window → `https://<preview>/admin` → Cloudflare's sign-in page, not the
+   admin. `https://<preview>/api/admin/inventory` → also blocked.
+2. Sign in with the emailed code → Inventory lists the tee sizes, shaker and bands with
+   status badges (bands/shaker show their current counts).
+3. Set the shaker to `5`, Save → toast; `bash scripts/stock.sh list` shows 5; the shop allows
+   at most 5 at checkout.
+4. Set Tee XL to `0` → "Sold out" badge, shop shows XL sold out. Set it to `3` → "Low",
+   buyable again.
+5. **Stop tracking** on a size → "Not tracked", unlimited in the shop.
+6. **Sign out** (top right) → `/admin` asks you to sign in again.
+
+## Done after milestone 2: colors and product pages
+
+- Colors: products sharing metadata `style` are one item (`color`, `color_hex`); the shop
+  shows one card with color swatches, labels everywhere include the color.
+- Inventory is now a list with one row per item (sizes per color at a glance, status) and a
+  details page per item (`/admin/inventory/<style or product id>`) with every color's sizes,
+  "Set all sizes to", and one Save for the page.
+
+Test: `/shop` shows one BPF Training Tee card with White and Black swatches; switching color
+changes the sizes and sold-out states; adding Black M puts "BPF Training Tee – Black (M)" in the
+cart. In the admin, the tee is one row; its page has both colors; "Set all sizes to" + Save
+updates them.
+
+## Milestone 3a (done): products in the admin
+
+- **New product** (Inventory → New product): name, description, type (sets the tax code),
+  one size or sizes (S–XXL quick picks plus custom), a price for every size or per size,
+  optional stock per size, optional photo link, and "Show in the shop now" (off by default).
+- On an item's page: **Details** (name, description, show/hide in the shop; applies to every
+  color), **change a size's price** (pencil; creates the new Stripe price, moves stock and
+  lookup key, archives the old one, moves the default price first), **retire a size** (bin;
+  never the last one), **Add size**, and a **photo link** per color.
+- Hidden products (metadata `shop` = `false`) stay in the admin with a "Hidden" badge.
+- Stock is one number per size (how many are left); the old Stockly total is no longer
+  saved, and Stockly should be uninstalled (with both, sales would count twice).
+- API: `POST /api/admin/catalog` (one validated action per request), same Access + JWT check.
+- Key permission needed: **Products: Write**.
+
+Test (Preview): create a product with sizes, hidden → not in the shop; show it → appears;
+change a size's price → shop and checkout charge the new price; add and retire a size; set a
+photo link → shop card shows it.
+
+## Milestone 3b (done): colors and archiving in the admin
+
+- **Add another color** (item page): copies name, description, tax code, sizes and prices into
+  a new color product with the same `style`; the new color's stock starts at **0** (sold out)
+  until it's set. On a product without colors it also asks for the current color, then turns
+  it into an item (style slug from the name, made unique).
+- **Edit color** (pencil next to a color): rename and pick a swatch; duplicates are refused.
+- **Move to**: put a color into another item (it takes that item's name and description) or
+  split it off as its own product.
+- **Archive this color** / **Archive product** (whole item), with confirmations. Archived
+  products leave the shop and the admin; past orders keep working.
+
+Test (Preview): on the shaker, Add another color → name the current one and the new one →
+page shows both, the shop card shows two swatches with the new one sold out → set its stock →
+buyable. Rename a color and change its swatch → shop updates. Move a color to its own product
+→ two cards in the shop. Archive a color, then a product.
+
+## Open setup from earlier work (not blocking milestone 1)
+
+- Webhook endpoint for the Preview: `WEBHOOK_URL=https://<preview-host>/api/stripe/webhook WORKER_NAME=beyond-physical-fitness-dev PREVIEW=1 PREVIEW_NAME=feature/storefront-ui bash scripts/stripe-setup.sh`.
+- **Prices: Write** on the restricted key (webhook stock deduction).
+- Email Routing for `bpf.jamesconsulting.biz`, verified alert address, `STOCK_ALERT_TO` (see `docs/stripe-setup.md`).
+
+## Milestone 4 (done): photo uploads
+
+- Each color's photo row: **Upload / Replace photo**, drag-and-drop, **Remove**, or **Use a
+  link**. The New product form uploads too (before the product exists; the link is attached
+  on create).
+- The browser shrinks photos first (longest side 1600 px, JPEG 85%; PNGs with transparency stay
+  PNG), so phone pictures upload as a few hundred KB.
+- `POST /api/admin/photo` (multipart): Access + JWT check and same-origin, ≤ 5 MB, type checked
+  from the file's bytes (JPEG / PNG / WebP only), stored in Stripe (Files API, purpose
+  `product_image`, with a public File Link) and set as the product's image.
+- Key permissions needed: **Files: Write** and **File Links: Write**.
+
+Test (Preview): upload a phone photo on a product → it shows in the admin and, within a
+minute, on the shop card and on Stripe Checkout. Replace it, remove it, try a PDF (refused).
+Create a new product with a photo.
+
+## Milestone 5 (done): orders
+
+- **Orders** tab (`/admin/orders`): paid orders (completed, paid Checkout Sessions), newest first,
+  with **To ship** / **Shipped** / **All**, search by name, email or order number, and Load more.
+  Fully refunded orders only show under All.
+- Order page: ship-to address with **Copy address**, customer email and phone, items with color
+  and size, totals, refunds, and a link to the payment in Stripe.
+- **Mark shipped**: carrier (USPS, UPS, FedEx, Other) and an optional tracking number (linked to
+  the carrier's tracking page). **Undo** puts it back in To ship. Stored on the PaymentIntent's
+  metadata: `fulfillment_status=shipped`, `carrier`, `tracking_number`, `shipped_at`,
+  `shipped_by`. The webhook never moves a shipped order back to ready to ship.
+- New product form: **Add colors** creates the item in several colors at once, each with its
+  own photo and stock; prices are shared. Add color on a product page also takes a photo.
+- Accessibility pass: chips are toggle buttons (`aria-pressed`), field hints and errors are
+  linked to their inputs, loading and errors are announced, new-tab links say so, photo buttons
+  name the color, and focus moves to the result after marking shipped.
+
+Test (Preview):
+
+1. Buy something with card 4242 4242 4242 4242. It shows under **To ship**.
+2. Open it: check the address, items and totals; **Copy address**.
+3. **Mark shipped** with USPS and a tracking number. It moves to **Shipped** and the tracking
+   number links to USPS. **Undo** moves it back.
+4. Refund it in Stripe. It shows **Refunded** under All only.
+5. New product: add sizes M and L, **Add colors** Black and Red with photos and stock, create.
+   The product page shows both colors with their stock; the shop shows the swatches.

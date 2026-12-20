@@ -1,0 +1,12 @@
+{
+  "name": "@bpf/content",
+  "private": true,
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@bpf/shared": "workspace:*"
+  }
+}

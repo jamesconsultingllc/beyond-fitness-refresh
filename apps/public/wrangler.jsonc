@@ -1,0 +1,32 @@
+// Read by Nitro at build time and merged into the generated .output/server/wrangler.json.
+// Nitro sets `main`, `assets` and compatibility settings itself; only set what it can't infer.
+{
+  // Nitro selects the public Worker and its published-content service.
+  "name": "beyond-physical-fitness-dev",
+  // Preserve dashboard variables not managed by Nitro. Secrets persist across deploys anyway.
+  "keep_vars": true,
+  // Stock alert emails (Cloudflare Email Service). Sends only to verified destination
+  // addresses, from inventoryConfig.alertFrom in packages/shared/src/site.ts. Recipients come from the
+  // STOCK_ALERT_TO variable/secret (comma-separated), set per Worker/Preview, not in git.
+  "send_email": [{ "name": "STOCK_ALERT_EMAIL" }, { "name": "CONTACT_EMAIL" }],
+  // Contact submissions send only to server-configured verified destinations.
+  // CONTACT_EMAIL_TO optionally overrides site.email with up to 10 comma-separated addresses.
+  "ratelimits": [
+    {
+      "name": "CONTACT_RATE_LIMITER",
+      "namespace_id": "71024011",
+      "simple": { "limit": 5, "period": 60 },
+    },
+  ],
+  // Public previews read through the dev admin service, never directly from storage.
+  "previews": {
+    "send_email": [{ "name": "STOCK_ALERT_EMAIL" }, { "name": "CONTACT_EMAIL" }],
+    "ratelimits": [
+      {
+        "name": "CONTACT_RATE_LIMITER",
+        "namespace_id": "71024011",
+        "simple": { "limit": 5, "period": 60 },
+      },
+    ],
+  },
+}

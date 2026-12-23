@@ -1,10 +1,16 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContentRenderer } from "@bpf/ui/content/ContentRenderer";
 import { seedPages } from "@bpf/content/content-seeds";
 
+type WidgetOptions = {
+  size: string;
+  callback: (token: string) => void;
+  "error-callback": () => void;
+};
+
 const turnstile = {
-  render: vi.fn((_element: HTMLElement, options: { callback: (token: string) => void }): string => {
+  render: vi.fn((_element: HTMLElement, options: WidgetOptions): string => {
     options.callback("test-token");
     return "widget-1";
   }),
@@ -113,6 +119,38 @@ describe("Contact form sending", () => {
     fireEvent.submit(await fillForm());
     expect(fetch).not.toHaveBeenCalled();
     expect(screen.getByRole("status")).toHaveTextContent("wait for the security check");
+  });
+
+  it("uses the compact widget so the form reflows at any width", async () => {
+    await fillForm();
+    expect(turnstile.render).toHaveBeenCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ size: "compact", action: "contact" }),
+    );
+  });
+
+  it("announces a failed security check, then sends once a later check succeeds", async () => {
+    let options!: WidgetOptions;
+    turnstile.render.mockImplementationOnce((_element, widgetOptions) => {
+      options = widgetOptions;
+      return "widget-1";
+    });
+    const fetch = vi.fn().mockResolvedValue(Response.json({ success: true }));
+    vi.stubGlobal("fetch", fetch);
+    const form = await fillForm();
+    act(() => options["error-callback"]());
+    fireEvent.submit(form);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("security check couldn't complete");
+    act(() => options.callback("retry-token"));
+    fireEvent.submit(form);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/contact",
+      expect.objectContaining({
+        headers: expect.objectContaining({ "cf-turnstile-response": "retry-token" }),
+      }),
+    );
+    await screen.findByRole("heading", { name: "Thanks for reaching out!" });
   });
 
   it("does not load Turnstile in the editor preview", () => {

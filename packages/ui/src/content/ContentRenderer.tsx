@@ -237,8 +237,8 @@ function ContactSection({
     }
     if (!turnstile.token) {
       setMessage(
-        turnstile.loadFailed
-          ? "The security check couldn't load. Please email us directly using the contact link."
+        turnstile.failed
+          ? "The security check couldn't complete. Please try it again, or email us directly using the contact link."
           : "Please wait for the security check above the Send button to finish, then send again.",
       );
       return;

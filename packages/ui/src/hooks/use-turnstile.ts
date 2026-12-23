@@ -48,7 +48,8 @@ export function useTurnstile({
   const container = useRef<HTMLDivElement>(null);
   const widget = useRef<string | undefined>(undefined);
   const [token, setToken] = useState("");
-  const [loadFailed, setLoadFailed] = useState(false);
+  // Set when the script fails to load or the challenge errors; cleared by the next success.
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
@@ -57,21 +58,27 @@ export function useTurnstile({
       (api) => {
         const element = container.current;
         if (cancelled || !element) return;
-        setLoadFailed(false);
+        setFailed(false);
         widget.current = api.render(element, {
           sitekey: siteKey,
           action,
           theme: "dark",
-          // The full widget is 300px wide; narrow phones get the compact one so the form reflows.
-          size: element.clientWidth < 300 ? "compact" : "flexible",
+          // The compact widget is 150px wide, so the form still reflows at 320px and 400% zoom.
+          size: "compact",
           "response-field": false,
-          callback: (value: string) => setToken(value),
+          callback: (value: string) => {
+            setToken(value);
+            setFailed(false);
+          },
           "expired-callback": () => setToken(""),
-          "error-callback": () => setToken(""),
+          "error-callback": () => {
+            setToken("");
+            setFailed(true);
+          },
         });
       },
       () => {
-        if (!cancelled) setLoadFailed(true);
+        if (!cancelled) setFailed(true);
       },
     );
     return () => {
@@ -87,5 +94,5 @@ export function useTurnstile({
     if (widget.current) window.turnstile?.reset(widget.current);
   }, []);
 
-  return { container, token, loadFailed, reset };
+  return { container, token, failed, reset };
 }

@@ -12,23 +12,29 @@ declare global {
   }
 }
 
+// Only shares a load that is still in flight: `window.turnstile` caches success, and a settled
+// promise is forgotten so a later attempt without the API adds a fresh script.
 let loading: Promise<TurnstileApi> | undefined;
 
 function loadTurnstile(): Promise<TurnstileApi> {
   if (window.turnstile) return Promise.resolve(window.turnstile);
   loading ??= new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    // Forget a failed load so the next attempt adds a fresh script.
     const fail = (reason: string) => {
-      loading = undefined;
       script.remove();
       reject(new Error(reason));
     };
     script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     script.async = true;
-    script.onload = () =>
-      window.turnstile ? resolve(window.turnstile) : fail("Turnstile unavailable");
-    script.onerror = () => fail("Turnstile failed to load");
+    script.onload = () => {
+      loading = undefined;
+      if (window.turnstile) resolve(window.turnstile);
+      else fail("Turnstile unavailable");
+    };
+    script.onerror = () => {
+      loading = undefined;
+      fail("Turnstile failed to load");
+    };
     document.head.append(script);
   });
   return loading;

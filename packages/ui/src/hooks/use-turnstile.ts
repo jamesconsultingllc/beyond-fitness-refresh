@@ -50,6 +50,8 @@ export function useTurnstile({
   const [token, setToken] = useState("");
   // Set when the script fails to load or the challenge errors; cleared by the next success.
   const [failed, setFailed] = useState(false);
+  // Bumped by `reset` to reload the script after a load failure.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!enabled) return;
@@ -87,11 +89,14 @@ export function useTurnstile({
       widget.current = undefined;
       setToken("");
     };
-  }, [enabled, siteKey, action]);
+  }, [enabled, siteKey, action, attempt]);
 
+  /** Starts a fresh check: resets the rendered widget, or reloads the script if it never loaded. */
   const reset = useCallback(() => {
     setToken("");
+    setFailed(false);
     if (widget.current) window.turnstile?.reset(widget.current);
+    else setAttempt((count) => count + 1);
   }, []);
 
   return { container, token, failed, reset };

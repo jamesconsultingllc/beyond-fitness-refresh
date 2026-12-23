@@ -169,6 +169,11 @@ function VideoSection({ section }: { section: Extract<ContentSection, { type: "v
   );
 }
 
+const securityFailed =
+  "The security check couldn't complete. Send again to retry it, or email us directly using the contact link.";
+const securityPending =
+  "Please wait for the security check above the Send button to finish, then send again.";
+
 function ContactSection({
   section,
   mode,
@@ -191,6 +196,15 @@ function ContactSection({
     siteKey: turnstileSiteKey,
     action: "contact",
   });
+  // Announce the security check as it fails or recovers, not only when the visitor submits.
+  useEffect(() => {
+    if (turnstile.failed) setMessage(securityFailed);
+    else if (turnstile.token) {
+      setMessage((current) =>
+        current === securityFailed || current === securityPending ? "" : current,
+      );
+    }
+  }, [turnstile.failed, turnstile.token]);
   // Swapping the form and confirmation removes the focused button, so move focus with it.
   useEffect(() => {
     if (sentFrom !== null) {
@@ -236,11 +250,9 @@ function ContactSection({
       return;
     }
     if (!turnstile.token) {
-      setMessage(
-        turnstile.failed
-          ? "The security check couldn't complete. Please try it again, or email us directly using the contact link."
-          : "Please wait for the security check above the Send button to finish, then send again.",
-      );
+      // Submitting after a failure restarts the check instead of requiring a page reload.
+      if (turnstile.failed) turnstile.reset();
+      setMessage(securityPending);
       return;
     }
     sending.current = true;

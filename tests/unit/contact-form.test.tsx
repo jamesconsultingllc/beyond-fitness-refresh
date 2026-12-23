@@ -129,7 +129,7 @@ describe("Contact form sending", () => {
     );
   });
 
-  it("announces a failed security check, then sends once a later check succeeds", async () => {
+  it("announces security check failures as they happen and clears them on recovery", async () => {
     let options!: WidgetOptions;
     turnstile.render.mockImplementationOnce((_element, widgetOptions) => {
       options = widgetOptions;
@@ -139,10 +139,17 @@ describe("Contact form sending", () => {
     vi.stubGlobal("fetch", fetch);
     const form = await fillForm();
     act(() => options["error-callback"]());
+    expect(screen.getByRole("status")).toHaveTextContent("security check couldn't complete");
+    act(() => options.callback("recovered-token"));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+
+    act(() => options["error-callback"]());
     fireEvent.submit(form);
     expect(fetch).not.toHaveBeenCalled();
-    expect(screen.getByRole("status")).toHaveTextContent("security check couldn't complete");
+    expect(turnstile.reset).toHaveBeenCalledWith("widget-1");
+    expect(screen.getByRole("status")).toHaveTextContent("wait for the security check");
     act(() => options.callback("retry-token"));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     fireEvent.submit(form);
     expect(fetch).toHaveBeenCalledWith(
       "/api/contact",
@@ -151,6 +158,34 @@ describe("Contact form sending", () => {
       }),
     );
     await screen.findByRole("heading", { name: "Thanks for reaching out!" });
+  });
+
+  it("reloads the Turnstile script after it fails to load", async () => {
+    vi.stubGlobal("turnstile", undefined);
+    const scripts = () =>
+      [...document.head.querySelectorAll<HTMLScriptElement>("script")].filter((script) =>
+        script.src.startsWith("https://challenges.cloudflare.com/turnstile/"),
+      );
+    render(<ContentRenderer content={seedPages["contact"]!} />);
+    fireEvent.change(screen.getByLabelText("Name *"), { target: { value: "Website Visitor" } });
+    fireEvent.change(screen.getByLabelText("Email *"), {
+      target: { value: "visitor@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Message *"), { target: { value: "Training inquiry" } });
+    await waitFor(() => expect(scripts()).toHaveLength(1));
+    fireEvent.error(scripts()[0]!);
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent("security check couldn't complete"),
+    );
+    expect(scripts()).toHaveLength(0);
+
+    fireEvent.submit(screen.getByRole("form", { name: "Drop us a line" }));
+    await waitFor(() => expect(scripts()).toHaveLength(1));
+    vi.stubGlobal("turnstile", turnstile);
+    fireEvent.load(scripts()[0]!);
+    await waitFor(() => expect(turnstile.render).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole("status")).toBeEmptyDOMElement());
+    scripts().forEach((script) => script.remove());
   });
 
   it("does not load Turnstile in the editor preview", () => {

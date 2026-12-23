@@ -39,7 +39,7 @@ export const siteOrigins = import.meta.env.DEV
   ? { public: "http://localhost:8080", admin: "http://localhost:8081" }
   : import.meta.env["BPF_BRANCH"] === "main"
     ? {
-        public: "https://beyondphysicalfitness.com",
+        public: "https://www.beyondphysicalfitness.com",
         admin: "https://admin.beyondphysicalfitness.com",
       }
     : {

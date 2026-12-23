@@ -18,15 +18,17 @@ function loadTurnstile(): Promise<TurnstileApi> {
   if (window.turnstile) return Promise.resolve(window.turnstile);
   loading ??= new Promise((resolve, reject) => {
     const script = document.createElement("script");
+    // Forget a failed load so the next attempt adds a fresh script.
+    const fail = (reason: string) => {
+      loading = undefined;
+      script.remove();
+      reject(new Error(reason));
+    };
     script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     script.async = true;
     script.onload = () =>
-      window.turnstile ? resolve(window.turnstile) : reject(new Error("Turnstile unavailable"));
-    script.onerror = () => {
-      loading = undefined;
-      script.remove();
-      reject(new Error("Turnstile failed to load"));
-    };
+      window.turnstile ? resolve(window.turnstile) : fail("Turnstile unavailable");
+    script.onerror = () => fail("Turnstile failed to load");
     document.head.append(script);
   });
   return loading;

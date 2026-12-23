@@ -160,7 +160,10 @@ describe("Contact form sending", () => {
     await screen.findByRole("heading", { name: "Thanks for reaching out!" });
   });
 
-  it("reloads the Turnstile script after it fails to load", async () => {
+  it.each([
+    ["fails to load", (script: HTMLScriptElement) => fireEvent.error(script)],
+    ["loads without the Turnstile API", (script: HTMLScriptElement) => fireEvent.load(script)],
+  ])("reloads the Turnstile script after it %s", async (_case, failLoad) => {
     vi.stubGlobal("turnstile", undefined);
     const scripts = () =>
       [...document.head.querySelectorAll<HTMLScriptElement>("script")].filter((script) =>
@@ -173,7 +176,7 @@ describe("Contact form sending", () => {
     });
     fireEvent.change(screen.getByLabelText("Message *"), { target: { value: "Training inquiry" } });
     await waitFor(() => expect(scripts()).toHaveLength(1));
-    fireEvent.error(scripts()[0]!);
+    failLoad(scripts()[0]!);
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent("security check couldn't complete"),
     );

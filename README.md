@@ -152,6 +152,17 @@ location; it is abuse protection, not an exact global quota. Missing bindings,
 invalid settings or send failures produce an explicit error, never a success
 claim. Local `vite dev` without these bindings cannot send real email.
 
+Cloudflare Turnstile protects the form. The browser renders the widget for the
+`contact` action and sends its single-use token in the `cf-turnstile-response`
+header. The Worker redeems the token with Turnstile's siteverify API before sending
+and accepts only the `contact` action on the hostname that received the request.
+A missing `TURNSTILE_SECRET`, a failed check or an unreachable siteverify blocks
+the message. `turnstileSiteKey` in `packages/shared/src/site.ts` selects the public
+sitekey: the production widget covers `www.beyondphysicalfitness.com`, and the dev
+widget covers `dev.beyondphysicalfitness.com`, `bpf-c77.workers.dev` previews and
+localhost. Each Worker holds its widget's secret as `TURNSTILE_SECRET`; branch
+previews need it set separately. The editor preview never loads the widget.
+
 Messages are validated and bounded on the server, user content is HTML-escaped,
 and submission data and provider errors are excluded from diagnostics. The form
 retains entered values on failure and announces pending, error and acceptance

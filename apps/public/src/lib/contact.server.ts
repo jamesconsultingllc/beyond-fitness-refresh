@@ -19,9 +19,54 @@ type ContactRateLimit = {
 };
 
 const MAX_BODY_BYTES = 32768;
+const TURNSTILE_ACTION = "contact";
 const unavailable = "Message sending is unavailable. Please email us directly.";
 const json = (body: unknown, status: number, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers: { "cache-control": "no-store", ...headers } });
+
+const siteverifyResult = z.object({
+  success: z.boolean(),
+  action: z.string().optional(),
+  hostname: z.string().optional(),
+  "error-codes": z.array(z.string()).optional(),
+});
+
+/** Redeems the single-use Turnstile token; only this form's action on this host passes. */
+async function verifyTurnstile(
+  request: Request,
+  secret: string,
+): Promise<"passed" | "rejected" | "unavailable"> {
+  const token = request.headers.get("cf-turnstile-response") ?? "";
+  if (!token || token.length > 2048) return "rejected";
+  const form = new URLSearchParams({ secret, response: token });
+  const ip = request.headers.get("cf-connecting-ip");
+  if (ip) form.set("remoteip", ip);
+  let result: z.infer<typeof siteverifyResult>;
+  try {
+    const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: form,
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error(`siteverify ${response.status}`);
+    result = siteverifyResult.parse(await response.json());
+  } catch {
+    console.error(JSON.stringify({ msg: "contact turnstile unavailable" }));
+    return "unavailable";
+  }
+  if (
+    result.success &&
+    result.action === TURNSTILE_ACTION &&
+    result.hostname === new URL(request.url).hostname
+  ) {
+    return "passed";
+  }
+  console.error(
+    JSON.stringify({ msg: "contact turnstile rejected", codes: result["error-codes"] ?? [] }),
+  );
+  return "rejected";
+}
 
 async function readBody(request: Request) {
   const reader = request.body?.getReader();
@@ -69,6 +114,7 @@ export async function handleContact(request: Request): Promise<Response> {
 
   const binding = readBinding<ContactEmailBinding>("CONTACT_EMAIL");
   const limiter = readBinding<ContactRateLimit>("CONTACT_RATE_LIMITER");
+  const turnstileSecret = readSecret("TURNSTILE_SECRET");
   const recipients = z
     .array(z.email())
     .min(1)
@@ -76,7 +122,7 @@ export async function handleContact(request: Request): Promise<Response> {
     .safeParse(
       (readSecret("CONTACT_EMAIL_TO") ?? site.email).split(",").map((email) => email.trim()),
     );
-  if (!binding || !limiter || !recipients.success) {
+  if (!binding || !limiter || !turnstileSecret || !recipients.success) {
     console.error(JSON.stringify({ msg: "contact email configuration unavailable" }));
     return json({ error: unavailable }, 503);
   }
@@ -111,6 +157,12 @@ export async function handleContact(request: Request): Promise<Response> {
       { error: "Please check the form fields.", fields: contactErrors(parsed.error) },
       400,
     );
+  }
+
+  const verification = await verifyTurnstile(request, turnstileSecret);
+  if (verification === "unavailable") return json({ error: unavailable }, 503);
+  if (verification === "rejected") {
+    return json({ error: "We couldn't verify this message. Please try again." }, 403);
   }
 
   try {

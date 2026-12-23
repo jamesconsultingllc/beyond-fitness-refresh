@@ -20,8 +20,9 @@ import {
 } from "lucide-react";
 import type { ContentSection, ImageUse, PageContent } from "@bpf/content/content";
 import { googleFontsUrl, sectionLabels } from "@bpf/content/content";
-import { site, trainingPricing } from "@bpf/shared/site";
+import { site, trainingPricing, turnstileSiteKey } from "@bpf/shared/site";
 import { GalleryStrip } from "../GalleryStrip";
+import { useTurnstile } from "../hooks/use-turnstile";
 import { PageHero } from "../PageHero";
 import { SocialPost } from "../SocialPost";
 import { TestimonialCard } from "../TestimonialCard";
@@ -185,6 +186,11 @@ function ContactSection({
   const confirmation = useRef<HTMLHeadingElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const returning = useRef(false);
+  const turnstile = useTurnstile({
+    enabled: mode === "live" && sentFrom === null,
+    siteKey: turnstileSiteKey,
+    action: "contact",
+  });
   // Swapping the form and confirmation removes the focused button, so move focus with it.
   useEffect(() => {
     if (sentFrom !== null) {
@@ -229,6 +235,14 @@ function ContactSection({
       if (first instanceof HTMLElement) first.focus();
       return;
     }
+    if (!turnstile.token) {
+      setMessage(
+        turnstile.loadFailed
+          ? "The security check couldn't load. Please email us directly using the contact link."
+          : "Please wait for the security check above the Send button to finish, then send again.",
+      );
+      return;
+    }
     sending.current = true;
     setPending(true);
     setErrors({});
@@ -236,7 +250,7 @@ function ContactSection({
     try {
       const response = await fetch("/api/contact", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "cf-turnstile-response": turnstile.token },
         body: JSON.stringify(parsed.data),
         signal: AbortSignal.timeout(20000),
       });
@@ -244,9 +258,11 @@ function ContactSection({
         setMessage(
           response.status === 429
             ? "Too many messages. Please wait a minute and try again."
-            : response.status === 503
-              ? "Message sending is unavailable. Please email us directly using the contact link."
-              : "We couldn't confirm your message was sent. Please try again or email us directly using the contact link.",
+            : response.status === 403
+              ? "We couldn't verify this message. Please complete the security check and send again."
+              : response.status === 503
+                ? "Message sending is unavailable. Please email us directly using the contact link."
+                : "We couldn't confirm your message was sent. Please try again or email us directly using the contact link.",
         );
         return;
       }
@@ -268,6 +284,7 @@ function ContactSection({
     } finally {
       sending.current = false;
       setPending(false);
+      turnstile.reset();
     }
   }
   return (
@@ -346,6 +363,7 @@ function ContactSection({
               {error("message")}
             </div>
           </div>
+          {mode === "live" && <div ref={turnstile.container} className="mt-6" />}
           <button type="submit" aria-disabled={pending} className="btn-copper mt-6">
             {pending ? "Sending..." : "Send message"}
           </button>

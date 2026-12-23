@@ -135,8 +135,9 @@ verified destination addresses only. The visitor's address is the Reply-To,
 never the sender or destination. Notifications include a charcoal-and-copper
 HTML template matching the site and an equivalent plain-text alternative.
 
-Enable Email Routing on the sender domain in `contactConfig.from`
-(`packages/shared/src/site.ts`). Verify each recipient in Cloudflare's destination-address
+The sender in `contactConfig.from` (`packages/shared/src/site.ts`) uses the
+`contact.beyondphysicalfitness.com` Cloudflare Email Service sending domain. Keep it
+onboarded in the same Cloudflare account as the Worker. Verify each recipient in Cloudflare's destination-address
 settings. `CONTACT_EMAIL_TO` is an optional server-only Worker variable containing
 up to ten comma-separated verified addresses; it defaults to `site.email`.
 The editable page's displayed email does not change delivery destinations.

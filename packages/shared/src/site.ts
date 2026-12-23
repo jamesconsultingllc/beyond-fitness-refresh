@@ -39,7 +39,7 @@ export const siteOrigins = import.meta.env.DEV
   ? { public: "http://localhost:8080", admin: "http://localhost:8081" }
   : import.meta.env["BPF_BRANCH"] === "main"
     ? {
-        public: "https://beyondphysicalfitness.com",
+        public: "https://www.beyondphysicalfitness.com",
         admin: "https://admin.beyondphysicalfitness.com",
       }
     : {
@@ -74,13 +74,13 @@ export const checkoutConfig = {
 export const inventoryConfig = {
   /** Email an alert when an item's remaining stock drops to this or below. */
   lowStockThreshold: 3,
-  /** Sender for stock alerts; must be on a Cloudflare Email Routing (sub)domain. */
-  alertFrom: "alerts@bpf.jamesconsulting.biz",
+  /** Sender for stock alerts; must be on a Cloudflare Email Service sending domain. */
+  alertFrom: "alerts@contact.beyondphysicalfitness.com",
 };
 
 export const contactConfig = {
-  /** Must be on a Cloudflare Email Routing domain; recipients are verified destinations. */
-  from: "website@bpf.jamesconsulting.biz",
+  /** Must be on a Cloudflare Email Service sending domain; recipients are verified destinations. */
+  from: "website@contact.beyondphysicalfitness.com",
 };
 
 export const emailConfig = {

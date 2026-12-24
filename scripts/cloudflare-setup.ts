@@ -350,15 +350,18 @@ function buildPatch(
   if (previews) {
     if (!current.previews_enabled || !sameCommands(current.previews_base_config, previews)) {
       if (!current.previews_enabled) patch["previews_enabled"] = true;
-      // Cloudflare rejects a first-time Previews setup that omits any build setting.
+      // Cloudflare rejects a first-time Previews setup that omits any build setting. Previews
+      // keep the settings they already have; production's fill in only what is missing.
+      const base = current.previews_base_config;
       const settings = current.production_settings;
       patch["previews_base_config"] = {
         ...previews,
-        build_token_uuid: settings.build_token_uuid,
-        root_directory: settings.root_directory ?? "/",
-        build_caching_enabled: settings.build_caching_enabled ?? true,
-        path_includes: settings.path_includes ?? ["*"],
-        path_excludes: settings.path_excludes ?? [],
+        build_token_uuid: base?.build_token_uuid ?? settings.build_token_uuid,
+        root_directory: base?.root_directory ?? settings.root_directory ?? "/",
+        build_caching_enabled:
+          base?.build_caching_enabled ?? settings.build_caching_enabled ?? true,
+        path_includes: base?.path_includes ?? settings.path_includes ?? ["*"],
+        path_excludes: base?.path_excludes ?? settings.path_excludes ?? [],
       };
     } else {
       const previewPatch = settingsPatch(current.previews_base_config, previews);

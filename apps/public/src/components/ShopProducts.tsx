@@ -1,7 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Search, ShoppingCart } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+} from "@bpf/ui/ui/pagination";
 import { ProductImage } from "@bpf/ui/ProductImage";
 import { QuantityStepper } from "./QuantityStepper";
 import { RadioGroup, RadioGroupItem } from "@bpf/ui/ui/radio-group";
@@ -17,6 +23,7 @@ import {
   type ShopStyle,
 } from "@bpf/shared/catalog-core";
 import { cn } from "@bpf/shared/utils";
+import { pageItems, paginate } from "@bpf/shared/paging";
 import { SHOP_SEARCH_MAX_LENGTH, type ShopFilters } from "@bpf/shared/shopify-core";
 
 function catalogCategories(products: readonly Product[]) {
@@ -35,8 +42,8 @@ function catalogCategories(products: readonly Product[]) {
   }).sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
 
-function shopFilters(q: string, category?: string): ShopFilters {
-  return { ...(q ? { q } : {}), ...(category ? { category } : {}) };
+function shopFilters(q: string, category?: string, page = 1): ShopFilters {
+  return { ...(q ? { q } : {}), ...(category ? { category } : {}), ...(page > 1 ? { page } : {}) };
 }
 
 export function Products({
@@ -68,10 +75,7 @@ export function Products({
   const category = showCategories
     ? categories.find((item) => item.value === filters.category)
     : undefined;
-  const shopSearch = shopFilters(
-    submittedSearch,
-    needsCatalog ? filters.category : category?.value,
-  );
+  const activeCategory = needsCatalog ? filters.category : category?.value;
   const options = [{ value: "", name: "All products" }, ...categories];
   const rows =
     submittedSearch && catalog.data
@@ -80,11 +84,17 @@ export function Products({
   const styles = groupByStyle(rows).filter(
     (style) => !category || style.products[0]?.category?.id === category.id,
   );
+  const { items, page, pageCount, first, last } = paginate(styles, filters.page);
+  const shopSearch = shopFilters(submittedSearch, activeCategory, page);
+  // Set by a page link, so that Back and Forward leave focus and scroll to the browser.
+  const pageRequested = useRef(false);
   const grid = cn(
     "grid gap-8 sm:grid-cols-2",
     showCategories ? "xl:grid-cols-3" : "lg:grid-cols-3",
   );
-  const count = `${styles.length} ${styles.length === 1 ? "product" : "products"}`;
+  const total = `${styles.length} ${styles.length === 1 ? "product" : "products"}`;
+  const shown = first === last ? `${last}` : `${first} to ${last}`;
+  const count = pageCount > 1 ? `Showing ${shown} of ${total}` : total;
   const inCategory = category ? ` in ${category.name}` : "";
   const searching = submittedSearch && !needsCatalog;
   const errorMessage = searching
@@ -107,6 +117,17 @@ export function Products({
     }
   }, [catalog.data]);
 
+  function showTop() {
+    heading.current?.focus({ preventScroll: true });
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    heading.current?.scrollIntoView({ behavior: still ? "instant" : "smooth", block: "start" });
+  }
+  useEffect(() => {
+    if (!pageRequested.current) return;
+    pageRequested.current = false;
+    showTop();
+  }, [filters.page]);
+
   async function retry(event: React.MouseEvent<HTMLButtonElement>) {
     const button = event.currentTarget;
     const hadFocus = document.activeElement === button;
@@ -124,7 +145,7 @@ export function Products({
       <h3
         ref={heading}
         tabIndex={-1}
-        className="sr-only focus:not-sr-only focus:mb-4 focus:rounded-md focus:ring-2 focus:ring-ring"
+        className="sr-only scroll-mt-24 focus:not-sr-only focus:mb-4 focus:rounded-md focus:ring-2 focus:ring-ring"
       >
         Shop products
       </h3>
@@ -136,7 +157,7 @@ export function Products({
             const query = search.trim();
             setSearch(query);
             if (query === submittedSearch) void refetch();
-            onSearch(shopFilters(query, shopSearch.category));
+            onSearch(shopFilters(query, activeCategory));
           }}
         >
           <label htmlFor={searchId} className="mb-2 block text-sm font-semibold">
@@ -161,7 +182,7 @@ export function Products({
               className="btn-outline"
               onClick={() => {
                 setSearch("");
-                onSearch(shopFilters("", shopSearch.category));
+                onSearch(shopFilters("", activeCategory));
                 searchInput.current?.focus();
               }}
             >
@@ -190,7 +211,7 @@ export function Products({
                     type="radio"
                     name={`${searchId}-category`}
                     value={value}
-                    checked={value === (shopSearch.category ?? "")}
+                    checked={value === (activeCategory ?? "")}
                     onFocus={(event) => {
                       focusedCategory.current = event.currentTarget;
                     }}
@@ -243,7 +264,7 @@ export function Products({
               </p>
             ) : (
               <ul className={grid}>
-                {styles.map((style) => (
+                {items.map((style) => (
                   <li key={style.key}>
                     <StyleCard style={style} shopSearch={shopSearch} />
                   </li>
@@ -251,9 +272,109 @@ export function Products({
               </ul>
             )}
           </div>
+          {pageCount > 1 && !isPending && !isError && !retrying && (
+            <ProductPages
+              page={page}
+              pageCount={pageCount}
+              search={(target) => shopFilters(submittedSearch, activeCategory, target)}
+              onPage={(target) => {
+                // The URL can hold another number for the page shown, such as one past the end.
+                if (target === (filters.page ?? 1)) showTop();
+                else pageRequested.current = true;
+              }}
+            />
+          )}
         </div>
       </div>
     </>
+  );
+}
+
+const pageControl =
+  "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md px-2 text-sm";
+const pageLink = `${pageControl} border border-border hover:bg-accent`;
+
+function ProductPages({
+  page,
+  pageCount,
+  search,
+  onPage,
+}: {
+  page: number;
+  pageCount: number;
+  search: (page: number) => ShopFilters;
+  onPage: (page: number) => void;
+}) {
+  const link = (target: number, name: string, className: string, children: ReactNode) => (
+    <Link
+      to="/shop"
+      search={search(target)}
+      resetScroll={false}
+      // Without an exact match the router also marks page 1 as current on every page.
+      activeOptions={{ exact: true }}
+      aria-label={name}
+      aria-current={target === page ? "page" : undefined}
+      className={className}
+      onClick={(event) => {
+        // Modified clicks open a new tab or window and leave this page as it is.
+        const modified = event.ctrlKey || event.metaKey || event.shiftKey || event.altKey;
+        if (event.button === 0 && !modified) onPage(target);
+      }}
+    >
+      {children}
+    </Link>
+  );
+  const step = (target: number, name: "Previous" | "Next") => {
+    const content = (
+      <>
+        {name === "Previous" && <ChevronLeft className="size-4" aria-hidden="true" />}
+        {name}
+        {name === "Next" && <ChevronRight className="size-4" aria-hidden="true" />}
+      </>
+    );
+    return target >= 1 && target <= pageCount ? (
+      link(target, `${name} page`, `${pageLink} px-3`, content)
+    ) : (
+      // No border as well as dimmer text, so color isn't the only sign it is unavailable.
+      <span
+        role="link"
+        aria-disabled="true"
+        aria-label={`${name} page`}
+        className={`${pageControl} px-3 text-muted-foreground`}
+      >
+        {content}
+      </span>
+    );
+  };
+  return (
+    <Pagination aria-label="Product pages" className="mt-8">
+      <PaginationContent className="flex-col gap-2 sm:flex-row">
+        <PaginationItem>{step(page - 1, "Previous")}</PaginationItem>
+        <li>
+          <ul className="flex items-center gap-0.5">
+            {pageItems(page, pageCount).map((item) =>
+              typeof item === "number" ? (
+                <PaginationItem key={item}>
+                  {link(
+                    item,
+                    `Page ${item}`,
+                    item === page
+                      ? `${pageControl} bg-copper font-bold text-primary-foreground underline underline-offset-4`
+                      : pageLink,
+                    item,
+                  )}
+                </PaginationItem>
+              ) : (
+                <PaginationItem key={item} aria-hidden="true">
+                  <PaginationEllipsis className="h-11 w-6" />
+                </PaginationItem>
+              ),
+            )}
+          </ul>
+        </li>
+        <PaginationItem>{step(page + 1, "Next")}</PaginationItem>
+      </PaginationContent>
+    </Pagination>
   );
 }
 

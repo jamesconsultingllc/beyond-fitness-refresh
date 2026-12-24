@@ -126,3 +126,16 @@ for (const width of [1440, 320]) {
     }
   });
 }
+
+test("keeps every page link on screen with text at 200% on a 320px screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await open(page, "/shop?page=3");
+  await page.addStyleTag({ content: "html { font-size: 200% }" });
+  const controls = await pager(page).getByRole("link").all();
+  expect(controls).toHaveLength(7);
+  for (const control of controls) {
+    const box = (await control.boundingBox())!;
+    expect(box.x, await control.innerText()).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, await control.innerText()).toBeLessThanOrEqual(320);
+  }
+});

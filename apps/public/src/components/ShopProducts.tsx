@@ -353,7 +353,7 @@ function ProductPages({
       <PaginationContent className="flex-col gap-2 sm:flex-row">
         <PaginationItem>{step(page - 1, "Previous")}</PaginationItem>
         <li>
-          <ul className="flex items-center gap-0.5">
+          <ul className="flex flex-wrap items-center justify-center gap-0.5">
             {pageItems(page, pageCount).map((item) =>
               typeof item === "number" ? (
                 <PaginationItem key={item}>

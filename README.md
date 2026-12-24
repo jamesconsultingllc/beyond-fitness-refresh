@@ -89,7 +89,7 @@ are limited to 200 characters on both the client and server. **Clear search**
 removes the search term but keeps the selected category. Search results never
 replace the cart's full catalog.
 The server caches up to 20 searches for one minute, isolated by store and token.
-The product list and search results show 12 styles a page, counted after the
+The product list and search results show 9 styles a page, counted after the
 search and category filters. The page is in the URL (`page=2`, left out for page 1).
 Loading, result counts, no matches and errors are shown and announced.
 

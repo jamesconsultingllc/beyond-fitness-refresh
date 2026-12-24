@@ -1,4 +1,4 @@
-export const SHOP_PAGE_SIZE = 12;
+export const SHOP_PAGE_SIZE = 9;
 
 /** One page of a list. A request past the end gets the last page, so it is never empty. */
 export function paginate<T>(rows: readonly T[], requested = 1, size = SHOP_PAGE_SIZE) {

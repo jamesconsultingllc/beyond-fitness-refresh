@@ -94,10 +94,10 @@ const follow = async (name: string) => {
 };
 
 describe("Shop paging controls", () => {
-  it("shows the first twelve styles with real page links", async () => {
+  it("shows the first nine styles with real page links", async () => {
     await renderShop();
-    expect(cards()).toHaveLength(12);
-    expect(status()).toHaveTextContent("Showing 1 to 12 of 40 products available to browse.");
+    expect(cards()).toHaveLength(9);
+    expect(status()).toHaveTextContent("Showing 1 to 9 of 40 products available to browse.");
     expect(link("Page 1")).toHaveAttribute("aria-current", "page");
     expect(link("Page 2")).toHaveAttribute("href", "/shop?page=2");
     expect(link("Page 2")).not.toHaveAttribute("aria-current");
@@ -109,11 +109,11 @@ describe("Shop paging controls", () => {
   });
 
   it("has no page links when everything fits, and keeps the status wording", async () => {
-    mocks.catalog = gear(12);
+    mocks.catalog = gear(9);
     await renderShop("/shop?page=3");
     expect(screen.queryByRole("navigation", { name: "Product pages" })).toBeNull();
-    expect(cards()).toHaveLength(12);
-    expect(status()).toHaveTextContent("12 products available to browse.");
+    expect(cards()).toHaveLength(9);
+    expect(status()).toHaveTextContent("9 products available to browse.");
     expect(status()).not.toHaveTextContent("Showing");
   });
 
@@ -121,8 +121,8 @@ describe("Shop paging controls", () => {
     const router = await renderShop();
     await follow("Page 2");
     expect(router.state.location.search).toEqual({ page: 2 });
-    expect(cards()[0]).toBe("Gear 13");
-    expect(status()).toHaveTextContent("Showing 13 to 24 of 40 products available to browse.");
+    expect(cards()[0]).toBe("Gear 10");
+    expect(status()).toHaveTextContent("Showing 10 to 18 of 40 products available to browse.");
     expect(link("Page 2")).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("heading", { name: "Shop products" })).toHaveFocus();
     expect(scrollIntoView).toHaveBeenLastCalledWith({ behavior: "smooth", block: "start" });
@@ -130,7 +130,7 @@ describe("Shop paging controls", () => {
     expect(router.state.location.href).toBe("/shop");
     await act(async () => router.history.back());
     expect(router.state.location.href).toBe("/shop?page=2");
-    expect(cards()[0]).toBe("Gear 13");
+    expect(cards()[0]).toBe("Gear 10");
   });
 
   it("does not take focus on Back or Forward", async () => {
@@ -176,21 +176,21 @@ describe("Shop paging controls", () => {
     const router = await renderShop("/shop?page=99");
     expect(cards()).toEqual(["Gear 37", "Gear 38", "Gear 39", "Gear 40"]);
     expect(status()).toHaveTextContent("Showing 37 to 40 of 40 products available to browse.");
-    expect(link("Page 4")).toHaveAttribute("aria-current", "page");
+    expect(link("Page 5")).toHaveAttribute("aria-current", "page");
     expect(link("Next page")).toHaveAttribute("aria-disabled", "true");
-    expect(cardHref("Gear 37")).toContain("page=4");
+    expect(cardHref("Gear 37")).toContain("page=5");
     await follow("Previous page");
-    expect(router.state.location.search).toEqual({ page: 3 });
+    expect(router.state.location.search).toEqual({ page: 4 });
   });
 
   it("says one product without a range", async () => {
-    mocks.catalog = gear(13);
+    mocks.catalog = gear(10);
     await renderShop("/shop?page=2");
-    expect(status()).toHaveTextContent("Showing 13 of 13 products available to browse.");
+    expect(status()).toHaveTextContent("Showing 10 of 10 products available to browse.");
   });
 
   it("shortens a long list of pages", async () => {
-    mocks.catalog = gear(144);
+    mocks.catalog = gear(108);
     await renderShop("/shop?page=6");
     const shown = within(pager())
       .getAllByRole("link")
@@ -217,8 +217,8 @@ describe("Shop paging with search and category", () => {
 
   it("counts pages after search and category and keeps both in the links", async () => {
     await renderShop("/shop?q=band&category=aa-1&page=2");
-    expect(cards()).toHaveLength(8);
-    expect(status()).toHaveTextContent('Showing 13 to 20 of 20 products found for "band" in Tops.');
+    expect(cards()).toHaveLength(9);
+    expect(status()).toHaveTextContent('Showing 10 to 18 of 20 products found for "band" in Tops.');
     expect(link("Page 1")).toHaveAttribute("href", "/shop?q=band&category=aa-1");
     const card = cardHref("Band 13");
     expect(card).toContain("q=band");

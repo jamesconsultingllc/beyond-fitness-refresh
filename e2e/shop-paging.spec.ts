@@ -28,30 +28,30 @@ async function expectNoViolations(page: Page) {
 
 test("pages through the shop and keeps the page", async ({ page }) => {
   await open(page, "/shop");
-  await expect(cards(page)).toHaveCount(12);
-  await expect(status(page)).toHaveText("Showing 1 to 12 of 40 products available to browse.");
+  await expect(cards(page)).toHaveCount(9);
+  await expect(status(page)).toHaveText("Showing 1 to 9 of 40 products available to browse.");
   await expect(pageLink(page, "Previous page")).toHaveAttribute("aria-disabled", "true");
 
   await pageLink(page, "Next page").click();
   await expect(page).toHaveURL("/shop?page=2");
-  await expect(status(page)).toHaveText("Showing 13 to 24 of 40 products available to browse.");
+  await expect(status(page)).toHaveText("Showing 10 to 18 of 40 products available to browse.");
   await expect(heading(page)).toBeFocused();
   await expect(heading(page)).toBeInViewport();
 
   await page.reload();
-  await expect(cards(page).first()).toContainText("Training Band 13");
+  await expect(cards(page).first()).toContainText("Training Band 10");
 
   await page.waitForLoadState("networkidle");
   await cards(page).first().getByRole("link").click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Training Band 13");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Training Band 10");
   await page.getByRole("link", { name: "Back to shop" }).click();
   await expect(page).toHaveURL(/\/shop\?page=2#products-heading$/);
   await expect(pageLink(page, "Page 2")).toHaveAttribute("aria-current", "page");
 
-  await pageLink(page, "Page 4").click();
+  await pageLink(page, "Page 5").click();
   await expect(cards(page)).toHaveCount(4);
   await page.goBack();
-  await expect(cards(page).first()).toContainText("Training Band 13");
+  await expect(cards(page).first()).toContainText("Training Band 10");
   await page.goForward();
   await expect(cards(page)).toHaveCount(4);
 });
@@ -61,7 +61,7 @@ test("opens a page in a new tab and works from the keyboard", async ({ page, con
   const opened = context.waitForEvent("page");
   await pageLink(page, "Page 2").click({ modifiers: ["ControlOrMeta"] });
   const tab = await opened;
-  await expect(cards(tab).first()).toContainText("Training Band 13");
+  await expect(cards(tab).first()).toContainText("Training Band 10");
   await expect(page).toHaveURL("/shop");
 
   await pageLink(page, "Page 3").focus();
@@ -72,12 +72,12 @@ test("opens a page in a new tab and works from the keyboard", async ({ page, con
 
 test("pages a search and goes back to page 1 when it changes", async ({ page }) => {
   await open(page, "/shop?q=band&page=3");
-  await expect(status(page)).toHaveText('Showing 25 to 26 of 26 products found for "band".');
+  await expect(status(page)).toHaveText('Showing 19 to 26 of 26 products found for "band".');
 
   await page.getByRole("searchbox").fill("tee");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page).toHaveURL("/shop?q=tee");
-  await expect(status(page)).toHaveText('Showing 1 to 12 of 14 products found for "tee".');
+  await expect(status(page)).toHaveText('Showing 1 to 9 of 14 products found for "tee".');
 
   await pageLink(page, "Page 2").click();
   await expect(page).toHaveURL("/shop?q=tee&page=2");
@@ -88,7 +88,7 @@ test("pages a search and goes back to page 1 when it changes", async ({ page }) 
   await expect(page).toHaveURL("/shop?page=2");
   await page.getByRole("radio", { name: "Shirts" }).check();
   await expect(page).toHaveURL("/shop?category=test-2");
-  await expect(cards(page)).toHaveCount(12);
+  await expect(cards(page)).toHaveCount(9);
 });
 
 test("handles wrong page numbers and a failed search", async ({ page }) => {
@@ -98,7 +98,7 @@ test("handles wrong page numbers and a failed search", async ({ page }) => {
   await expect(cards(page).first()).toContainText("Training Band 1");
   await open(page, "/shop?page=500");
   await expect(cards(page)).toHaveCount(4);
-  await expect(pageLink(page, "Page 4")).toHaveAttribute("aria-current", "page");
+  await expect(pageLink(page, "Page 5")).toHaveAttribute("aria-current", "page");
 
   await open(page, "/shop?q=outage&page=2");
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();

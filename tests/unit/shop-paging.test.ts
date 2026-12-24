@@ -22,24 +22,24 @@ describe("Shop page number in the URL", () => {
 });
 
 describe("Shop paging", () => {
-  it("shows twelve styles a page", () => {
-    expect(SHOP_PAGE_SIZE).toBe(12);
+  it("shows nine styles a page", () => {
+    expect(SHOP_PAGE_SIZE).toBe(9);
     expect(paginate(rows(40), undefined)).toEqual({
-      items: rows(12),
+      items: rows(9),
       page: 1,
-      pageCount: 4,
+      pageCount: 5,
       first: 1,
-      last: 12,
+      last: 9,
     });
-    expect(paginate(rows(40), 4)).toMatchObject({ items: [37, 38, 39, 40], first: 37, last: 40 });
+    expect(paginate(rows(40), 5)).toMatchObject({ items: [37, 38, 39, 40], first: 37, last: 40 });
   });
 
   it("shows the last page when the request is past the end", () => {
-    expect(paginate(rows(25), 9)).toMatchObject({ items: [25], page: 3, pageCount: 3 });
+    expect(paginate(rows(19), 9)).toMatchObject({ items: [19], page: 3, pageCount: 3 });
   });
 
   it("has one page for a short or empty list", () => {
-    expect(paginate(rows(12), 2)).toMatchObject({ page: 1, pageCount: 1, items: rows(12) });
+    expect(paginate(rows(9), 2)).toMatchObject({ page: 1, pageCount: 1, items: rows(9) });
     expect(paginate([], 3)).toEqual({ items: [], page: 1, pageCount: 1, first: 0, last: 0 });
   });
 

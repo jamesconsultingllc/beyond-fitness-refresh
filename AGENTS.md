@@ -57,7 +57,7 @@ Unit tests alone don't make a feature complete here. Which suites a change needs
 | Suite | Required when | How to run | Where it runs |
 |---|---|---|---|
 | Integration | Any change to server code: content storage (D1 and R2), admin sign-in, the contact form, Shopify or Stripe webhooks. Use local stand-ins, never live orders or customer data | `bun run test` runs what exists today, in `tests/` | By hand. This repository has no CI yet |
-| E2E | Any new or changed page or user flow, and always for shopping up to checkout, the contact form, and editing and publishing content. Each flow needs its happy path, its main error and an accessibility check | No suite exists yet. The first change to a flow adds it, with Playwright | Not yet |
+| E2E | Any new or changed page or user flow, and always for shopping up to checkout, the contact form, and editing and publishing content. Each flow needs its happy path, its main error and an accessibility check | `bun run test:e2e` runs what exists today, in `e2e/` (shop paging). The first change to another flow adds its tests | By hand. This repository has no CI yet |
 
 ### When work is Done
 

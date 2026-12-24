@@ -13,6 +13,14 @@ export const shopFiltersSchema = z.object({
     .regex(/^[a-z0-9-]+$/i)
     .optional()
     .catch(undefined),
+  // Left out for page 1; anything that is not a later page number means page 1.
+  page: z
+    .preprocess(
+      (value) => (typeof value === "string" ? Number(value) : value),
+      z.number().int().min(2),
+    )
+    .optional()
+    .catch(undefined),
 });
 export type ShopFilters = z.infer<typeof shopFiltersSchema>;
 

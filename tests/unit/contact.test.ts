@@ -14,18 +14,37 @@ const data = {
 };
 const send = vi.fn(async (_message: unknown) => {});
 const limit = vi.fn(async (_options: { key: string }) => ({ success: true }));
+const siteverify = vi.fn(async (_url: string, _init: RequestInit) =>
+  Response.json({ success: true, action: "contact", hostname: "example.com" }),
+);
+const env = {
+  CONTACT_EMAIL: { send },
+  CONTACT_RATE_LIMITER: { limit },
+  TURNSTILE_SECRET: "secret",
+};
 const request = (body: unknown = data, headers: Record<string, string> = {}) =>
   new Request("https://example.com/api/contact", {
     method: "POST",
-    headers: { origin: "https://example.com", "content-type": "application/json", ...headers },
+    headers: {
+      origin: "https://example.com",
+      "content-type": "application/json",
+      "cf-turnstile-response": "token",
+      ...headers,
+    },
     body: JSON.stringify(body),
   });
 
 beforeEach(() => {
-  vi.stubGlobal("__env__", { CONTACT_EMAIL: { send }, CONTACT_RATE_LIMITER: { limit } });
+  vi.stubGlobal("__env__", env);
+  vi.stubGlobal("fetch", siteverify);
   vi.stubEnv("CONTACT_EMAIL_TO", "");
   send.mockReset().mockResolvedValue(undefined);
   limit.mockReset().mockResolvedValue({ success: true });
+  siteverify
+    .mockReset()
+    .mockResolvedValue(
+      Response.json({ success: true, action: "contact", hostname: "example.com" }),
+    );
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -69,8 +88,7 @@ describe("Contact email endpoint", () => {
 
   it("supports server-only multiple verified destinations", async () => {
     vi.stubGlobal("__env__", {
-      CONTACT_EMAIL: { send },
-      CONTACT_RATE_LIMITER: { limit },
+      ...env,
       CONTACT_EMAIL_TO: " owner@example.com, trainer@example.com ",
     });
     expect((await handleContact(request())).status).toBe(200);
@@ -119,15 +137,66 @@ describe("Contact email endpoint", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("fails closed on missing bindings or malformed recipient configuration", async () => {
-    for (const env of [
-      { CONTACT_RATE_LIMITER: { limit } },
-      { CONTACT_EMAIL: { send } },
-      { CONTACT_EMAIL: { send }, CONTACT_RATE_LIMITER: { limit }, CONTACT_EMAIL_TO: "invalid" },
+  it("fails closed on missing bindings, Turnstile secret or malformed recipient configuration", async () => {
+    for (const config of [
+      { CONTACT_RATE_LIMITER: { limit }, TURNSTILE_SECRET: "secret" },
+      { CONTACT_EMAIL: { send }, TURNSTILE_SECRET: "secret" },
+      { CONTACT_EMAIL: { send }, CONTACT_RATE_LIMITER: { limit } },
+      { ...env, CONTACT_EMAIL_TO: "invalid" },
     ]) {
-      vi.stubGlobal("__env__", env);
+      vi.stubGlobal("__env__", config);
       expect((await handleContact(request())).status).toBe(503);
     }
+    expect(siteverify).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("redeems the Turnstile token with the secret and visitor IP before sending", async () => {
+    expect((await handleContact(request(data, { "cf-connecting-ip": "192.0.2.1" }))).status).toBe(
+      200,
+    );
+    const [url, init] = siteverify.mock.calls[0]!;
+    expect(url).toBe("https://challenges.cloudflare.com/turnstile/v0/siteverify");
+    expect(Object.fromEntries(init.body as URLSearchParams)).toEqual({
+      secret: "secret",
+      response: "token",
+      remoteip: "192.0.2.1",
+    });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["no token", { "cf-turnstile-response": "" }, undefined],
+    ["an oversized token", { "cf-turnstile-response": "x".repeat(2049) }, undefined],
+    ["a failed check", {}, { success: false, "error-codes": ["timeout-or-duplicate"] }],
+    ["another form's action", {}, { success: true, action: "signup", hostname: "example.com" }],
+    ["another host", {}, { success: true, action: "contact", hostname: "evil.example" }],
+  ])("rejects %s without sending", async (_case, headers, result) => {
+    if (result) siteverify.mockResolvedValue(Response.json(result));
+    const response = await handleContact(request(data, headers));
+    expect(response.status).toBe(403);
+    expect(siteverify).toHaveBeenCalledTimes(result ? 1 : 0);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("logs Turnstile error codes without submitted data", async () => {
+    siteverify.mockResolvedValue(
+      Response.json({ success: false, "error-codes": ["invalid-input-secret"] }),
+    );
+    expect((await handleContact(request())).status).toBe(403);
+    expect(console.error).toHaveBeenCalledWith(
+      JSON.stringify({ msg: "contact turnstile rejected", codes: ["invalid-input-secret"] }),
+    );
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(data.email);
+  });
+
+  it.each([
+    ["is unreachable", () => siteverify.mockRejectedValue(new Error("offline"))],
+    ["errors", () => siteverify.mockResolvedValue(new Response("busy", { status: 500 }))],
+    ["returns an unexpected body", () => siteverify.mockResolvedValue(Response.json({}))],
+  ])("fails closed when siteverify %s", async (_case, arrange) => {
+    arrange();
+    expect((await handleContact(request())).status).toBe(503);
     expect(send).not.toHaveBeenCalled();
   });
 

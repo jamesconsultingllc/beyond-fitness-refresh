@@ -476,11 +476,8 @@ describe("Cloudflare setup script", () => {
       log: () => {},
     });
     expect(
-      calls.find(
-        (call) =>
-          call.method === "PATCH" &&
-          call.path === "/builds/workers/dev-admin",
-      )?.body,
+      calls.find((call) => call.method === "PATCH" && call.path === "/builds/workers/dev-admin")
+        ?.body,
     ).toMatchObject({
       production_settings: {
         environment_variables: {
@@ -784,7 +781,9 @@ describe("Cloudflare setup script", () => {
     ]);
     expect(plan.warnings).toEqual(
       expect.arrayContaining([
-        expect.stringContaining("beyond-physical-fitness-dev Previews keep their previous build settings"),
+        expect.stringContaining(
+          "beyond-physical-fitness-dev Previews keep their previous build settings",
+        ),
         expect.stringContaining(
           "beyond-physical-fitness-admin-dev Previews keep their previous build settings",
         ),

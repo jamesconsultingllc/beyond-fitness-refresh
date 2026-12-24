@@ -66,21 +66,21 @@ export const Route = createFileRoute("/shop_/$productId")({
 
 function ProductDetails() {
   const { style, catalog } = Route.useLoaderData();
-  const { color, q, category } = Route.useSearch();
+  const { color, q, category, page } = Route.useSearch();
   return (
     <ProductDetailsContent
       loadedStyle={style}
       loadedCatalog={catalog}
       initialColor={color}
-      shopSearch={{ q, category }}
+      shopSearch={{ q, category, page }}
     />
   );
 }
 
 function ProductPending() {
-  const { q, category } = Route.useSearch();
+  const { q, category, page } = Route.useSearch();
   return (
-    <ProductPageFrame shopSearch={{ q, category }}>
+    <ProductPageFrame shopSearch={{ q, category, page }}>
       <h1 tabIndex={-1} className="scroll-mt-24 text-4xl font-bold uppercase">
         Product details
       </h1>
@@ -92,16 +92,16 @@ function ProductPending() {
 }
 
 function ProductMissing() {
-  const { q, category } = Route.useSearch();
-  return <ProductNotFound shopSearch={{ q, category }} />;
+  const { q, category, page } = Route.useSearch();
+  return <ProductNotFound shopSearch={{ q, category, page }} />;
 }
 
 function ProductError({ reset }: ErrorComponentProps) {
   const router = useRouter();
-  const { q, category } = Route.useSearch();
+  const { q, category, page } = Route.useSearch();
   const [retrying, setRetrying] = useState(false);
   return (
-    <ProductPageFrame shopSearch={{ q, category }}>
+    <ProductPageFrame shopSearch={{ q, category, page }}>
       <h1 tabIndex={-1} className="scroll-mt-24 text-4xl font-bold uppercase">
         Product couldn&apos;t load
       </h1>

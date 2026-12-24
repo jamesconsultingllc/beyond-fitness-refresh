@@ -31,6 +31,11 @@ server entry, Nitro configuration, `wrangler.jsonc`, and `.output/`.
 `bun run build:public` and `bun run build:admin` build them independently;
 `bun run build` builds both. Use `bun run typecheck` and `bun run test` at the root.
 
+`bun run test:e2e` runs the Playwright tests in `e2e/` against the public app with
+made-up products, so they need no Shopify token and reach no store. Install the
+browser once with `bunx playwright install chromium`, or set `E2E_BROWSER_CHANNEL`
+to `chrome` or `msedge` to use an installed one.
+
 `packages/shared` holds site configuration and shared helpers, `packages/content`
 holds the content model and storage code, and `packages/ui` contains the shared
 renderer, styles and components. Only the admin deployment runs `migrations/`.
@@ -84,6 +89,8 @@ are limited to 200 characters on both the client and server. **Clear search**
 removes the search term but keeps the selected category. Search results never
 replace the cart's full catalog.
 The server caches up to 20 searches for one minute, isolated by store and token.
+The product list and search results show 9 styles a page, counted after the
+search and category filters. The page is in the URL (`page=2`, left out for page 1).
 Loading, result counts, no matches and errors are shown and announced.
 
 When the full catalog has at least two distinct Shopify product categories,

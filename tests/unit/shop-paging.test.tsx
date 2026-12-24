@@ -156,6 +156,8 @@ describe("Shop paging controls", () => {
     "leaves a new-tab click to the browser (%o)",
     async (init) => {
       const router = await renderShop();
+      // Runs after the page's own handlers; jsdom can't follow the link itself.
+      document.addEventListener("click", (event) => event.preventDefault(), { once: true });
       await act(async () => {
         fireEvent.click(link("Page 2"), init);
       });

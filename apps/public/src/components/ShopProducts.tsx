@@ -142,10 +142,12 @@ export function Products({
   }
   return (
     <>
+      {/* Shown only while focused, above the form: taking up no space means losing focus can't
+          move the controls out from under the pointer in the middle of a click. */}
       <h3
         ref={heading}
         tabIndex={-1}
-        className="sr-only scroll-mt-24 focus:not-sr-only focus:mb-4 focus:rounded-md focus:ring-2 focus:ring-ring"
+        className="pointer-events-none absolute -mt-2 -translate-y-full scroll-mt-24 opacity-0 focus:opacity-100 focus:outline-foreground"
       >
         Shop products
       </h3>
@@ -359,7 +361,7 @@ function ProductPages({
                     item,
                     `Page ${item}`,
                     item === page
-                      ? `${pageControl} bg-copper font-bold text-primary-foreground underline underline-offset-4`
+                      ? `${pageControl} border border-copper bg-copper font-bold text-primary-foreground underline underline-offset-4`
                       : pageLink,
                     item,
                   )}

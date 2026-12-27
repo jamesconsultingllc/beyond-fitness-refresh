@@ -47,6 +47,15 @@ export const siteOrigins = import.meta.env.DEV
         admin: "https://admin-dev.beyondphysicalfitness.com",
       };
 
+/**
+ * Public Turnstile sitekeys for the contact form. Each Worker holds the matching
+ * TURNSTILE_SECRET; the dev widget also covers localhost and branch Previews.
+ */
+export const turnstileSiteKey =
+  !import.meta.env.DEV && import.meta.env["BPF_BRANCH"] === "main"
+    ? "0x4AAAAAAG9daH5Eo46j6uMe"
+    : "0x4AAAAAAG9dg9L7Ytx-1NOr";
+
 /** Most of any single item a customer can put in the cart. */
 export const MAX_QTY_PER_LINE = 10;
 

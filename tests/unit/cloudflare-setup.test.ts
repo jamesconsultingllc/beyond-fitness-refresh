@@ -476,11 +476,8 @@ describe("Cloudflare setup script", () => {
       log: () => {},
     });
     expect(
-      calls.find(
-        (call) =>
-          call.method === "PATCH" &&
-          call.path === "/builds/workers/dev-admin",
-      )?.body,
+      calls.find((call) => call.method === "PATCH" && call.path === "/builds/workers/dev-admin")
+        ?.body,
     ).toMatchObject({
       production_settings: {
         environment_variables: {
@@ -784,12 +781,100 @@ describe("Cloudflare setup script", () => {
     ]);
     expect(plan.warnings).toEqual(
       expect.arrayContaining([
-        expect.stringContaining("beyond-physical-fitness-dev Previews keep their previous build settings"),
+        expect.stringContaining(
+          "beyond-physical-fitness-dev Previews keep their previous build settings",
+        ),
         expect.stringContaining(
           "beyond-physical-fitness-admin-dev Previews keep their previous build settings",
         ),
         expect.stringContaining("Workers Scripts Edit and D1 Edit"),
       ]),
     );
+  });
+
+  const previewCommands = {
+    build_command: "bun run build:public",
+    deploy_command: "npx wrangler preview --config apps/public/.output/server/wrangler.json",
+  };
+  const productionOwn = {
+    build_token_uuid: buildToken,
+    root_directory: "/production",
+    build_caching_enabled: true,
+    path_includes: ["production/*"],
+    path_excludes: ["production-docs/*"],
+  };
+  const previewOwn = {
+    build_token_uuid: "preview-build-token-uuid",
+    root_directory: "/preview",
+    build_caching_enabled: false,
+    path_includes: ["preview/*"],
+    path_excludes: ["preview-docs/*"],
+  };
+
+  async function publicPreviewPlan(previewsEnabled: boolean, base: object | undefined) {
+    const responses = configuredDev();
+    const current = build("develop", "bun run build:public", previewsEnabled);
+    responses["GET /builds/workers/dev-public"] = {
+      ...current,
+      production_settings: { ...current.production_settings, ...productionOwn },
+      previews_base_config: base,
+    };
+    const buildOptions = { ...options, configureBuilds: true };
+    const plan = planSetup(
+      await readState(fakeCloudflare(responses).api, "dev", buildOptions),
+      buildOptions,
+    );
+    // The admin pair also gets a variables-only update, which these tests do not concern.
+    return plan.builds.find((update) => update.path === "/builds/workers/dev-public")?.body;
+  }
+
+  it("keeps a Preview's own build settings when only its command differs", async () => {
+    const body = await publicPreviewPlan(true, {
+      ...previewOwn,
+      ...previewCommands,
+      build_command: "bun run build",
+    });
+
+    expect(body).toEqual({ previews_base_config: { ...previewCommands, ...previewOwn } });
+  });
+
+  it("copies production's build settings on first-time Previews setup", async () => {
+    expect(await publicPreviewPlan(false, undefined)).toEqual({
+      previews_enabled: true,
+      previews_base_config: { ...previewCommands, ...productionOwn },
+    });
+  });
+
+  it("keeps saved Preview build settings when turning Previews back on", async () => {
+    expect(await publicPreviewPlan(false, { ...previewOwn, ...previewCommands })).toEqual({
+      previews_enabled: true,
+      previews_base_config: { ...previewCommands, ...previewOwn },
+    });
+  });
+
+  it("plans no update for Previews that already have the wanted commands", async () => {
+    expect(await publicPreviewPlan(true, { ...previewOwn, ...previewCommands })).toBeUndefined();
+  });
+
+  it("uses production's build settings when Previews are on without a base config", async () => {
+    expect(await publicPreviewPlan(true, undefined)).toEqual({
+      previews_base_config: { ...previewCommands, ...productionOwn },
+    });
+  });
+
+  it("fills only the missing settings of a partial Preview base config", async () => {
+    const body = await publicPreviewPlan(true, {
+      path_includes: previewOwn.path_includes,
+      build_caching_enabled: false,
+    });
+
+    expect(body).toEqual({
+      previews_base_config: {
+        ...previewCommands,
+        ...productionOwn,
+        path_includes: previewOwn.path_includes,
+        build_caching_enabled: false,
+      },
+    });
   });
 });

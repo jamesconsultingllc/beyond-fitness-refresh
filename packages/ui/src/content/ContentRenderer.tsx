@@ -20,8 +20,9 @@ import {
 } from "lucide-react";
 import type { ContentSection, ImageUse, PageContent } from "@bpf/content/content";
 import { googleFontsUrl, sectionLabels } from "@bpf/content/content";
-import { site, trainingPricing } from "@bpf/shared/site";
+import { site, trainingPricing, turnstileSiteKey } from "@bpf/shared/site";
 import { GalleryStrip } from "../GalleryStrip";
+import { useTurnstile } from "../hooks/use-turnstile";
 import { PageHero } from "../PageHero";
 import { SocialPost } from "../SocialPost";
 import { TestimonialCard } from "../TestimonialCard";
@@ -168,6 +169,11 @@ function VideoSection({ section }: { section: Extract<ContentSection, { type: "v
   );
 }
 
+const securityFailed =
+  "The security check couldn't complete. Send again to retry it, or email us directly using the contact link.";
+const securityPending =
+  "Please wait for the security check above the Send button to finish, then send again.";
+
 function ContactSection({
   section,
   mode,
@@ -185,6 +191,20 @@ function ContactSection({
   const confirmation = useRef<HTMLHeadingElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const returning = useRef(false);
+  const turnstile = useTurnstile({
+    enabled: mode === "live" && sentFrom === null,
+    siteKey: turnstileSiteKey,
+    action: "contact",
+  });
+  // Announce the security check as it fails or recovers, not only when the visitor submits.
+  useEffect(() => {
+    if (turnstile.failed) setMessage(securityFailed);
+    else if (turnstile.token) {
+      setMessage((current) =>
+        current === securityFailed || current === securityPending ? "" : current,
+      );
+    }
+  }, [turnstile.failed, turnstile.token]);
   // Swapping the form and confirmation removes the focused button, so move focus with it.
   useEffect(() => {
     if (sentFrom !== null) {
@@ -229,6 +249,12 @@ function ContactSection({
       if (first instanceof HTMLElement) first.focus();
       return;
     }
+    if (!turnstile.token) {
+      // Submitting after a failure restarts the check instead of requiring a page reload.
+      if (turnstile.failed) turnstile.reset();
+      setMessage(securityPending);
+      return;
+    }
     sending.current = true;
     setPending(true);
     setErrors({});
@@ -236,7 +262,7 @@ function ContactSection({
     try {
       const response = await fetch("/api/contact", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "cf-turnstile-response": turnstile.token },
         body: JSON.stringify(parsed.data),
         signal: AbortSignal.timeout(20000),
       });
@@ -244,9 +270,11 @@ function ContactSection({
         setMessage(
           response.status === 429
             ? "Too many messages. Please wait a minute and try again."
-            : response.status === 503
-              ? "Message sending is unavailable. Please email us directly using the contact link."
-              : "We couldn't confirm your message was sent. Please try again or email us directly using the contact link.",
+            : response.status === 403
+              ? "We couldn't verify this message. Please complete the security check and send again."
+              : response.status === 503
+                ? "Message sending is unavailable. Please email us directly using the contact link."
+                : "We couldn't confirm your message was sent. Please try again or email us directly using the contact link.",
         );
         return;
       }
@@ -268,6 +296,7 @@ function ContactSection({
     } finally {
       sending.current = false;
       setPending(false);
+      turnstile.reset();
     }
   }
   return (
@@ -346,6 +375,7 @@ function ContactSection({
               {error("message")}
             </div>
           </div>
+          {mode === "live" && <div ref={turnstile.container} className="mt-6" />}
           <button type="submit" aria-disabled={pending} className="btn-copper mt-6">
             {pending ? "Sending..." : "Send message"}
           </button>

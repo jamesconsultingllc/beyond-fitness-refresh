@@ -103,7 +103,7 @@ buyable. Rename a color and change its swatch → shop updates. Move a color to 
 
 - Webhook endpoint for the Preview: `WEBHOOK_URL=https://<preview-host>/api/stripe/webhook WORKER_NAME=beyond-physical-fitness-dev PREVIEW=1 PREVIEW_NAME=feature/storefront-ui bash scripts/stripe-setup.sh`.
 - **Prices: Write** on the restricted key (webhook stock deduction).
-- Email Routing for `bpf.jamesconsulting.biz`, verified alert address, `STOCK_ALERT_TO` (see `docs/stripe-setup.md`).
+- Email Service sending domain `contact.beyondphysicalfitness.com`, verified alert address, `STOCK_ALERT_TO` (see `docs/stripe-setup.md`).
 
 ## Milestone 4 (done): photo uploads
 

@@ -262,26 +262,15 @@ existing data didn't need moving). A Price without it is unlimited. `inventoryCo
 
 Alerts go through the Worker's `STOCK_ALERT_EMAIL` `send_email` binding (declared in
 `apps/public/wrangler.jsonc` for the Worker and for Previews), from `inventoryConfig.alertFrom`
-(`alerts@bpf.jamesconsulting.biz`), to the addresses in `STOCK_ALERT_TO`. Sending to
-**verified destination addresses** is free on every plan. The sender must be on a domain in
-this Cloudflare account; `beyondphysicalfitness.com` went back to GoDaddy DNS (2026-11-24), so
-the dev setup uses the `bpf` subdomain of `jamesconsulting.biz`.
+(`alerts@contact.beyondphysicalfitness.com`), to the addresses in `STOCK_ALERT_TO`. Sending to
+**verified destination addresses** is free on every plan. The sender must be on a Cloudflare
+Email Service sending domain in the same account as the Worker: `contact.beyondphysicalfitness.com`.
+Use the subdomain rather than the apex so the root domain's mail records stay separate.
 
-`jamesconsulting.biz` receives mail at Yandex (MX `mx.yandex.net`). **Don't** onboard the apex
-to Email Routing: that replaces its MX and breaks that mailbox. Use the `bpf` subdomain:
-
-1. Cloudflare → **Compute → Email Service → Email Routing** → `jamesconsulting.biz` →
-   **Settings** → **Subdomains** → add `bpf`. (If Cloudflare insists on onboarding the apex
-   first, stop: that would replace the Yandex MX. Alternative: onboard `bpf.jamesconsulting.biz`
-   to **Email Sending** instead, which only adds records under the subdomain but needs the
-   Workers Paid plan.)
-2. **Email Routing → Destination Addresses** → add the alert recipient → they click the
-   verification link. Testing: `rudy@jamesconsulting.biz`; production: Natasha.
-3. Set `STOCK_ALERT_TO` on the Worker or Preview (a plain variable is fine; it isn't secret,
+1. **Email Routing → Destination Addresses** → add the alert recipient → they click the
+   verification link.
+2. Set `STOCK_ALERT_TO` on the Worker or Preview (a plain variable is fine; it isn't secret,
    it just stays out of git), e.g. Preview → Settings → Runtime variables and secrets.
-
-For production on Natasha's own domain later, `alertFrom` changes to an address on whatever
-domain production uses, set up the same way.
 
 Without the binding or `STOCK_ALERT_TO`, stock still deducts and the alert is only logged
 (`"msg":"stock alert (email not configured)"`).

@@ -97,7 +97,7 @@ export const emailConfig = {
    * Public site serving the images in the saved client email (docs/email-templates). Sent
    * emails keep loading from it, so change it only once the new domain serves the images.
    */
-  imageOrigin: "https://bpf.jamesconsulting.biz",
+  imageOrigin: "https://www.beyondphysicalfitness.com",
 };
 
 export const site = {
